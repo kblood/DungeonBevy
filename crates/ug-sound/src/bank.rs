@@ -123,14 +123,14 @@ const ROWS: [(Cue, u32, fn(u32) -> Wave); 51] = [
 pub fn make_all(mut give: impl FnMut(Cue, Vec<u8>) -> bool) {
     for (cue, takes, make) in ROWS {
         for take in 0..takes {
-            if !give(cue, wav(&finish(make(take), 0.85), RATE)) {
+            if !give(cue, wav(&even(make(take), RATE), RATE)) {
                 return;
             }
         }
     }
     for throat in Throat::ALL {
         for take in 0..3 {
-            if !give(Cue::Say(throat), wav(&finish(voices::voice(throat, take), 0.85), RATE)) {
+            if !give(Cue::Say(throat), wav(&even(voices::voice(throat, take), RATE), RATE)) {
                 return;
             }
         }

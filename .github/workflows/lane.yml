@@ -2,6 +2,8 @@
 #   play <name>: <arguments of the program>     pictures, as artifact `lane`
 #   match <name>: <arguments of match>          a whole game without pictures
 #   test                                        the rule tests
+#   sounds                                      every sound as a WAV file, as artifact `lane-shell`
+#   pages                                       every page of the menu as a picture, the same
 name: lane
 on:
   push:
@@ -73,3 +75,22 @@ jobs:
       - name: Tests
         if: contains(github.event.head_commit.message, 'test')
         run: cargo sim-test --no-fail-fast
+  shell:
+    if: contains(github.event.head_commit.message, 'sounds') || contains(github.event.head_commit.message, 'pages')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Sounds
+        if: contains(github.event.head_commit.message, 'sounds')
+        run: rustc --edition 2024 -O -A warnings crates/ug-sound/examples/listen.rs -o listen && ./listen test-results/sounds
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev
+        if: contains(github.event.head_commit.message, 'pages')
+      - uses: Swatinem/rust-cache@v2
+        if: contains(github.event.head_commit.message, 'pages')
+        with: { shared-key: linux-release, save-if: "false" }
+      - name: Pages
+        if: contains(github.event.head_commit.message, 'pages')
+        run: cargo run --release --locked --message-format=short -p ug-menu --example pages -- test-results/pages
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lane-shell, path: test-results, if-no-files-found: ignore }

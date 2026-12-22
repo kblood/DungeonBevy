@@ -23,7 +23,7 @@ pub fn pick(take: u32) -> Wave {
         (0.0, 0.7, puff(10 + take, 0.09, 2600.0 * k, 900.0, 1.6, 45.0)),
         (0.0, 0.35, body(0.16, &[(1240.0 * k, 0.6, 38.0), (2110.0 * k, 0.4, 50.0), (3370.0, 0.2, 60.0)])),
         (0.0, 0.8, thump(0.14, 210.0 * k, 90.0, 30.0)),
-        (0.05, 0.35, grit(40 + take, 0.22, 60.0, 700.0, 2600.0)),
+        (0.04, 0.9, grit(40 + take, 0.24, 60.0, 700.0, 2600.0)),
     ])
 }
 /// The pick on ore: it sings.
@@ -36,9 +36,10 @@ pub fn mine(take: u32) -> Wave {
 }
 pub fn crumble(take: u32) -> Wave {
     let fall = all(&[
-        (0.0, 1.0, thump(0.5, 120.0, 42.0, 9.0)),
-        (0.0, 0.7, puff(70 + take, 0.6, 900.0, 180.0, 0.8, 7.0)),
-        (0.02, 0.9, grit(90 + take, 0.8, 70.0, 350.0, 2200.0)),
+        (0.0, 0.7, warm(thump(0.4, 170.0, 62.0, 10.0), 2.0)),
+        (0.0, 1.0, puff(70 + take, 0.6, 1300.0, 260.0, 0.8, 7.0)),
+        (0.02, 2.6, grit(90 + take, 0.85, 60.0, 350.0, 2400.0)),
+        (0.3, 1.6, grit(95 + take, 0.7, 22.0, 700.0, 3200.0)),
     ]);
     room(&fall, RATE, 0.25, 0.3)
 }
@@ -181,7 +182,7 @@ pub fn gong(_: u32) -> Wave {
             .map(|(hz, s, speed, late)| sine(*hz + 0.8 * sine(3.1, t), t) * s * fade(t, *speed) * (t / (late + 0.01)).min(1.0))
             .sum()
     });
-    room(&all(&[(0.0, 1.0, out), (0.0, 0.7, thump(0.3, 140.0, 60.0, 12.0))]), RATE, 0.35, 0.4)
+    room(&all(&[(0.0, 1.0, out), (0.0, 0.7, warm(thump(0.3, 160.0, 70.0, 12.0), 1.8))]), RATE, 0.35, 0.4)
 }
 pub fn hiss(take: u32) -> Wave {
     let (mut dice, mut f) = (Chance::new(240 + take), Filter::new(RATE));
@@ -194,8 +195,10 @@ pub fn rumble(take: u32) -> Wave {
         g.step(n * (1.0 + 0.5 * sine(9.0, t)), 160.0, 0.7).low * swell(t, 1.8, 0.35, 0.8) * 5.0
     });
     let air =
-        make(1.8, |t| (sine(73.4, t) + 0.7 * sine(110.2, t) + 0.5 * sine(146.6 + 2.0 * sine(4.0, t), t)) * 0.25 * swell(t, 1.8, 0.7, 0.8));
-    room(&all(&[(0.0, 1.0, low), (0.0, 0.9, air), (0.2, 0.25, grit(260 + take, 1.0, 22.0, 200.0, 900.0))]), RATE, 0.4, 0.4)
+        make(1.8, |t| (0.6 * sine(73.4, t) + 0.8 * sine(146.6 + 2.0 * sine(4.0, t), t) + 0.6 * sine(220.4, t)) * 0.3 * swell(t, 1.8, 0.7, 0.8));
+    let glow = make(1.8, |t| sine(293.7 + 3.0 * sine(2.0, t), t) * 0.2 * swell(t, 1.8, 0.9, 0.7));
+    let stones = grit(260 + take, 1.2, 26.0, 300.0, 1400.0);
+    room(&all(&[(0.0, 0.6, warm(low, 2.4)), (0.0, 0.9, air), (0.0, 1.0, glow), (0.2, 1.4, stones)]), RATE, 0.4, 0.4)
 }
 
 // ---- blows ----
@@ -211,8 +214,8 @@ pub fn heave(take: u32) -> Wave {
 pub fn thud(take: u32) -> Wave {
     let k = 1.0 + 0.1 * take as f32;
     all(&[
-        (0.0, 1.0, thump(0.18, 230.0 * k, 72.0 * k, 22.0)),
-        (0.0, 0.6, puff(320 + take, 0.09, 1100.0 * k, 400.0, 0.9, 38.0)),
+        (0.0, 0.9, warm(thump(0.18, 260.0 * k, 84.0 * k, 22.0), 1.6)),
+        (0.0, 0.9, puff(320 + take, 0.09, 1300.0 * k, 450.0, 0.9, 38.0)),
         (0.012, 0.25, body(0.08, &[(520.0 * k, 1.0, 55.0)])),
     ])
 }
@@ -233,7 +236,7 @@ pub fn clang(take: u32) -> Wave {
                 ],
             ),
         ),
-        (0.0, 0.7, thud(take)),
+        (0.0, 0.45, thud(take)),
         (0.0, 0.4, puff(330 + take, 0.04, 5200.0, 3000.0, 0.8, 80.0)),
     ])
 }
@@ -277,10 +280,17 @@ pub fn zap(take: u32) -> Wave {
     let (mut turn, mut dice) = (0.0f32, Chance::new(370 + take));
     let k = 1.0 + 0.12 * take as f32;
     let beam = make(0.36, |t| {
-        turn += (420.0 + 1500.0 * fade(t, 11.0) + 60.0 * dice.noise()) * k / RATE as f32;
-        (sine(1.0, turn + 0.5 * sine(2.0, turn)) + 0.4 * sine(2.51, turn)) * fade(t, 9.0) * (t * 300.0).min(1.0)
+        turn += (330.0 + 1250.0 * fade(t, 12.0) + 420.0 * dice.noise()) * k / RATE as f32;
+        (sine(1.0, turn + 0.11 * sine(2.0, turn)) + 0.25 * sine(1.51, turn)) * fade(t, 9.0) * (t * 300.0).min(1.0)
     });
-    all(&[(0.0, 0.8, beam), (0.0, 0.3, puff(375 + take, 0.2, 5200.0, 1800.0, 1.4, 18.0))])
+    // Crackling at the end, like a spark that jumps once more.
+    let crack = puff(377 + take, 0.03, 3600.0, 2600.0, 1.0, 90.0);
+    all(&[
+        (0.0, 0.8, beam),
+        (0.0, 0.4, puff(375 + take, 0.2, 4200.0, 1500.0, 1.4, 18.0)),
+        (0.13 + 0.03 * take as f32, 0.6, crack.clone()),
+        (0.21, 0.4, crack),
+    ])
 }
 pub fn dusk(take: u32) -> Wave {
     let (mut turn, k) = (0.0f32, 1.0 - 0.08 * take as f32);
@@ -300,9 +310,9 @@ pub fn holy(take: u32) -> Wave {
 }
 pub fn blast(take: u32) -> Wave {
     let out = all(&[
-        (0.0, 1.0, thump(0.9, 130.0, 34.0, 5.0)),
-        (0.0, 0.9, puff(390 + take, 0.8, 1400.0, 120.0, 0.7, 6.0)),
-        (0.08, 0.4, grit(395 + take, 0.7, 40.0, 300.0, 1500.0)),
+        (0.0, 0.8, warm(thump(0.8, 170.0, 44.0, 5.5), 2.6)),
+        (0.0, 1.1, puff(390 + take, 0.8, 2000.0, 160.0, 0.7, 6.0)),
+        (0.08, 1.4, grit(395 + take, 0.9, 40.0, 300.0, 1700.0)),
     ]);
     room(&out, RATE, 0.3, 0.4)
 }
@@ -387,9 +397,11 @@ pub fn alarm(_: u32) -> Wave {
 }
 pub fn heart(_: u32) -> Wave {
     let beat =
-        |strong: f32| all(&[(0.0, strong, thump(0.34, 86.0, 41.0, 12.0)), (0.0, strong * 0.3, puff(430, 0.12, 260.0, 120.0, 1.0, 26.0))]);
-    let glow = make(0.9, |t| (sine(110.0, t) + 0.6 * sine(164.8, t)) * swell(t, 0.9, 0.2, 0.6) * 0.12);
-    room(&all(&[(0.0, 1.0, beat(1.0)), (0.27, 0.75, beat(1.0)), (0.0, 1.0, glow)]), RATE, 0.25, 0.2)
+        |strong: f32, k: f32| all(&[(0.0, strong * 0.8, warm(thump(0.34, 150.0 * k, 64.0 * k, 11.0), 3.0)), (0.0, strong * 0.5, puff(430, 0.12, 420.0, 180.0, 1.0, 26.0))]);
+    let glow = make(0.9, |t| (sine(110.0, t) + 0.6 * sine(164.8, t)) * swell(t, 0.9, 0.2, 0.6) * 0.16);
+    // Embers that settle after the second beat.
+    let settle = grit(431, 0.3, 26.0, 900.0, 2600.0);
+    room(&all(&[(0.0, 1.0, beat(1.0, 1.0)), (0.27, 0.75, beat(1.0, 1.22)), (0.0, 1.0, glow), (0.34, 0.5, settle)]), RATE, 0.25, 0.2)
 }
 pub fn won(_: u32) -> Wave {
     let mut out = tune(&[(0.0, 587.3), (0.18, 740.0), (0.36, 880.0), (0.54, 1174.7), (0.9, 1174.7), (0.9, 740.0)], 0.4);

@@ -102,17 +102,18 @@ fn title(s: &mut Paper, logo: &mut Logo, b: &Book) {
     let l = b.choices.lang();
     let (w, h) = (s.canvas.width as i32, s.canvas.height as i32);
     curtain(&mut s.canvas, w * 58 / 100);
-    let name = word(l, "title");
     let left = (w / 22).max(16);
-    let scale = (w * 46 / 100 / width(&name).max(1)).clamp(2, 6);
-    let top = (h / 13).max(10);
-    logo.draw(&mut s.canvas, left, top, &name, scale);
-    let mut y = top + logo.high + 1;
-    let tag = word(l, "tag");
-    let room = (w * 2 / 5).max(200);
-    for line in wrap(&tag, room) {
-        s.canvas.edged(left + 2, y, &line, 1, skin::CREAM);
-        y += 10;
+    let top = (h / 15).max(8);
+    // The name stays as it is in both languages; in Danish what it means stands below.
+    logo.draw(&mut s.canvas, left - 1, top, (w * 48 / 100).min(h * 95 / 100).clamp(180, 520));
+    let mut y = top + logo.high + 8;
+    if l == Lang::Danish {
+        s.canvas.edged(left + 2, y, &word(l, "title"), 1, skin::GOLD);
+        y += 12;
+    }
+    for line in word(l, "tag").lines() {
+        s.canvas.edged(left + 2, y, line, 1, skin::CREAM);
+        y += 11;
     }
 
     let newest = b.slots.first();
@@ -141,7 +142,7 @@ fn title(s: &mut Paper, logo: &mut Logo, b: &Book) {
         {
             let c = &mut s.canvas;
             c.edged(a.x + a.w + 8, a.y + a.h / 2 - 9, &level_name(l, slot), 1, skin::GOLD);
-            c.edged(a.x + a.w + 8, a.y + a.h / 2 + 2, &story_of(l, slot), 1, skin::SAND);
+            c.edged(a.x + a.w + 8, a.y + a.h / 2 + 2, &story_of(l, slot), 1, skin::CREAM);
         }
         at += step;
     }
@@ -162,14 +163,20 @@ fn story_of(l: Lang, slot: &Slot) -> String {
         60..2880 => format!("{} {}", (slot.age / 60).max(1), word(l, "hours-ago")),
         _ => format!("{} {}", slot.age / 1440, word(l, "days-ago")),
     };
-    if slot.level.is_empty() { age } else { format!("{} · {} {} · {age}", clock(slot.seconds), word(l, "wave"), slot.wave) }
+    if slot.level.is_empty() { age } else { format!("{} · {age}", stand_of(l, slot)) }
+}
+
+/// How far a game has come: its time and the raids so far.
+fn stand_of(l: Lang, slot: &Slot) -> String {
+    let time = clock(slot.seconds);
+    if slot.wave > 0 { format!("{time} · {} {}", word(l, "wave"), slot.wave) } else { time }
 }
 
 fn new_game(s: &mut Paper, b: &Book) {
     let l = b.choices.lang();
-    let a = board(s, 468, 262, &word(l, "choose"));
-    let list = 176;
-    let high = ((a.h - 30) / b.levels.len().max(1) as i32).clamp(22, 40);
+    let a = board(s, 560, 324, &word(l, "choose"));
+    let list = if a.w > 500 { 200 } else { 176 };
+    let high = ((a.h - 30) / b.levels.len().max(1) as i32).clamp(22, 46);
     for (i, (key, rival)) in b.levels.iter().enumerate() {
         let plate = Area::new(a.x, a.y + i as i32 * high, list, high - 4);
         let lit = s.hit(plate, Some(Act::Level(i)), None, Tip::default());
@@ -180,32 +187,58 @@ fn new_game(s: &mut Paper, b: &Book) {
         } else {
             State::Idle
         };
+        let icon = match key.as_str() {
+            "arena" => "ui.fight",
+            "showcase" => "ui.hint",
+            _ if *rival => "ui.crown",
+            _ => "room.Core",
+        };
         let c = &mut s.canvas;
         skin::plate(c, plate, state);
-        skin::put(c, plate.x + 5, plate.y + (plate.h - 20) / 2, if *rival { "ui.crown" } else { "ui.creatures" });
-        let name = word(l, &format!("level.{key}"));
-        let scale = if width(&name) * 2 <= list - 36 { 2 } else { 1 };
+        skin::put(c, plate.x + 6, plate.y + (plate.h - 20) / 2, icon);
         let ink = if i == b.level || lit { skin::BRASS_LIGHT } else { skin::CREAM };
-        skin::carved(c, plate.x + 31, plate.y + (plate.h - 7 * scale) / 2, &cut(&name, (list - 36) / scale), scale, ink);
+        let (x, room) = (plate.x + 33, list - 38);
+        let name = word(l, &format!("level.{key}"));
+        if plate.h >= 30 {
+            skin::carved(c, x, plate.y + plate.h / 2 - 11, &cut(&name, room), 1, ink);
+            let kind = word(l, &format!("level.{key}.kind"));
+            c.text(x, plate.y + plate.h / 2 + 3, &cut(&kind, room), 1, if i == b.level { skin::CREAM } else { skin::SAND });
+        } else {
+            skin::carved(c, x, plate.y + (plate.h - 7) / 2, &cut(&name, room), 1, ink);
+        }
     }
 
     let right = Area::new(a.x + list + 10, a.y, a.w - list - 10, a.h);
     let paper = Area::new(right.x, right.y, right.w, (right.h - 88).max(80));
     skin::parchment(&mut s.canvas, paper);
-    skin::text_mid(&mut s.canvas, paper.x + paper.w / 2, paper.y + 6, &cut(&word(l, "survey"), paper.w - 16), 1, skin::SEPIA);
-    b.sketch.draw(&mut s.canvas, Area::new(paper.x + 6, paper.y + 15, paper.w - 12, paper.h - 20));
-
-    let mut y = paper.y + paper.h + 5;
-    if let Some((key, rival)) = b.levels.get(b.level) {
-        let lines = wrap(&word(l, &format!("level.{key}.about")), right.w);
-        for line in lines.iter().take(3) {
-            s.canvas.text(right.x, y, line, 1, skin::CREAM);
-            y += 10;
+    skin::text_mid(&mut s.canvas, paper.x + paper.w / 2, paper.y + 7, &cut(&word(l, "survey"), paper.w - 16), 1, skin::SEPIA);
+    // What the marks on the map mean, beside it when there is room.
+    let legend = [("room.Core", "map.ember", 1), ("room.Gate", "map.way", 1), ("ui.crown", "map.rival", 2), ("news.HeroesCome", "map.town", 3)];
+    let side = if right.w > 280 { 124 } else { 0 };
+    b.sketch.draw(&mut s.canvas, Area::new(paper.x + 7, paper.y + 18, paper.w - 14 - side, paper.h - 25));
+    if side > 0 {
+        let mut y = paper.y + 26;
+        for (icon, text, what) in legend {
+            if what == 1 || what == 2 && b.sketch.has_rival() || what == 3 && b.sketch.has_entrance() {
+                let x = paper.x + paper.w - side;
+                skin::put(&mut s.canvas, x, y, icon);
+                let lines = wrap(&word(l, text), side - 30);
+                for (i, line) in lines.iter().take(2).enumerate() {
+                    s.canvas.text(x + 25, y + 7 - 5 * (lines.len().min(2) as i32 - 1) + 10 * i as i32, line, 1, skin::SEPIA);
+                }
+                y += 31;
+            }
         }
-        let who = word(l, if *rival { "rival" } else { "no-rival" });
-        s.canvas.text(right.x, y, &cut(&who, right.w), 1, if *rival { skin::BAD } else { skin::GOOD });
     }
-    let y = a.y + a.h - 41;
+
+    let mut y = paper.y + paper.h + 6;
+    if let Some((key, _)) = b.levels.get(b.level) {
+        for line in wrap(&word(l, &format!("level.{key}.about")), right.w).iter().take(3) {
+            s.canvas.text(right.x, y, line, 1, skin::CREAM);
+            y += 11;
+        }
+    }
+    let y = a.y + a.h - 43;
     // The number of the land: click and type, or let chance choose.
     let field = Area::new(right.x, y, right.w - 118, 17);
     let lit = s.hit(field, Some(Act::Seed), None, Tip::default());
@@ -214,17 +247,14 @@ fn new_game(s: &mut Paper, b: &Book) {
         s.canvas.frame(field, skin::BRASS);
     }
     s.canvas.text(field.x + 5, field.y + 5, &cut(&word(l, "seed"), field.w - 66), 1, skin::SAND);
-    skin::text_right(
-        &mut s.canvas,
-        field.x + field.w - 6,
-        field.y + 5,
-        &format!("{}{}", b.seed, if lit { "_" } else { "" }),
-        1,
-        skin::GOLD,
-    );
+    let number = format!("{}{}", b.seed, if lit { "_" } else { "" });
+    skin::text_right(&mut s.canvas, field.x + field.w - 6, field.y + 5, &number, 1, skin::GOLD);
     button(s, Area::new(right.x + right.w - 113, y, 113, 17), Some(Act::Another), &word(l, "another"), "ui.sell", 1);
     back(s, b, a);
-    button(s, Area::new(a.x + a.w - 150, a.y + a.h - 21, 150, 22), Some(Act::Begin), &word(l, "begin"), "ui.work", 2);
+    if lit {
+        s.canvas.text(a.x + 100, a.y + a.h - 13, &cut(&word(l, "seed.note"), a.w - 300), 1, skin::SAND);
+    }
+    button(s, Area::new(a.x + a.w - 190, a.y + a.h - 22, 190, 24), Some(Act::Begin), &word(l, "begin"), "ui.work", 2);
 }
 
 fn saves(s: &mut Paper, b: &Book, write: bool) {
@@ -279,8 +309,9 @@ fn options(s: &mut Paper, b: &Book) {
     if b.from == Page::Pause {
         dim(&mut s.canvas);
     }
-    let a = board(s, 384, 250, &word(l, "options"));
+    let a = board(s, 396, 250, &word(l, "options"));
     let half = a.w * 54 / 100;
+    let mut about = "opt.about";
     for (i, opt) in Opt::ALL.into_iter().enumerate() {
         let row = Area::new(a.x, a.y + i as i32 * 22, a.w, 20);
         let lit = s.hit(row, Some(Act::Turn(opt)), Some(Act::Nudge(opt, -1)), Tip::default());
@@ -297,6 +328,17 @@ fn options(s: &mut Paper, b: &Book) {
             Opt::Full => "opt.full",
             Opt::Calm => "opt.calm",
         };
+        if lit {
+            about = match opt {
+                Opt::Language | Opt::Sound => "opt.about",
+                Opt::Music => "opt.music.about",
+                Opt::Quality => "opt.quality.about",
+                Opt::Hud => "opt.hud.about",
+                Opt::Edge => "opt.edge.about",
+                Opt::Full => "opt.full.about",
+                Opt::Calm => "opt.calm.about",
+            };
+        }
         let ink = if lit { skin::BRASS_LIGHT } else { skin::CREAM };
         skin::carved(&mut s.canvas, row.x + 6, row.y + 7, &cut(&word(l, name), half - 10), 1, ink);
         let field = Area::new(row.x + half, row.y + 2, row.w - half - 2, 16);
@@ -335,6 +377,9 @@ fn options(s: &mut Paper, b: &Book) {
         }
     }
     back(s, b, a);
+    for (i, line) in wrap(&word(l, about), a.w - 104).iter().take(2).enumerate() {
+        s.canvas.text(a.x + 102, a.y + a.h - 19 + 10 * i as i32, line, 1, skin::SAND);
+    }
 }
 
 fn help(s: &mut Paper, b: &Book) {
@@ -342,42 +387,72 @@ fn help(s: &mut Paper, b: &Book) {
     if b.from == Page::Pause {
         dim(&mut s.canvas);
     }
-    let a = board(s, 468, 264, &word(l, "help"));
-    let left = Area::new(a.x, a.y, 262, a.h - 24);
+    let a = board(s, 604, 336, &word(l, "help"));
+    let wide = a.w > 540;
+    let left = Area::new(a.x, a.y, if wide { 330 } else { 262 }, a.h - 24);
     skin::parchment(&mut s.canvas, left);
     let mut y = left.y + 8;
-    for (i, icon) in ["ui.work", "room.Den", "room.Gate", "ui.hand", "room.Cells", "ui.town"].into_iter().enumerate() {
-        skin::put(&mut s.canvas, left.x + 6, y - 2, icon);
-        let end = paragraph(&mut s.canvas, left.x + 32, y, &word(l, &format!("help.{}", i + 1)), left.w - 40, skin::SEPIA);
-        y = (end + 2).max(y + 21);
-    }
-    let (x, room) = (left.x + left.w + 8, a.w - left.w - 8);
-    let mut y = a.y + 2;
-    let keys: [(&str, &str); 12] = [
-        ("WASD", "key.move"),
-        ("Q E", "key.turn"),
-        ("key.wheel", "key.zoom"),
-        ("key.right", "key.lay"),
-        ("F1 F2 F3", "key.tools"),
-        ("1 - 9", "key.pick"),
-        ("key.space", "key.pause"),
-        ("Tab", "key.town"),
-        ("H G", "key.home"),
-        ("P", "key.eyes"),
-        ("F5 F9", "key.save"),
-        ("F11", "opt.full"),
-    ];
-    for (key, what) in keys {
-        s.canvas.text(x, y, &word(l, key), 1, skin::GOLD);
-        let lines = wrap(&word(l, what), room - 62);
-        for line in lines.iter().take(2) {
-            s.canvas.text(x + 62, y, line, 1, skin::CREAM);
-            y += 9;
+    let steps = ["ui.work", "room.Vault", "room.Gate", "ui.hand", "room.Cells", "ui.town"];
+    let pace = (left.h - 10) / steps.len() as i32;
+    for (i, icon) in steps.into_iter().enumerate() {
+        let (x, room) = (left.x + 33, left.w - 41);
+        let text = word(l, &format!("help.{}", i + 1));
+        if wide {
+            skin::put(&mut s.canvas, left.x + 7, y + 2, icon);
+            s.canvas.text(x, y, &word(l, &format!("help.{}.head", i + 1)), 1, skin::RUST);
+            paragraph(&mut s.canvas, x, y + 10, &text, room, skin::SEPIA);
+            y += pace;
+        } else {
+            skin::put(&mut s.canvas, left.x + 6, y - 2, icon);
+            let end = paragraph(&mut s.canvas, x, y, &text, room, skin::SEPIA);
+            y = (end + 2).max(y + 21);
         }
-        y += 3;
+    }
+    let x = left.x + left.w + 8;
+    let keys: [(&[&str], &str); 17] = [
+        (&["W", "A", "S", "D"], "key.move"),
+        (&["Q", "E"], "key.turn"),
+        (&["key.wheel"], "key.zoom"),
+        (&["key.left"], "key.do"),
+        (&["key.right"], "key.lay"),
+        (&["F1", "F2", "F3"], "key.tools"),
+        (&["1", "-", "0"], "key.pick"),
+        (&["X"], "key.sell"),
+        (&["F"], "key.flag"),
+        (&["key.space"], "key.pause"),
+        (&["-", "+"], "key.speed"),
+        (&["Tab"], "key.town"),
+        (&["H", "G"], "key.home"),
+        (&["P"], "key.eyes"),
+        (&["F5", "F9"], "key.save"),
+        (&["F11"], "opt.full"),
+        (&["Esc"], "key.menu"),
+    ];
+    let step = ((a.h - 26) / keys.len() as i32).clamp(11, 16);
+    for (i, (caps, what)) in keys.into_iter().enumerate() {
+        let (mut at, y) = (x, a.y + i as i32 * step);
+        for cap in caps {
+            let name = word(l, cap);
+            if *cap == "-" && caps.len() == 3 {
+                s.canvas.text(at + 1, y + 3, "-", 1, skin::SAND);
+                at += 8;
+                continue;
+            }
+            // A key as it lies on the desk.
+            let key = Area::new(at, y, width(&name) + 7, 12);
+            if step > 12 {
+                s.canvas.rect(Area::new(key.x, key.y + 1, key.w, 12), [20, 11, 9, 255]);
+                s.canvas.rect(Area::new(key.x + 1, key.y, key.w - 2, 11), [120, 92, 66, 255]);
+                s.canvas.rect(Area::new(key.x + 1, key.y, key.w - 2, 1), [178, 142, 100, 255]);
+            }
+            s.canvas.text(at + 4, y + 2, &name, 1, skin::BRASS_LIGHT);
+            at += key.w + 2;
+        }
+        let x = x + 72;
+        s.canvas.text(x, y + 2, &cut(&word(l, what), a.x + a.w - x), 1, skin::CREAM);
     }
     back(s, b, a);
-    s.canvas.text(a.x + 104, a.y + a.h - 13, &word(l, "help.7"), 1, skin::GOLD);
+    s.canvas.text(a.x + 104, a.y + a.h - 13, &cut(&word(l, "help.7"), a.w - 106), 1, skin::GOLD);
 }
 
 fn pause(s: &mut Paper, b: &Book) {
@@ -393,7 +468,11 @@ fn pause(s: &mut Paper, b: &Book) {
         (Act::GiveUp, "give-up", "status.Fear"),
         (Act::Leave, if b.keeps { "to-title" } else { "leave" }, "door.Wood"),
     ]);
-    let a = board(s, 236, 50 + 27 * list.len() as i32, &word(l, "paused"));
+    let a = board(s, 236, 62 + 27 * list.len() as i32, &word(l, "paused"));
+    // Where one is, so that nobody saves the wrong game over the right one.
+    let stand = format!("{} · {}", level_name(l, &b.stand), stand_of(l, &b.stand));
+    skin::text_mid(&mut s.canvas, a.x + a.w / 2, a.y + 1, &cut(&stand, a.w), 1, skin::SAND);
+    let a = Area::new(a.x, a.y + 12, a.w, a.h - 12);
     let step = ((a.h + 4) / list.len() as i32).min(27);
     for (i, (act, label, icon)) in list.into_iter().enumerate() {
         let label = sure(b, l, act, label);
@@ -409,11 +488,12 @@ fn result(s: &mut Paper, b: &Book) {
     let l = b.choices.lang();
     dim(&mut s.canvas);
     let whole = s.canvas.whole();
-    let (w, h) = (396.min(whole.w - 12), 258.min(whole.h - 8));
+    let r = &b.report;
+    let names = !r.names.is_empty() && whole.h > 300;
+    let (w, h) = (if names { 452 } else { 396 }.min(whole.w - 12), if names { 318 } else { 258 }.min(whole.h - 8));
     let a = Area::new((whole.w - w) / 2, (whole.h - h) / 2, w, h);
     s.canvas.rect(Area::new(a.x + 4, a.y + 4, a.w, a.h), [0, 0, 0, 110]);
     skin::parchment(&mut s.canvas, a);
-    let r = &b.report;
     let c = &mut s.canvas;
     c.text(a.x + 12, a.y + 9, &word(l, "form"), 1, skin::shade(skin::SEPIA, 40));
     skin::text_right(c, a.x + a.w - 12, a.y + 9, &word(l, &format!("level.{}", r.level)), 1, skin::shade(skin::SEPIA, 40));
@@ -421,7 +501,7 @@ fn result(s: &mut Paper, b: &Book) {
     let head = word(l, if r.won { "won" } else { "lost" });
     let scale = if width(&head) * 3 <= a.w - 90 { 3 } else { 2 };
     c.text(a.x + 12, a.y + 28, &head, scale, if r.won { [44, 92, 36, 255] } else { skin::RUST });
-    let y = paragraph(c, a.x + 12, a.y + 30 + 9 * scale, &word(l, if r.won { "won.note" } else { "lost.note" }), a.w - 96, skin::SEPIA);
+    let y = paragraph(c, a.x + 12, a.y + 30 + 9 * scale, &word(l, r.note), a.w - 96, skin::SEPIA);
 
     // The seal: green wax with the Ember, or red with a skull.
     let (sx, sy) = (a.x + a.w - 66, a.y + 26);
@@ -447,7 +527,8 @@ fn result(s: &mut Paper, b: &Book) {
     let top = (y + 10).max(a.y + 84);
     let half = (a.w - 36) / 2;
     let rows = r.rows.len().div_ceil(2);
-    let step = ((a.y + a.h - 36 - top) / rows.max(1) as i32).clamp(11, 19);
+    let foot = if names { 58 } else { 0 };
+    let step = ((a.y + a.h - 36 - foot - top) / rows.max(1) as i32).clamp(11, 19);
     for (i, (key, value)) in r.rows.iter().enumerate() {
         let (column, row) = ((i / rows.max(1)) as i32, (i % rows.max(1)) as i32);
         let (x, y) = (a.x + 12 + column * (half + 12), top + row * step);
@@ -458,6 +539,21 @@ fn result(s: &mut Paper, b: &Book) {
         while dot < x + half - width(value) - 4 {
             c.dot(dot, y + 6, [120, 84, 54, 255]);
             dot += 3;
+        }
+    }
+    if names {
+        // Those one would like to meet again.
+        let y = a.y + a.h - 92;
+        c.rect(Area::new(a.x + 12, y, a.w - 24, 1), [150, 110, 70, 255]);
+        c.text(a.x + 12, y + 7, &word(l, "names"), 1, skin::RUST);
+        let wide = (a.w - 24) / 3;
+        for (i, n) in r.names.iter().take(3).enumerate() {
+            let x = a.x + 12 + i as i32 * wide;
+            let kind = format!("kind.{}", n.kind);
+            skin::put(c, x, y + 21, &kind);
+            c.text(x + 25, y + 22, &cut(&ug_text::name(&n.kind, n.seed, l), wide - 30), 1, skin::SEPIA);
+            let what = format!("{}, {} {}", word(l, &kind), word(l, "level"), n.level);
+            c.text(x + 25, y + 33, &cut(&what, wide - 30), 1, skin::shade(skin::SEPIA, 50));
         }
     }
     let list = [

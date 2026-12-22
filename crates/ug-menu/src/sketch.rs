@@ -47,6 +47,13 @@ impl Sketch {
         if x < 0 || y < 0 || x >= self.wide { None } else { self.spots.get((y * self.wide + x) as usize).copied() }
     }
 
+    pub fn has_rival(&self) -> bool {
+        !self.rivals.is_empty()
+    }
+    pub fn has_entrance(&self) -> bool {
+        self.entrance.is_some()
+    }
+
     /// As large as fits into the area, in whole dots for a tile.
     pub fn draw(&self, c: &mut Canvas, a: Area) {
         if self.wide == 0 {

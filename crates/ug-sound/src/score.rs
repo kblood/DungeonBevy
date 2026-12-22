@@ -64,7 +64,7 @@ pub(crate) fn conduct(
     score.bed += (want - score.bed) * ease;
     score.tension += ((score.fight * 1.6 - 0.25).clamp(0.0, 1.0) - score.tension) * ease;
     for (layer, mut sink) in &mut layers {
-        let loud = if *layer == Layer::Bed { score.bed * 0.75 } else { score.tension * 0.8 };
+        let loud = if *layer == Layer::Bed { score.bed * 0.83 } else { score.tension * 0.94 };
         sink.set_volume(Volume::Linear(loud * music));
     }
 

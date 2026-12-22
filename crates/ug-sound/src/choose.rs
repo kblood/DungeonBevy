@@ -57,13 +57,13 @@ impl Ear<'_> {
         match *event {
             Event::Stroke { at, act, .. } => {
                 let (cue, loud) = match act {
-                    Act::Dig => (Cue::Pick, 0.5),
-                    Act::Mine => (Cue::Mine, 0.5),
-                    Act::Claim => (Cue::Tile, 0.35),
-                    Act::Fortify | Act::Install => (Cue::Hammer, 0.4),
-                    Act::Craft => (Cue::Anvil, 0.45),
+                    Act::Dig => (Cue::Pick, 0.36),
+                    Act::Mine => (Cue::Mine, 0.38),
+                    Act::Claim => (Cue::Tile, 0.24),
+                    Act::Fortify | Act::Install => (Cue::Hammer, 0.32),
+                    Act::Craft => (Cue::Anvil, 0.36),
                     Act::Study => (Cue::Page, 0.35),
-                    Act::Train => (Cue::Thud, 0.3),
+                    Act::Train => (Cue::Thud, 0.26),
                     _ => return,
                 };
                 self.here(cue, at.middle(), loud);

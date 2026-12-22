@@ -150,13 +150,59 @@ pub fn room(wave: &[f32], rate: u32, wet: f32, tail: f32) -> Wave {
     out
 }
 
-/// Even loudness, soft top, no clicks at both ends.
+/// Overtones for deep things: a small loudspeaker has nothing below 120 hertz, but its owner hears the tone that belongs to them.
+pub fn warm(mut wave: Wave, drive: f32) -> Wave {
+    let top = wave.iter().fold(0.0001f32, |a, s| a.max(s.abs()));
+    // Leaning to one side gives the even ones, too.
+    wave.iter_mut().for_each(|s| *s = (*s / top * drive + 0.35).tanh() - 0.336);
+    wave
+}
+
+/// The highest a sample may reach: 3.2 decibels below full.
+const TOP: f32 = 0.69;
+/// How loud everything is made, in decibels as [`ear`] counts.
+const EVEN: f32 = -15.0;
+
+/// How loud it is to an ear: its loudest fifth of a second, deep tones counting less and high ones more (after ITU-R BS.1770).
+pub fn ear(wave: &[f32], rate: u32) -> f32 {
+    let (mut shelf, mut deep) = (Filter::new(rate), Filter::new(rate));
+    let span = rate as usize / 5;
+    let power: Vec<f32> = wave
+        .iter()
+        .map(|x| {
+            let bright = x + shelf.step(*x, 1680.0, 0.71).high * 0.585;
+            deep.step(bright, 50.0, 0.6).high.powi(2)
+        })
+        .collect();
+    let (mut sum, mut most) = (0.0f64, 0.0f64);
+    for i in 0..power.len() {
+        sum += f64::from(power[i]);
+        if i >= span {
+            sum -= f64::from(power[i - span]);
+        }
+        most = most.max(sum);
+    }
+    -0.69 + 10.0 * ((most / span as f64) as f32 + 1e-9).log10()
+}
+/// As loud as all others, never above [`TOP`]: short and sharp ones are pressed together a little rather than left too quiet.
+pub fn even(wave: Wave, rate: u32) -> Wave {
+    let mut out = finish(wave, 0.8);
+    let plain = out.clone();
+    let mut gain = 1.0f32;
+    for _ in 0..5 {
+        out.iter_mut().zip(&plain).for_each(|(o, x)| *o = TOP * (x * gain / TOP).tanh());
+        gain = (gain * 10f32.powf((EVEN - ear(&out, rate)) / 20.0)).clamp(0.05, 3.2);
+    }
+    out
+}
+
+/// Even height, soft top, no clicks at both ends.
 pub fn finish(mut wave: Wave, peak: f32) -> Wave {
     let mean = wave.iter().sum::<f32>() / wave.len().max(1) as f32;
     let top = wave.iter().fold(0.0001f32, |a, s| a.max((s - mean).abs()));
     let n = wave.len();
     for (i, s) in wave.iter_mut().enumerate() {
-        let edge = (i as f32 / 40.0).min((n - 1 - i) as f32 / 400.0).min(1.0);
+        let edge = (i as f32 / 40.0).min((n - 1 - i) as f32 / 500.0).min(1.0);
         *s = ((*s - mean) / top * 1.35).tanh() / 0.874 * peak * edge;
     }
     wave

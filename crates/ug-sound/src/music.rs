@@ -30,7 +30,7 @@ fn strings(on: &mut [f32], at: f32, long: f32, tone: f32, strong: f32, seed: u32
             saw += *turn * 2.0 - 1.0;
         }
         let breath = swell(t, long, long * 0.35, long * 0.45);
-        filter.step(saw * 0.33, 260.0 + 420.0 * breath, 0.7).low * breath
+        filter.step(saw * 0.33, 280.0 + 620.0 * breath, 0.7).low * breath
     });
 }
 
@@ -54,8 +54,8 @@ pub fn bed() -> Wave {
         strings(&mut out, i as f32 * 8.0, 10.0, hz(0), 0.5, 30 + i);
         strings(&mut out, i as f32 * 8.0 + 4.0, 9.0, hz(7), 0.28, 40 + i);
     }
-    // Dm, C over D, Bb, Am.
-    let chords: [&[i32]; 4] = [&[12, 15, 19, 24], &[10, 14, 17, 22], &[8, 12, 15, 20], &[7, 12, 15, 19]];
+    // Dm, C, Bb, Am; the drone below keeps them at home.
+    let chords: [&[i32]; 4] = [&[12, 15, 19, 24], &[10, 14, 17, 22], &[8, 12, 15, 20], &[7, 10, 14, 19]];
     for (i, chord) in chords.iter().enumerate() {
         for (j, tone) in chord.iter().enumerate() {
             strings(&mut out, i as f32 * 8.0 + j as f32 * 0.5, 9.5, hz(*tone), 0.26 - 0.03 * j as f32, (60 + i * 7 + j) as u32);
@@ -67,7 +67,7 @@ pub fn bed() -> Wave {
     {
         strings(&mut out, at, long, hz(tone), 0.3, 100 + tone as u32);
     }
-    level(round_room(&out, 0.5), 0.75)
+    level(round_room(&out, 0.5), 0.68)
 }
 
 /// 16 seconds at 90 beats: skins, a low figure that does not let go, iron on the last beat.
@@ -104,7 +104,7 @@ pub fn tension() -> Wave {
             });
         }
     }
-    level(round_room(&out, 0.3), 0.8)
+    level(round_room(&out, 0.3), 0.68)
 }
 
 /// A small old bell; its pitch comes from the speed at which it is played. This is the D above the middle C.
@@ -128,6 +128,12 @@ pub fn pluck() -> Wave {
     let mut dice = Chance::new(77);
     let mut line: Vec<f32> = (0..(MUSIC as f32 / hz(24)) as usize).map(|_| dice.noise()).collect();
     let n = line.len();
+    // A thumb, not a nail: the noise it begins with is rounded first.
+    for _ in 0..3 {
+        for i in 0..n {
+            line[i] = (line[i] + line[(i + 1) % n]) * 0.5;
+        }
+    }
     let mut out = Vec::with_capacity(2 * MUSIC as usize);
     for i in 0..2 * MUSIC as usize {
         let (a, b) = (line[i % n], line[(i + 1) % n]);

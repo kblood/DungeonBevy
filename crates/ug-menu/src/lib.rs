@@ -22,11 +22,11 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
-use book::{Act, Book, Choices, Opt, Page, Report, clock};
+use book::{Act, Book, Choices, Name, Opt, Page, Report, Slot, clock};
 use logo::Logo;
 use sketch::Sketch;
 use ug_canvas::Sheet;
-use ug_contract::{HZ, Order};
+use ug_contract::{Driver, HEROES, HZ, Order};
 use ug_view::{Folder, Game, LoadGame, Mode, Mouse, Notice, Options, Pointer, QuitToTitle, Ring, SaveGame, Screen, Show, StartGame};
 
 pub struct MenuPlugin;
@@ -109,15 +109,52 @@ fn choices(o: &Options) -> Choices {
     }
 }
 
+/// What the paper says about this game and no other.
+fn note(game: &Game) -> &'static str {
+    let (w, jail) = (&game.sim, &game.mine().jail);
+    let tally = &w.story.tally;
+    match w.over {
+        Some(k) if k == game.me => match () {
+            _ if w.town.escaped == 0 && tally.slain >= 5 => "won.none",
+            _ if jail.turned >= 3 => "won.turned",
+            _ if jail.withered >= 4 => "won.bones",
+            _ => "won.note",
+        },
+        Some(k) if k != HEROES => "lost.rival",
+        _ if tally.lost * 2 > tally.came && tally.lost >= 4 => "lost.alone",
+        _ if w.town.knowledge >= 400 => "lost.note",
+        _ => "lost.brave",
+    }
+}
+/// Mine, the most experienced first; no workers, nobody who lies on the floor.
+fn best(game: &Game) -> Vec<Name> {
+    let mut mine: Vec<_> = game
+        .sim
+        .creatures
+        .iter()
+        .filter(|(_, c)| c.keeper == game.me && c.captive.is_none() && c.driver != Driver::Down && !game.rules.kind(c.kind).worker)
+        .map(|(_, c)| (std::cmp::Reverse((c.level, c.life.xp)), c.seed, c.kind))
+        .collect();
+    mine.sort_unstable_by_key(|m| (m.0, m.1));
+    let name = |(level, seed, kind): (std::cmp::Reverse<(u8, u32)>, u32, _)| Name {
+        kind: game.rules.kind(kind).id.clone(),
+        seed,
+        level: level.0.0,
+    };
+    mine.into_iter().take(3).map(name).collect()
+}
+
 fn report(game: &Game) -> Report {
     let (w, me) = (&game.sim, game.mine());
     let tally = &w.story.tally;
     Report {
         won: w.over == Some(game.me),
+        note: note(game),
+        names: best(game),
         level: game.level.clone(),
         rows: vec![
             ("tally.time", clock(w.tick / HZ)),
-            ("tally.wave", w.town.wave.to_string()),
+            ("tally.wave", w.town.wave.saturating_sub(1).to_string()),
             ("tally.dug", tally.dug.to_string()),
             ("tally.gold", tally.gold.to_string()),
             ("tally.came", tally.came.to_string()),
@@ -153,7 +190,7 @@ fn follow(
     }
     let mut look = false;
     for SaveGame(nr) in saved.read() {
-        let line = files::Line { level: game.level.clone(), seconds: game.sim.tick / HZ, wave: game.sim.town.wave };
+        let line = files::Line { level: game.level.clone(), seconds: game.sim.tick / HZ, wave: game.sim.town.wave.saturating_sub(1) };
         files::note(&folder, *nr, line);
         look = true;
     }
@@ -177,6 +214,10 @@ fn follow(
         });
         if *mode == Mode::Over {
             menu.book.report = report(&game);
+        }
+        if *mode == Mode::Paused {
+            menu.book.stand =
+                Slot { level: game.level.clone(), seconds: game.sim.tick / HZ, wave: game.sim.town.wave.saturating_sub(1), ..Slot::default() };
         }
         menu.sheet.lit = None;
         look |= *mode != Mode::Play;

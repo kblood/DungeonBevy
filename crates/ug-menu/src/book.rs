@@ -130,9 +130,21 @@ pub struct Slot {
     pub age: u64,
 }
 
+/// Somebody of the dungeon: id of the kind, seed of the name, level.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Name {
+    pub kind: String,
+    pub seed: u32,
+    pub level: u8,
+}
+
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Report {
     pub won: bool,
+    /// Key of the sentence below the heading.
+    pub note: &'static str,
+    /// The best ones left, at most three.
+    pub names: Vec<Name>,
     pub level: String,
     /// Key of the text and what stands behind it.
     pub rows: Vec<(&'static str, String)>,
@@ -154,6 +166,8 @@ pub struct Book {
     pub seed: u64,
     pub sketch: Sketch,
     pub report: Report,
+    /// The game under the pause menu.
+    pub stand: Slot,
     /// A button that asked "sure?" and waits for the second push.
     pub asked: Option<Act>,
     /// Key of a line at the foot of the page.

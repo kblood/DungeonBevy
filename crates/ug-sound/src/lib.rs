@@ -183,7 +183,8 @@ fn listen(
         *count.entry(s.0).or_default() += 1;
         total += 1;
     }
-    let volume = loudness(options.sound) * 1.3;
+    // In a crowd everybody is a little quieter, so that the sum stays below what the device can do.
+    let volume = loudness(options.sound) * 2.0 / (1.0 + total as f32 / 14.0).sqrt();
     for (p, pan) in ready {
         let (gap, most) = p.cue.limits();
         let same = count.entry(p.cue).or_default();
