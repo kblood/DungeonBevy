@@ -31,6 +31,7 @@ impl Plugin for RoundsPlugin {
             .insert_resource(Rounds { all: self.rounds.max(3), round: 0, frame: 0, left: Vec::new(), lines: Vec::new() })
             .add_systems(PreUpdate, go);
         crate::play::small_picture(app);
+        crate::times::guard(150);
     }
 }
 
@@ -47,7 +48,7 @@ fn go(world: &mut World) {
     let frame = if round == 0 { frame - LOAD } else { frame };
     let nr = round as usize;
     // Drawing is slow without a card, and not what is tried here.
-    let draws = frame.is_multiple_of(8);
+    let draws = frame.is_multiple_of(33);
     for mut camera in world.query::<&mut Camera>().iter_mut(world) {
         camera.is_active = draws;
     }
@@ -73,6 +74,7 @@ fn go(world: &mut World) {
         75 => world.resource_mut::<TownView>().0 = false,
         80 => world.resource_mut::<Options>().quality = (round % 3) as u8,
         95 => {
+            println!("ROUNDS {round} runs");
             let line = format!("round {round}: {} in the game", say(count(world)));
             let game = world.resource::<Game>();
             let line = format!("{line}; {} at tick {}, {} creatures", game.level, game.sim.tick, game.sim.creatures.len());

@@ -309,12 +309,15 @@ fn run(
     }
     if let Some(times) = &mut times {
         times.on = since > 2 * WARM && run.ending == 0;
-        // Without a card the processor draws too, and that takes ten times as long as all the rest: only every fourth frame is drawn,
+        // Without a card the processor draws too, and that takes ten times as long as all the rest: few frames are drawn,
         // and it gets some time to finish.
         for mut camera in &mut cameras {
-            camera.is_active = since.is_multiple_of(4) || !times.on;
+            camera.is_active = since.is_multiple_of(12);
         }
-        std::thread::sleep(Duration::from_millis(8));
+        std::thread::sleep(Duration::from_millis(5));
+        if since.is_multiple_of(100) {
+            println!("TIMES frame {since} after {:.0} s", run.began.elapsed().as_secs_f32());
+        }
     }
 
     let now = Instant::now();

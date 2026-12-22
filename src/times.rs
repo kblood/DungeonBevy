@@ -20,9 +20,10 @@ use std::{
     fmt::Write,
     sync::{
         Arc,
-        atomic::{AtomicU64, Ordering},
+        Mutex,
+        atomic::{AtomicBool, AtomicU64, Ordering},
     },
-    time::Instant,
+    time::{Duration, Instant},
 };
 use ug_view::{Bodies, Game};
 
@@ -61,6 +62,19 @@ pub struct Times {
 struct Timed {
     inner: SystemWithAccess,
     spent: Arc<AtomicU64>,
+    busy: Arc<AtomicBool>,
+}
+/// Who is at work now, for [`guard`].
+static AT_WORK: Mutex<Vec<(String, Arc<AtomicBool>)>> = Mutex::new(Vec::new());
+
+/// Ends a run that hangs, and says in which systems.
+pub fn guard(seconds: u64) {
+    std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_secs(seconds));
+        let busy = AT_WORK.lock().map(|all| all.iter().filter(|w| w.1.load(Ordering::Relaxed)).map(|w| w.0.clone()).collect::<Vec<_>>());
+        eprintln!("BROKEN: no end after {seconds} s; at work: {:?}", busy.unwrap_or_default());
+        std::process::exit(3);
+    });
 }
 impl Timed {
     fn note(&self, since: Instant) {
@@ -81,8 +95,10 @@ impl System for Timed {
     }
     unsafe fn run_unsafe(&mut self, input: SystemIn<'_, Self>, world: UnsafeWorldCell) -> Result<(), RunSystemError> {
         let since = Instant::now();
+        self.busy.store(true, Ordering::Relaxed);
         // SAFETY: the caller keeps the same promises for the system inside.
         let done = unsafe { self.inner.run_unsafe(input, world) };
+        self.busy.store(false, Ordering::Relaxed);
         self.note(since);
         done
     }
@@ -113,6 +129,7 @@ impl System for Timed {
 
 /// Call it from `Plugin::build` of the last plugin, and [`wrap`] from its `finish`.
 pub fn build(app: &mut App) {
+    guard(130);
     app.init_resource::<Times>().add_systems(First, collect).add_systems(Last, count);
 }
 
@@ -155,9 +172,12 @@ fn watch(world: &mut World, side: &str, owners: &[(&'static str, usize, usize)],
             if slot.system_type() == TypeId::of::<ApplyDeferred>() {
                 continue;
             }
-            let spent = Arc::new(AtomicU64::new(0));
+            let (spent, busy) = (Arc::new(AtomicU64::new(0)), Arc::new(AtomicBool::new(false)));
             let inner = std::mem::replace(slot, SystemWithAccess::new(Box::new(ApplyDeferred)));
-            *slot = SystemWithAccess::new(Box::new(Timed { inner, spent: spent.clone() }));
+            *slot = SystemWithAccess::new(Box::new(Timed { inner, spent: spent.clone(), busy: busy.clone() }));
+            if let Ok(mut all) = AT_WORK.lock() {
+                all.push((format!("{place} / {name}"), busy));
+            }
             rows.push(Row { name, schedule: place.clone(), ours, spent, each: Vec::new() });
         }
     }
