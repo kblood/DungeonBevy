@@ -39,6 +39,8 @@ pub enum Motion {
     /// A leaf of this door: which side it hangs on (1 or -1), and how crooked.
     Leaf(ThingId, f32, f32),
     Trap(ThingId, TrapKind),
+    /// There while this trap is ready, else gone.
+    Ready(ThingId, TrapKind),
 }
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Lamp {

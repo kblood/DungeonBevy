@@ -7,18 +7,22 @@ pub fn heap(full: u8, nr: u8) -> Parts {
     let mut p = Parts::default();
     let t = f32::from(full.clamp(1, 5)) / 5.0;
     let seed = u32::from(full) * 10 + u32::from(nr);
-    let (r, h) = (0.5 + 0.56 * t, 0.14 + 0.86 * t * t.sqrt());
+    let (r, h) = (0.5 + 0.6 * t, 0.14 + 0.72 * t * t.sqrt());
     let g = gold();
     let mut hill = Shape::default();
     hill.lathe(
         Vec3::ZERO,
-        &[(1.0, 0.0), (0.86, 0.18), (0.66, 0.45), (0.42, 0.72), (0.2, 0.92), (0.0, 1.0)],
-        12,
+        &[(1.12, 0.0), (0.92, 0.12), (0.7, 0.36), (0.5, 0.62), (0.3, 0.86), (0.13, 0.97), (0.0, 1.0)],
+        16,
         &[shade(ink(0xD88A1C), 0.8), ink(0xF0A628), g, shade(g, 1.1), shade(g, 1.2)],
     );
     hill.bend(|q| {
-        let lump = 1.0 + 0.13 * (q.x * 5.0 + seed as f32).sin() * (q.z * 4.3 + 1.7 * seed as f32).cos();
-        v(q.x * r * lump, q.y * h * (1.6 * lump - 0.6), q.z * r * lump)
+        let s = seed as f32;
+        let lump = 1.0 + 0.16 * (q.x * 4.1 + s).sin() * (q.z * 3.7 + 1.7 * s).cos();
+        // The top leans, and a second shoulder keeps it from being a cone.
+        let lean = v((s * 1.3).sin(), 0.0, (s * 1.3).cos()) * 0.22 * q.y;
+        let shoulder = 0.16 * q.y * (1.0 - q.y) * 4.0 * (q.x * 3.0 + s).cos();
+        v(q.x * r * lump + lean.x, (q.y + shoulder) * h * (1.6 * lump - 0.6), q.z * r * lump + lean.z)
     });
     hill.grain(seed, 0.22);
     p.metal = hill;

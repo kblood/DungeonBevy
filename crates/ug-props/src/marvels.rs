@@ -105,19 +105,19 @@ pub fn pool_tile(rim: u8, nr: u8) -> Parts {
 /// Light that swims on the water: a net of bright lines.
 pub fn ripples(nr: u8) -> Parts {
     let mut p = Parts::default();
-    let c = shade(ink(0x8FF4F0), 0.30);
+    let c = shade(ink(0x8FF4F0), 0.15);
     let knot = |i: i32, j: i32| {
         let k = (i * 13 + j * 7 + i32::from(nr) * 31 + 200) as u32;
-        v(-0.8 + 0.4 * i as f32 + 0.3 * (chance(213, k) - 0.5), 0.0, -0.8 + 0.4 * j as f32 + 0.3 * (chance(214, k) - 0.5))
+        v(-1.0 + 0.4 * i as f32 + 0.36 * (chance(213, k) - 0.5), 0.0, -1.0 + 0.4 * j as f32 + 0.36 * (chance(214, k) - 0.5))
     };
-    for i in 0..5 {
-        for j in 0..5 {
-            for (a, b, side) in [(1, 0, i < 4), (0, 1, j < 4)] {
-                if side && chance(215 + u32::from(nr), (i * 11 + j * 3 + a) as u32) < 0.72 {
+    for i in 0..6 {
+        for j in 0..6 {
+            for (a, b, side) in [(1, 0, i < 5), (0, 1, j < 5)] {
+                if side && chance(215 + u32::from(nr), (i * 11 + j * 3 + a) as u32) < 0.6 {
                     let (from, to) = (knot(i, j), knot(i + a, j + b));
                     let bow = (from + to) / 2.0 + v(b as f32 * 0.07, 0.0, a as f32 * 0.07);
-                    crate::floors::thread(&mut p.spark, from, bow, 0.016, c);
-                    crate::floors::thread(&mut p.spark, bow, to, 0.016, c);
+                    crate::floors::thread(&mut p.spark, from, bow, 0.011, c);
+                    crate::floors::thread(&mut p.spark, bow, to, 0.011, c);
                 }
             }
         }

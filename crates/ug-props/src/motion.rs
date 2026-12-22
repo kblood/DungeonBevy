@@ -39,6 +39,8 @@ impl Leaf {
 pub(crate) struct Sprung {
     trap: ThingId,
     kind: TrapKind,
+    /// Only the lights that say that it is ready.
+    eyes: bool,
     home: Transform,
     /// Seconds since it went off.
     since: f32,
@@ -46,8 +48,8 @@ pub(crate) struct Sprung {
     ready: f32,
 }
 impl Sprung {
-    pub fn new(trap: ThingId, kind: TrapKind, home: Transform) -> Sprung {
-        Sprung { trap, kind, home, since: 99.0, ready: 1.0 }
+    pub fn new(trap: ThingId, kind: TrapKind, eyes: bool, home: Transform) -> Sprung {
+        Sprung { trap, kind, eyes, home, since: 99.0, ready: 1.0 }
     }
 }
 
@@ -124,7 +126,7 @@ fn pose(m: &Moving, now: f32) -> Transform {
             to.translation += Vec3::new(0.11 * (t * 0.7).sin(), 0.0, 0.11 * (t * 0.53 + 1.0).cos());
             to.scale *= Vec3::new(1.0 + 0.07 * (t * 0.9).sin(), 1.0, 1.0 + 0.07 * (t * 1.1).cos());
         }
-        Motion::Still | Motion::Leaf(..) | Motion::Trap(..) => {}
+        Motion::Still | Motion::Leaf(..) | Motion::Trap(..) | Motion::Ready(..) => {}
     }
     to
 }
@@ -210,6 +212,13 @@ pub(crate) fn traps(time: Res<Time>, game: Res<Game>, mut all: Query<(&mut Sprun
         }
         let (t, ready) = (s.since, s.ready);
         let mut to = s.home;
+        if s.eyes {
+            to.scale *= if ready > 0.95 { 1.0 } else { 0.001 };
+            if *at != to {
+                *at = to;
+            }
+            continue;
+        }
         match s.kind {
             TrapKind::Gong => to.rotation *= Quat::from_rotation_x(0.6 * (t * 15.0).sin() * (-t * 1.3).exp()),
             TrapKind::Dart => to.scale *= Vec3::new(1.0, ready.max(0.01), ready.max(0.01)),

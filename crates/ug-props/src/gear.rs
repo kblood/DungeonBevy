@@ -108,6 +108,46 @@ pub fn door_leaf(kind: DoorKind) -> Parts {
     p.metal.soft(42.0);
     p
 }
+/// What blows left on a leaf, 1 to 3: gashes with raw edges, on both sides.
+pub fn wound(kind: DoorKind, bad: u8) -> Parts {
+    let mut p = Parts::default();
+    let (z, raw) = match kind {
+        DoorKind::Wood => (0.078, ink(0xF2C088)),
+        DoorKind::Iron => (0.1, ink(0xE8EEF8)),
+        DoorKind::Rune => (0.088, ink(0xD8C4FF)),
+    };
+    for i in 0..u32::from(bad) * 3 {
+        let side = if i % 2 == 0 { 1.0f32 } else { -1.0 };
+        let at = v(0.18 + 0.46 * chance(330, i), 0.35 + 1.25 * chance(331, i), 0.0);
+        let turn = rz(0.5 + 0.9 * chance(332, i));
+        let long = 0.16 + 0.12 * chance(333, i);
+        for (wide, out, c) in [(0.05, 0.0, raw), (0.03, 0.004, ink(0x140E12))] {
+            let q = [v(-long, 0.0, 0.0), v(-0.1 * long, -wide, 0.0), v(long, 0.01, 0.0), v(0.15 * long, wide, 0.0)];
+            let long_ago = if out > 0.0 { 0.86 } else { 1.0 };
+            p.solid.quad_out(q.map(|q| at + turn * (q * long_ago) + v(0.0, 0.0, side * (z + out))), v(0.0, 0.0, side), c);
+        }
+        if kind == DoorKind::Wood {
+            // A splinter stands out of it.
+            p.solid.taper(at + v(0.0, 0.0, side * 0.06), at + turn * v(0.12, 0.05, 0.0) + v(0.0, 0.0, side * 0.19), 0.02, 0.0, 4, raw);
+        }
+    }
+    p
+}
+/// Two small stones that shine while the trap is ready. Dark they stay behind in their settings.
+pub fn eyes(lit: bool) -> Parts {
+    let mut p = Parts::default();
+    for i in 0..4 {
+        let at = round(i, 4, 1.16) + v(0.0, 0.05, 0.0);
+        let at = ry(std::f32::consts::FRAC_PI_4) * at;
+        if lit {
+            p.glow.ball(at + v(0.0, 0.055, 0.0), v(0.062, 0.05, 0.062), 6, shade(ink(0x4FF0B4), 0.6));
+        } else {
+            p.solid.block(at, v(0.1, 0.05, 0.1), 0.03, I, stone());
+            p.solid.ball(at + v(0.0, 0.05, 0.0), v(0.055, 0.035, 0.055), 6, ink(0x1E2A28));
+        }
+    }
+    p
+}
 /// A lock that nobody can overlook, on both sides.
 pub fn lock() -> Parts {
     let mut p = Parts::default();

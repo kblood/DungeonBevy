@@ -501,7 +501,7 @@ fn pool(p: &mut Plan, me: Keeper, rich: u8) {
         }
         let at = middle(*t);
         p.put(Item::new(Model::PoolTile(rim, pick(*t, 2, 3)), at, 0.0));
-        p.put(Item::new(Model::Ripples(pick(*t, 3, 3)), at + v(0.0, 0.165, 0.0), 0.0).size(0.84).moves(Motion::Drift));
+        p.put(Item::new(Model::Ripples(pick(*t, 3, 3)), at + v(0.0, 0.165, 0.0), f32::from(pick(*t, 4, 4)) * 1.571).size(0.96).moves(Motion::Drift));
         if rich > 0 && nr % 3 == 1 {
             smoke(p, at + v(0.3, 0.3, 0.0), 0, 2, 1.3);
         }

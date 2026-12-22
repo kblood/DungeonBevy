@@ -116,6 +116,10 @@ pub fn items(game: &Game, id: ThingId, thing: &Thing) -> Vec<Item> {
                 Item::new(Model::DoorLeaf(kind), at - side, turn).moves(Motion::Leaf(id, 1.0, bad)),
                 Item::new(Model::DoorLeaf(kind), at + side, turn + std::f32::consts::PI).moves(Motion::Leaf(id, -1.0, bad)),
             ];
+            let bad = hurt(health, game.rules.device(Device::Door(kind)).health);
+            if bad > 0 {
+                out.extend([out[1], out[2]].map(|leaf| Item { model: Model::Wound(kind, bad), ..leaf }));
+            }
             if kind == DoorKind::Rune {
                 out[0] = out[0].lit(2.2, ink(0x9A6CFF), 5.0, 0.7, 0.05);
             }
@@ -128,7 +132,12 @@ pub fn items(game: &Game, id: ThingId, thing: &Thing) -> Vec<Item> {
             let turn = across(game.map(), tile);
             let up = gear::trap_move(kind).0;
             let part = |more: f32| Item::new(Model::TrapMove(kind), at + up, turn + more).moves(Motion::Trap(id, kind));
-            let mut out = vec![Item::new(Model::TrapBase(kind), at, turn), part(0.0)];
+            let mut out = vec![
+                Item::new(Model::TrapBase(kind), at, turn),
+                part(0.0),
+                Item::new(Model::Eyes(false), at, turn),
+                Item::new(Model::Eyes(true), at, turn).moves(Motion::Ready(id, kind)),
+            ];
             match kind {
                 TrapKind::Snap => out.push(part(std::f32::consts::PI)),
                 TrapKind::Frost => out[0] = out[0].lit(0.8, ink(0x7CD0FF), 4.5, 0.6, 0.05),

@@ -189,7 +189,10 @@ impl Maker<'_, '_, '_> {
                     first.insert(Leaf::new(door, side, bad, home));
                 }
                 Motion::Trap(trap, kind) => {
-                    first.insert(Sprung::new(trap, kind, home));
+                    first.insert(Sprung::new(trap, kind, false, home));
+                }
+                Motion::Ready(trap, kind) => {
+                    first.insert(Sprung::new(trap, kind, true, home));
                 }
                 motion => {
                     first.insert(Moving { motion, home, seed: item.at.x * 1.7 + item.at.z * 2.3 + item.yaw, born: self.now });
