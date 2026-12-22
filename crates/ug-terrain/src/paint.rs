@@ -126,23 +126,40 @@ pub fn burn(
 }
 
 /// Water and lava creep, their light runs the other way, marks breathe.
-pub fn flow(time: Res<Time>, options: Res<Options>, stuff: Res<Stuff>, mut materials: ResMut<Assets<StandardMaterial>>) {
+pub fn flow(
+    time: Res<Time>,
+    options: Res<Options>,
+    stuff: Res<Stuff>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut odd: Local<bool>,
+) {
     let t = time.elapsed_secs_wrapped();
+    // A changed material is made anew for the card, so each of these slow things moves in every other frame only.
+    *odd = !*odd;
+    let wanted = |even: bool| even != *odd;
     // Steady turns instead of straight ways: they have no end and no jump.
     let ring = |speed: f32, wide: f32| Affine2::from_translation(Vec2::new((t * speed).sin(), (t * speed * 0.8).cos()) * wide);
-    if let Some(mut m) = materials.get_mut(&stuff.water) {
+    if wanted(true)
+        && let Some(mut m) = materials.get_mut(&stuff.water)
+    {
         m.uv_transform = ring(0.11, 0.25);
     }
-    if let Some(mut m) = materials.get_mut(&stuff.lava) {
+    if wanted(true)
+        && let Some(mut m) = materials.get_mut(&stuff.lava)
+    {
         let beat = 2.0 + 0.25 * (t * 0.9).sin() + 0.1 * (t * 2.3).sin();
         m.base_color = Color::linear_rgb(beat, beat, beat);
         m.uv_transform = ring(0.05, 0.4);
     }
-    if let Some(mut m) = materials.get_mut(&stuff.glint) {
+    if wanted(false)
+        && let Some(mut m) = materials.get_mut(&stuff.glint)
+    {
         let turn = Affine2::from_angle_translation((t * 0.07).sin() * 0.3, Vec2::new((t * 0.13).cos(), (t * 0.17).sin()) * 0.45);
         m.uv_transform = turn;
     }
-    if let Some(mut m) = materials.get_mut(&stuff.marks) {
+    if wanted(false)
+        && let Some(mut m) = materials.get_mut(&stuff.marks)
+    {
         let (speed, deep) = if options.calm { (1.2, 0.12) } else { (3.2, 0.3) };
         let beat = 1.0 - deep * (0.5 + 0.5 * (t * speed).sin());
         m.base_color = Color::linear_rgba(1.25 * beat, 1.2 * beat, 1.1 * beat, beat);

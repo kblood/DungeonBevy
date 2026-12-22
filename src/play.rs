@@ -312,7 +312,7 @@ fn run(
         // Without a card the processor draws too, and that takes ten times as long as all the rest: few frames are drawn,
         // and it gets some time to finish.
         for mut camera in &mut cameras {
-            camera.is_active = since.is_multiple_of(12);
+            camera.is_active = since.is_multiple_of(40);
         }
         std::thread::sleep(Duration::from_millis(5));
         if since.is_multiple_of(100) {
