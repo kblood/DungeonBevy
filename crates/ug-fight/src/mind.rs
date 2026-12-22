@@ -175,18 +175,21 @@ fn act(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mut Vec<
     let Some(c) = w.creatures.get(me.id) else { return };
     let kind = rules.kind(me.kind);
     // A strange door in the way becomes the foe, its own locked one is a reason to give up.
+    let mut shut_out = false;
     if let Going::Door(t) = c.walk.state {
         match door_at(w, t) {
-            Some((door, owner)) if me.keeper.hates(owner) => set_foe(w, me.id, Foe::Thing(door)),
+            // It is on that door already, but went for a hurt friend behind it: first the door.
+            Some((door, _)) if c.fight.foe == Some(Foe::Thing(door)) => shut_out = true,
+            Some((door, owner)) if me.keeper.hates(owner) => return set_foe(w, me.id, Foe::Thing(door)),
             _ => {
                 if let Some(c) = w.creatures.get_mut(me.id) {
                     c.fight.shuns = c.fight.foe.map(|f| (f, tick + secs(6)));
                 }
-                calm(w, rules, me);
+                return calm(w, rules, me);
             }
         }
-        return;
     }
+    let Some(c) = w.creatures.get(me.id) else { return };
     let Some(foe) = c.fight.foe else { return };
     let Some(place) = field.place(w, foe) else { return };
     if c.walk.state == Going::NoWay {
@@ -199,7 +202,7 @@ fn act(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mut Vec<
     let sees = Sees { foe: Some(foe), place, gap: me.at.dist(place.at) - me.radius - place.radius, clear: clear(&w.map, me.at, place.at) };
     let stepping = c.fight.step_until > tick && c.walk.state == Going::Walking && c.walk.goal.is_some();
     if tick >= c.fight.pause_until && !stepping {
-        if kind.has(Trick::Heals) && heal(w, rules, field, me, true, out) {
+        if kind.has(Trick::Heals) && heal(w, rules, field, me, !shut_out, out) {
             return;
         }
         if let Some(slot) = pick::slot(w, rules, field, me, &sees) {

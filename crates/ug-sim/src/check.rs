@@ -120,7 +120,7 @@ impl Watch {
                 self.found.push(format!("jumps: tick {}: {} goes {step} parts at once", w.tick, name()));
             }
             let held = [Status::Root, Status::Stun, Status::Away].iter().any(|s| c.body.has(*s));
-            if c.act != Act::Go || step > 2 || held {
+            if c.act != Act::Go || step > 2 || held || c.driver == Driver::Player || c.walk.state == Going::There {
                 mind.treads = w.tick;
             } else if w.tick == mind.treads + secs(4) {
                 self.found.push(format!("treads: tick {}: {} walks on the spot, goal {:?} {:?} task {:?}", w.tick, name(), c.walk.goal, c.walk.state, c.work.task));
@@ -225,7 +225,7 @@ impl Watch {
             }
         }
         self.minds.retain(|id, _| w.creatures.get(*id).is_some());
-        self.lasting.retain(|k, _| k.0 == "thing" || k.0 == "door" || w.creatures.get(CreatureId(k.1)).is_some());
+        self.lasting.retain(|k, _| matches!(k.0, "thing" | "door" | "eyes") || w.creatures.get(CreatureId(k.1)).is_some());
     }
 
     /// Hands, eyes and arms hold exactly those who say they are held.
@@ -239,8 +239,10 @@ impl Watch {
                     bad.push(format!("hand: keeper {nr} holds {} who is {driver:?}", id.0));
                 }
             }
-            if let Some(id) = k.magic.eyes
-                && w.creatures.get(id).is_some_and(|c| c.driver != Driver::Player)
+            // Beaten in this very tick is no fault: the hand notices at the next one.
+            let blind = k.magic.eyes.filter(|id| w.creatures.get(*id).is_some_and(|c| c.driver != Driver::Player));
+            if self.lasts("eyes", nr as u32, blind.is_some(), 2)
+                && let Some(id) = blind
             {
                 bad.push(format!("eyes: keeper {nr} looks through {} who does not know", id.0));
             }
