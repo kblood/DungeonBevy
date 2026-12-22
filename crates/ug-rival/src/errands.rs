@@ -10,7 +10,7 @@ pub fn gold(w: &mut World, mind: &mut Rival, v: &View) {
     if stock.room_for_gold > 0 && room < 200 {
         return;
     }
-    let most = (v.workers * 3 / 2).clamp(2, 12) as usize;
+    let most = (v.workers * (10 + u32::from(mind.skill) / 100) / 10).clamp(2, 14) as usize;
     let who = Traveller { keeper: v.me, fireproof: false, breaks: false };
     for (i, (cost, t)) in v.gold.iter().copied().take(most).enumerate() {
         if !w.map[t].marked.has(v.me) {

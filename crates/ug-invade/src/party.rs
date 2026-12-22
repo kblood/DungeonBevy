@@ -113,8 +113,7 @@ fn mood(w: &mut World, rules: &Rules, p: &mut Party) {
         turn(p, PartyMood::Fight, tick);
         return;
     }
-    let (count, health) =
-        p.members.iter().filter_map(|id| able(w, *id)).fold((0, 0), |(n, sum), c| (n + 1, sum + c.body.share()));
+    let (count, health) = p.members.iter().filter_map(|id| able(w, *id)).fold((0, 0), |(n, sum), c| (n + 1, sum + c.body.share()));
     let share = health / count.max(1);
     let since = tick - p.since;
     match p.mood {
@@ -182,8 +181,7 @@ fn plan(w: &mut World, rules: &Rules, p: &mut Party) {
         return;
     }
     let Some(aim) = p.aim else { return };
-    let traps: Vec<Tile> =
-        known.iter().enumerate().filter(|(_, r)| matches!(r, Rumour::Trap(_))).map(|(nr, _)| w.map.tile(nr)).collect();
+    let traps: Vec<Tile> = known.iter().enumerate().filter(|(_, r)| matches!(r, Rumour::Trap(_))).map(|(nr, _)| w.map.tile(nr)).collect();
     if !traps.is_empty() {
         p.route = dig::round_traps(&w.map, who, from, aim, &traps);
     }
@@ -206,6 +204,7 @@ fn plan_dig(w: &mut World, rules: &Rules, p: &mut Party, core: Tile) {
     if p.dig.is_none() {
         // Walls all round: next time they bring powder.
         w.town.needs_digger = true;
+        p.aim = None;
         p.failed = p.failed.saturating_add(3);
     }
 }

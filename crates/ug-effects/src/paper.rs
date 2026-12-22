@@ -105,6 +105,21 @@ pub fn paper(p: &Paper, before: Vec3, half: f32, pool: &mut Pool, to: &mut Brush
             face(s, [f - side, f + side, g + side, g - side], [RED; 4]);
         }
     }
+    // So many tiles does he know: written under it like a price.
+    if drawn >= 1.0 {
+        let mut rest = p.tiles.min(9999);
+        let mut nr = 0.0;
+        while rest > 0 {
+            let sign = DIGITS[(rest % 10) as usize];
+            for i in (0..15i32).filter(|i| (sign >> *i) & 1 == 1) {
+                let (u, v) = (0.76 - (nr * 4.0 + (i % 3) as f32) * 0.027, -0.95 + (i / 3) as f32 * 0.036);
+                let q = [(0.0, 0.0), (0.025, 0.0), (0.025, 0.034), (0.0, 0.034)].map(|(a, b)| place(u + a, v + b) + lift);
+                face(s, q, [BROWN; 4]);
+            }
+            rest /= 10;
+            nr += 1.0;
+        }
+    }
     // The two rolls.
     for end in [-1.0, 1.0f32] {
         let (low, high) = (place(end, -1.05), place(end, 1.05));

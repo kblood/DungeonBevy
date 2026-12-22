@@ -21,7 +21,8 @@ pub fn begin(w: &mut World, rules: &Rules, me: &Fighter, slot: Slot, foe: Option
     let kind = rules.kind(me.kind);
     let row = kind.attack(slot);
     let Some(c) = w.creatures.get_mut(me.id) else { return };
-    let aim = if pick::helps(row) || row.kind == AttackKind::OnSelf || row.kind == AttackKind::Area && row.reach == 0 { me.at } else { aim };
+    let aim =
+        if pick::helps(row) || row.kind == AttackKind::OnSelf || row.kind == AttackKind::Area && row.reach == 0 { me.at } else { aim };
     if c.driver == Driver::Player {
         c.halt();
     } else {
@@ -102,7 +103,8 @@ fn jump(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, blow: &Blow, 
     let touch = me.radius + place.map_or(0, |p| p.radius);
     let far = (from.dist(aim) - touch).clamp(0, row.reach + ONE);
     let to = from.toward(aim, far);
-    let free = moves::stands(&w.map, who, to.tile()) && if under { w.links.joined(&w.map, who, from.tile(), to.tile()) } else { clear(&w.map, from, to) };
+    let free = moves::stands(&w.map, who, to.tile())
+        && if under { w.links.joined(&w.map, who, from.tile(), to.tile()) } else { clear(&w.map, from, to) };
     if free {
         c.fight.thrown = Some(Thrown { to, left, own: true });
         if let Some(b) = &mut c.fight.blow {
@@ -141,11 +143,8 @@ fn land(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, blow: &Blow, 
         tricks(w, rules, field, me, blow, row);
     }
     if pick::helps(row) {
-        let whom: Vec<CreatureId> = if row.kind == AttackKind::OnSelf {
-            vec![me.id]
-        } else {
-            field.friends(w, me, row.radius.max(ONE)).map(|f| f.id).collect()
-        };
+        let whom: Vec<CreatureId> =
+            if row.kind == AttackKind::OnSelf { vec![me.id] } else { field.friends(w, me, row.radius.max(ONE)).map(|f| f.id).collect() };
         for id in whom {
             hit(w, me, Foe::Creature(id), &load, 100, from);
         }
@@ -164,9 +163,8 @@ fn land(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, blow: &Blow, 
             .map(|f| Foe::Creature(f.id))
             .collect::<Vec<_>>()
     };
-    let thing_near = |at: Pos, radius: i32| {
-        meant.filter(|f| matches!(f, Foe::Thing(_)) && place.is_some_and(|p| p.at.dist(at) <= radius + p.radius))
-    };
+    let thing_near =
+        |at: Pos, radius: i32| meant.filter(|f| matches!(f, Foe::Thing(_)) && place.is_some_and(|p| p.at.dist(at) <= radius + p.radius));
     match row.kind {
         AttackKind::Melee => {
             if reached && let Some(foe) = meant {
@@ -190,9 +188,9 @@ fn land(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, blow: &Blow, 
         AttackKind::Cone => {
             let long = me.radius + row.reach;
             let wide = row.radius.max(row.reach / 4);
-            let cone = field.foes(w, me, long + ONE).filter(|f| {
-                within_cone(me.at, ahead, f.at, long + f.radius, wide + f.radius) && clear(&w.map, me.at, f.at)
-            });
+            let cone = field
+                .foes(w, me, long + ONE)
+                .filter(|f| within_cone(me.at, ahead, f.at, long + f.radius, wide + f.radius) && clear(&w.map, me.at, f.at));
             whom.extend(cone.map(|f| (Foe::Creature(f.id), 100)));
             whom.extend(thing_near(me.at, long).map(|f| (f, 100)));
         }

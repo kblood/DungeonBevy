@@ -41,7 +41,7 @@ pub fn leaves(fx: &mut Effects, stage: &Stage, bones: &Bones, id: ThingId) {
     if stage.shows(first) {
         sparks_of_start(&mut fx.pool, &look, start);
     }
-    fx.flights.insert(id, Flight { look, start, first, age: 0.0, at: start, entity: None, rolls });
+    fx.flights.insert(id, Flight { look, start, first, age: 0.0, entity: None, rolls });
 }
 fn sparks_of_start(p: &mut Pool, l: &Look, at: Vec3) {
     if !matches!(l.way, Way::Arrow | Way::Bolt | Way::Pebble | Way::Boulder | Way::Bomb) {
@@ -93,7 +93,6 @@ pub fn fly(
         let next = way * 0.4 + Vec3::Y * (height(f, u + 0.4 / far, far) - height(f, u, far));
         let speed = metres(speed) * HZ as f32;
         let go = next.normalize_or(Vec3::Z) * speed;
-        f.at = at;
         let shown = stage.shows(at);
         if shown {
             tail(p, &f.look, at, go);

@@ -84,7 +84,7 @@ pub struct Banner {
 impl Banner {
     pub fn draw<A>(&self, s: &mut Sheet<A>) {
         let wide = self.lines.iter().map(|l| width(l)).max().unwrap_or(0).max(width(&self.title) * 3);
-        let (w, h) = (wide + 116, 38 + self.lines.len() as i32 * LINE);
+        let (w, h) = (wide + 116, 43 + self.lines.len() as i32 * LINE);
         s.begin(w, h);
         let all = s.canvas.whole();
         let c = &mut s.canvas;
@@ -95,7 +95,7 @@ impl Banner {
         c.picture(w - 50, (h - 40) / 2, &face);
         c.edged_mid(w / 2, 9, &self.title, 3, skin::BRASS_LIGHT);
         for (i, l) in self.lines.iter().enumerate() {
-            skin::text_mid(c, w / 2, 34 + i as i32 * LINE, l, 1, skin::CREAM);
+            skin::text_mid(c, w / 2, 39 + i as i32 * LINE, l, 1, skin::CREAM);
         }
     }
 }

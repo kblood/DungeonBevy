@@ -1,9 +1,9 @@
 //! What a fighter wants: to notice, to take a foe, to let go, to run, to help a friend.
 
+use crate::blow;
 use crate::field::{Field, Fighter, clear, door_at};
 use crate::moves::{self, RUN};
 use crate::pick::{self, Sees};
-use crate::blow;
 use ug_contract::*;
 
 /// Ticks between two looks: in peace and in a fight.
@@ -179,12 +179,7 @@ fn act(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mut Vec<
         }
         return;
     }
-    let sees = Sees {
-        foe: Some(foe),
-        place,
-        gap: me.at.dist(place.at) - me.radius - place.radius,
-        clear: clear(&w.map, me.at, place.at),
-    };
+    let sees = Sees { foe: Some(foe), place, gap: me.at.dist(place.at) - me.radius - place.radius, clear: clear(&w.map, me.at, place.at) };
     let stepping = c.fight.step_until > tick && c.walk.state == Going::Walking && c.walk.goal.is_some();
     if tick >= c.fight.pause_until && !stepping {
         if kind.has(Trick::Heals) && heal(w, rules, field, me, true, out) {

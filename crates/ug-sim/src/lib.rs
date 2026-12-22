@@ -113,4 +113,23 @@ mod tests {
         play(&mut again, &rules, &[], 600);
         assert_eq!(print_of(&w), print_of(&again));
     }
+
+    #[test]
+    fn a_sensible_player_has_a_household_and_breaks_no_rule() {
+        let rules = ug_rules::rules();
+        let mut w = ug_level::start("meadow", 5, &rules);
+        let (mut player, mut watch) = (player::Player::new(Keeper(0)), check::Watch::default());
+        while w.tick < secs(390) {
+            for order in player.think(&w, &rules) {
+                w.send(Keeper(0), order);
+            }
+            let news = step(&mut w, &rules);
+            watch.hear(&w, &rules, &news);
+            if w.tick.is_multiple_of(check::EVERY) {
+                assert_eq!(watch.look(&w, &rules), Vec::<String>::new(), "tick {}", w.tick);
+            }
+        }
+        let guests = w.creatures.iter().filter(|(_, c)| c.keeper == Keeper(0) && !rules.kind(c.kind).worker).count();
+        assert!(guests >= 5 && w.rooms.len() >= 7 && w.town.wave > 1, "{guests} guests, {} rooms", w.rooms.len());
+    }
 }

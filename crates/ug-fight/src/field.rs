@@ -123,9 +123,8 @@ pub fn door_at(w: &World, at: Tile) -> Option<(ThingId, Keeper)> {
 /// A hostile door, trap or core between a creature and a point.
 pub fn thing_ahead(w: &World, me: &Fighter, ahead: Pos) -> Option<Foe> {
     let near = |id: ThingId| {
-        thing_place(w, id).is_some_and(|p| {
-            me.keeper.hates(p.owner) && within_cone(me.at, ahead, p.at, me.at.dist(ahead) + p.radius, p.radius + ONE / 4)
-        })
+        thing_place(w, id)
+            .is_some_and(|p| me.keeper.hates(p.owner) && within_cone(me.at, ahead, p.at, me.at.dist(ahead) + p.radius, p.radius + ONE / 4))
     };
     w.things.iter().map(|(id, _)| id).find(|id| near(*id)).map(Foe::Thing)
 }

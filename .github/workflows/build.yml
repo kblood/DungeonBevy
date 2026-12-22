@@ -84,7 +84,7 @@ jobs:
           chmod +x target/release/DungeonBevy
           mkdir -p test-results/${{ matrix.name }}
           code=0
-          timeout 540 ./target/release/DungeonBevy --smoke ${{ matrix.args }} --size 1280x720 --out test-results/${{ matrix.name }} > ${{ matrix.name }}.log 2>&1 || code=$?
+          timeout 540 ./target/release/DungeonBevy --smoke --coarse ${{ matrix.args }} --size 1280x720 --out test-results/${{ matrix.name }} > ${{ matrix.name }}.log 2>&1 || code=$?
           tail -25 ${{ matrix.name }}.log | cut -c1-800
           cp ${{ matrix.name }}.log test-results/${{ matrix.name }}/
           exit $code

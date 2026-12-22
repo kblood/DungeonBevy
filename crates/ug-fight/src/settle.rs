@@ -84,7 +84,14 @@ pub fn settle(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
             && let Some(by) = a.by
             && w.creatures.get(a.whom).is_some_and(can_suffer)
         {
-            hurts.push(Hurt { whom: Foe::Creature(by), harm: -(a.power / 2).max(1), element: Element::None, by: None, from: None, keeper: NOBODY });
+            hurts.push(Hurt {
+                whom: Foe::Creature(by),
+                harm: -(a.power / 2).max(1),
+                element: Element::None,
+                by: None,
+                from: None,
+                keeper: NOBODY,
+            });
         }
     }
     if !hurts.is_empty() {
@@ -144,7 +151,8 @@ fn one(w: &mut World, rules: &Rules, id: CreatureId, h: &Hurt, luck: i32, out: &
         return false;
     }
     let kind = rules.kind(c.kind);
-    let armour = if matches!(h.element, Element::Magic | Element::Shadow | Element::Holy | Element::None) { 0 } else { i32::from(kind.armour) };
+    let armour =
+        if matches!(h.element, Element::Magic | Element::Shadow | Element::Holy | Element::None) { 0 } else { i32::from(kind.armour) };
     let mut harm = h.harm * luck / 100 * 100 / (100 + armour);
     if h.element == Element::Fire && kind.fireproof {
         harm /= 4;

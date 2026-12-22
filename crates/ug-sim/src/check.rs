@@ -97,7 +97,16 @@ impl Watch {
                 && let Some(spot) = c.spot
                 && let Some(other) = spots.insert(spot, id)
             {
-                bad.push(format!("spot: {},{} is taken by {} and by {}", spot.x, spot.y, other.0, name()));
+                let first = w.creatures.get(other).map(|o| (o.driver, o.act, o.life.plan));
+                let room = w.room_at(spot).map(|(_, r)| r.kind);
+                bad.push(format!(
+                    "spot: {},{} in {room:?} is taken by {} {first:?} and by {}, plan {:?}",
+                    spot.x,
+                    spot.y,
+                    other.0,
+                    name(),
+                    c.life.plan
+                ));
             }
             let walks = c.about() && c.walk.goal.is_some();
             if walks && c.walk.state == Going::NoWay {

@@ -51,9 +51,9 @@ impl<A: Clone> Crowd<A> {
             }
             let gate = if k.refused.is_some() { 14 } else { 2 };
             let count = if there { k.count.to_string() } else { String::new() };
-            let room = a.w - 27 - gate - width(&count) - 4;
+            let room = a.w - 27 - gate;
             c.text(a.x + 25, a.y + 4, &cut(&k.name, room), 1, if there { skin::CREAM } else { skin::SAND });
-            skin::text_right(c, a.x + a.w - gate - 1, a.y + 4, &count, 1, skin::GOLD);
+            c.edged_right(a.x + 23, a.y + 14, &count, 1, skin::BRASS_LIGHT);
             let mut x = a.x + 25;
             for (n, sign) in k.doing.iter().zip(["ui.work", "ui.fight", "ui.rest", "ui.bored"]) {
                 if *n > 0 {

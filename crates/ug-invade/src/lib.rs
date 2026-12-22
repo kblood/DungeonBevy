@@ -39,6 +39,7 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
 fn loners(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     let alone = |id: CreatureId, c: &Creature| {
         c.keeper == HEROES
+            && !c.gone
             && c.raid.going_home
             && c.driver == Driver::Raid
             && w.turn_of(id.0, THINK)

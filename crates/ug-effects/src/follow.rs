@@ -68,11 +68,11 @@ fn cloud(p: &mut Pool, looks: &Looks, seed: u32, from: Source, status: Status, a
         Source::Attack(kind, slot) => looks.of(kind, slot),
         _ => None,
     };
-    let wide = r * r * left;
+    let (wide, dt) = (r * r * left, p.dt);
     let floor = Mark { at, size: r, life: 0.0, seed: seed.wrapping_mul(2) + 3, ..Mark::default() };
     let cold = matches!(from, Source::Trap(TrapKind::Frost) | Source::Spell(SpellKind::Frost));
     if status == Status::Burn {
-        flames(p, at + Vec3::Y * 0.1, Vec3::Y * 1.3, r * 0.75, (6.0 + 13.0 * wide) * p.dt, 0.26);
+        flames(p, at + Vec3::Y * 0.1, Vec3::Y * 1.3, r * 0.75, (6.0 + 13.0 * wide) * dt, 0.26);
         p.rate(3.0 + 3.0 * wide, |r2| {
             let foot = at + r2.disc(r);
             Bit {
@@ -86,25 +86,25 @@ fn cloud(p: &mut Pool, looks: &Looks, seed: u32, from: Source, status: Status, a
                 ..Bit::default()
             }
         });
-        smoke(p, at + Vec3::Y * 0.8, r * 0.5, (1.0 + 1.4 * wide) * p.dt, 0.5);
+        smoke(p, at + Vec3::Y * 0.8, r * 0.5, (1.0 + 1.4 * wide) * dt, 0.5);
         let beat = 1.0 + 0.16 * (p.now * 11.0 + seed as f32).sin();
         p.mark(Mark { size: r * 1.35, ink: thin(EMBER, 0.32 * left * beat), ..floor });
         breath::once(p, at + Vec3::Y * 0.8, FIRE, 1.5 * left * beat, r * 2.0 + 4.0);
     } else if status == Status::Poison {
         let c = look.map_or(hex(0x9DFF3C), |l| l.ink);
-        spores(p, at + Vec3::Y * 0.35, Vec3::Y * 0.35, r * 1.2, (6.0 + 6.0 * wide) * p.dt, c);
-        mist(p, at, r * 0.85, (2.0 + 3.0 * wide) * p.dt, thin(ug_shape::shade(c, 0.32), 0.4), 0.55);
+        spores(p, at + Vec3::Y * 0.35, Vec3::Y * 0.35, r * 1.2, (6.0 + 6.0 * wide) * dt, c);
+        mist(p, at, r * 0.85, (2.0 + 3.0 * wide) * dt, thin(ug_shape::shade(c, 0.32), 0.4), 0.55);
         p.mark(Mark { size: r * 1.1, ink: thin(ug_shape::shade(c, 0.25), 0.4 * left), add: false, ..floor });
     } else if cold {
-        mist(p, at, r, (2.0 + 2.0 * wide) * p.dt, [0.4, 0.6, 0.75, 0.28], 0.5);
-        glitter(p, at + Vec3::Y * 0.2, r * 0.8, (3.0 + 3.0 * wide) * p.dt, hex(0xBFEFFF));
+        mist(p, at, r, (2.0 + 2.0 * wide) * dt, [0.4, 0.6, 0.75, 0.28], 0.5);
+        glitter(p, at + Vec3::Y * 0.2, r * 0.8, (3.0 + 3.0 * wide) * dt, hex(0xBFEFFF));
         p.mark(Mark { ink: [0.34, 0.6, 0.8, 0.45 * left], add: false, ..floor });
     } else if matches!(status, Status::Slow | Status::Root) {
         let c = look.map_or([0.8, 0.8, 0.78, 1.0], |l| pale(l.ink, 0.6));
         p.mark(Mark { sign: Sign::Web, at: at + Vec3::Y * 0.03, ink: thin(c, 0.75 * left), add: false, ..floor });
-        glitter(p, at + Vec3::Y * 0.1, r * 0.7, 1.5 * p.dt, c);
+        glitter(p, at + Vec3::Y * 0.1, r * 0.7, 1.5 * dt, c);
     } else {
-        mist(p, at, r, (2.0 + 2.0 * wide) * p.dt, look.map_or(DUST, |l| thin(ug_shape::shade(l.ink, 0.4), 0.35)), 0.5);
+        mist(p, at, r, (2.0 + 2.0 * wide) * dt, look.map_or(DUST, |l| thin(ug_shape::shade(l.ink, 0.4), 0.35)), 0.5);
     }
 }
 

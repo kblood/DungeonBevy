@@ -21,6 +21,7 @@ mod small;
 mod stage;
 mod stern;
 mod things;
+mod yard;
 
 use bevy::prelude::*;
 use ug_view::Show;
