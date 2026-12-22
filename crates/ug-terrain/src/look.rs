@@ -37,9 +37,9 @@ pub fn owner_ink(k: Keeper) -> Ink {
     })
 }
 /// The unseen: deep blue-brown. Not black, so that the light still finds its shape at the edge of what is known.
-pub const DARK: Ink = [0.013, 0.011, 0.019, 1.0];
+pub const DARK: Ink = [0.0085, 0.0072, 0.0135, 1.0];
 /// So much of a colour is left where nobody has been.
-const FAINT: f32 = 0.055;
+const FAINT: f32 = 0.045;
 
 /// How something of this colour looks where nobody has been.
 pub fn unseen(c: Ink) -> Ink {
