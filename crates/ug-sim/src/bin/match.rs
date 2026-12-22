@@ -1,5 +1,6 @@
 //! A whole game without a picture:
 //! `cargo match --level neighbours --seed 1 --games 10 --minutes 40 [--two] [--play] [--brief] [--times] [--show] [--wits] [--assets <dir>]`.
+//! `--grade slow|fair|good` is how well that person plays, `--skill <0 to 1000>` how well the computer does.
 //! `--two` lets the computer play the player's side as well, `--play` the scripted person of `ug_sim::player`. Prints one JSON line for
 //! each game; `--brief` a line for each minute and what is broken instead; `--times` what each system costs.
 //! `--most <n>` is how many creatures a keeper can have.
@@ -12,7 +13,11 @@
 
 use std::{collections::BTreeMap, path::Path, process::ExitCode, time::Instant};
 use ug_contract::*;
-use ug_sim::{check, fuzz::Fuzz, player::Player};
+use ug_sim::{
+    check,
+    fuzz::Fuzz,
+    player::{Grade, Player},
+};
 
 const ME: Keeper = Keeper(0);
 
@@ -28,14 +33,18 @@ fn main() -> ExitCode {
     let brief = flag("--brief");
     let map_every = number("--map", 0) as u32 * 60 * HZ;
     let most_worst = number("--worst", 0) as usize;
-    let mut faults = 0;
+    let grade = value("--grade").and_then(|name| Grade::named(name)).unwrap_or_default();
+    let (mut faults, mut won) = (0, 0);
     for seed in (number("--seed", 1)..).take(number("--games", 1) as usize) {
         let began = Instant::now();
         let mut w = ug_level::start(level, seed, &rules);
         if flag("--two") {
             w.keeper(ME).computer = Some(Rival { skill: 500, ..Rival::default() });
         }
-        let mut player = (flag("--play") && level != "arena").then(|| Player::new(ME));
+        for mind in w.keepers.iter_mut().filter_map(|k| k.computer.as_mut()) {
+            mind.skill = number("--skill", mind.skill.into()) as u16;
+        }
+        let mut player = (flag("--play") && level != "arena").then(|| Player::of(ME, grade));
         let mut watch = check::Watch::default();
         let mut events: BTreeMap<String, u32> = BTreeMap::new();
         let mut broken: BTreeMap<String, (u32, u32, String)> = BTreeMap::new();
@@ -49,6 +58,8 @@ fn main() -> ExitCode {
         }
         let mut twin = flag("--twin").then(|| again(&w));
         let mut worst: Vec<(u64, u32, String)> = Vec::new();
+        let mut raids: Vec<Raid> = Vec::new();
+        let mut diary = 0;
         while w.over.is_none() && w.tick < ticks {
             if let Some(p) = &mut player {
                 for order in p.think(&w, &rules) {
@@ -100,6 +111,15 @@ fn main() -> ExitCode {
                 *t = again(&w);
             }
             watch.hear(&w, &rules, &news);
+            chronicle(&w, &rules, &news, &mut raids);
+            if brief {
+                for (nr, mind) in w.keepers.iter().enumerate().filter_map(|(nr, k)| Some((nr, k.computer.as_ref()?))) {
+                    for (tick, text) in mind.diary.iter().filter(|d| d.0 > diary) {
+                        println!("  {:2}:{:02} keeper {nr} thinks: {text}", tick / HZ / 60, tick / HZ % 60);
+                    }
+                }
+                diary = w.tick;
+            }
             for e in &news {
                 if brief {
                     tell(&w, &rules, e);
@@ -130,6 +150,7 @@ fn main() -> ExitCode {
             }
         }
         faults += broken.len();
+        won += u32::from(w.over == Some(ME));
         for (count, tick, fault) in broken.values() {
             eprintln!("BROKEN {level} seed {seed}, {count} times, first at tick {tick}: {fault}");
         }
@@ -172,7 +193,7 @@ fn main() -> ExitCode {
                 serde_json::json!({
                     "level": level, "seed": seed, "winner": w.over.map(|k| k.0), "minutes": w.tick / 60 / HZ, "keeper0": side(&w, &rules, 0),
                     "keeper1": side(&w, &rules, 1), "wave": w.town.wave, "knowledge": w.town.knowledge, "escaped": w.town.escaped,
-                    "tally": w.story.tally, "broken": faults, "events": events, "print": format!("{:016x}", ug_sim::print_of(&w)),
+                    "tally": w.story.tally, "raids": raids, "broken": faults, "events": events, "print": format!("{:016x}", ug_sim::print_of(&w)),
                     "ms": began.elapsed().as_millis() as u64, "us_a_tick": sum / ran / 1000, "us_at_most": slowest.0 / 1000,
                 })
             );
@@ -181,6 +202,7 @@ fn main() -> ExitCode {
             println!("{}", testing::show(&w, &rules));
         }
     }
+    println!("seeds of {level}: keeper 0 won {won} of {}", number("--games", 1));
     if faults == 0 { ExitCode::SUCCESS } else { ExitCode::from(1) }
 }
 
@@ -197,6 +219,49 @@ fn busy(events: &[Event]) -> String {
         *count.entry(name.split(['(', ' ', '{']).next().unwrap_or_default().to_owned()).or_default() += 1;
     }
     format!("{count:?}")
+}
+
+/// What became of a wave: heroes, their level, how many got home; what it cost keeper 0 and how low his Ember fell, in hundredths.
+#[derive(Default, serde::Serialize)]
+struct Raid {
+    size: u8,
+    level: u8,
+    home: u32,
+    beaten: u32,
+    lost: u32,
+    ember: i32,
+    /// Seconds from the first hero to the last one beaten or gone.
+    lasts: u32,
+}
+fn chronicle(w: &World, rules: &Rules, news: &[Event], raids: &mut Vec<Raid>) {
+    let ember = match w.things.get(w.state(ME).core.unwrap_or_default()).map(|t| t.kind) {
+        Some(ThingKind::Core { health }) => health.max(0) * 100 / rules.base.core.max(1),
+        _ => 0,
+    };
+    if raids.is_empty() {
+        raids.push(Raid { ember, ..Raid::default() });
+    }
+    for e in news {
+        if let Event::WaveComes { size, .. } = *e {
+            raids.push(Raid { size, ember, ..Raid::default() });
+        }
+        let since = w.story.waves.last().map_or(0, |n| w.tick.saturating_sub(n.came) / HZ);
+        let Some(raid) = raids.last_mut() else { return };
+        match *e {
+            Event::Came(..) | Event::WaveComes { .. } => {}
+            Event::Escaped(..) => (raid.home, raid.lasts) = (raid.home + 1, since),
+            Event::Downed(id, _) => {
+                if let Some(c) = w.creatures.get(id).filter(|c| c.keeper == HEROES) {
+                    (raid.level, raid.beaten, raid.lasts) = (raid.level.max(c.level), raid.beaten + 1, since);
+                }
+            }
+            Event::Died { keeper: ME, kind, .. } if !rules.kind(kind).worker => raid.lost += 1,
+            _ => {}
+        }
+    }
+    if let Some(raid) = raids.last_mut() {
+        raid.ember = raid.ember.min(ember);
+    }
 }
 
 fn side(w: &World, rules: &Rules, k: u8) -> serde_json::Value {

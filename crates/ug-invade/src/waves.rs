@@ -7,19 +7,26 @@ const APART: u32 = 14;
 /// With more heroes than this about, the next wave waits.
 const CROWDED: usize = 20;
 /// No wave is larger.
-const MOST: usize = 16;
+const MOST: usize = 18;
 
 /// The heart of each wave; from the ninth on the last four take turns, with higher levels.
 const WAVES: [&[&str]; 8] = [
     &["levyman", "levyman", "lockfinger"],
     &["levyman", "levyman", "levyman", "greenwarden"],
-    &["oathguard", "levyman", "levyman", "dawnpriest", "lockfinger"],
-    &["stormreaver", "levyman", "levyman", "greenwarden", "powderbeard"],
-    &["oathguard", "levyman", "levyman", "starscribe", "dawnpriest", "greenwarden"],
-    &["oathguard", "horncaller", "levyman", "levyman", "levyman", "boltwright", "lockfinger"],
-    &["oathguard", "stormreaver", "bellfist", "starscribe", "dawnpriest", "greenwarden", "powderbeard"],
-    &["lionmarshal", "oathguard", "horncaller", "bellfist", "starscribe", "dawnpriest", "greenwarden", "powderbeard"],
+    &["oathguard", "levyman", "levyman", "greenwarden", "dawnpriest"],
+    &["stormreaver", "oathguard", "levyman", "levyman", "levyman", "greenwarden", "powderbeard"],
+    &["oathguard", "stormreaver", "levyman", "levyman", "levyman", "starscribe", "dawnpriest", "greenwarden", "lockfinger"],
+    &["oathguard", "horncaller", "stormreaver", "levyman", "levyman", "levyman", "boltwright", "starscribe", "dawnpriest", "greenwarden", "powderbeard"],
+    &["oathguard", "oathguard", "stormreaver", "bellfist", "bellfist", "levyman", "levyman", "starscribe", "dawnpriest", "greenwarden", "powderbeard", "horncaller", "stormreaver"],
+    &["lionmarshal", "oathguard", "oathguard", "horncaller", "bellfist", "stormreaver", "stormreaver", "levyman", "levyman", "starscribe", "starscribe", "dawnpriest", "dawnpriest", "greenwarden", "powderbeard"],
 ];
+/// What they have learned by then; after the last one a level more for every second wave.
+const LEVELS: [u16; 8] = [1, 2, 2, 3, 3, 5, 6, 7];
+/// One more hero for so much of the bounty, and one level more for so much of it.
+const HEAD: u16 = 170;
+const VETERANS: u16 = 600;
+/// For so much knowledge one of the plain ones stays at home for somebody who fits what waits below.
+const FITS: u16 = 90;
 /// Who else answers a high bounty.
 const MORE: [&str; 6] = ["levyman", "greenwarden", "stormreaver", "bellfist", "oathguard", "starscribe"];
 
@@ -32,9 +39,10 @@ fn compose(seed: u64, town: &Town) -> Vec<&'static str> {
     if wave <= 2 && dice.chance(500) {
         who.push("levyman");
     }
-    for _ in 0..town.bounty / 180 {
+    for _ in 0..town.bounty / HEAD {
         who.push(dice.pick(&MORE).copied().unwrap_or("levyman"));
     }
+    prepare(town, &mut who);
     let traps = town.known.iter().filter(|r| matches!(r, Rumour::Trap(_))).count();
     let vault = town.known.contains(&Rumour::Room(RoomKind::Vault));
     if (vault || traps > 0) && !who.contains(&"lockfinger") {
@@ -46,11 +54,31 @@ fn compose(seed: u64, town: &Town) -> Vec<&'static str> {
     if town.needs_digger && !who.contains(&"powderbeard") {
         who.push("powderbeard");
     }
-    if town.knowledge > 600 {
-        who.push("stormreaver");
-    }
     who.truncate(MOST);
     who
+}
+
+/// The map pays: in the place of levymen come those who fit what is drawn on it. The party grows no larger by it, but better.
+fn prepare(town: &Town, who: &mut [&'static str]) {
+    let mut swaps = town.knowledge / FITS;
+    let drawn = |what: Rumour| town.known.contains(&what);
+    let room = |kind| drawn(Rumour::Room(kind));
+    let wishes = [
+        (drawn(Rumour::Door), "stormreaver"),
+        (room(RoomKind::Study) || room(RoomKind::Shrine), "bellfist"),
+        (room(RoomKind::DrillYard) || room(RoomKind::GuardPost), "oathguard"),
+        (room(RoomKind::Crypt), "dawnpriest"),
+        (room(RoomKind::Den), "starscribe"),
+        (room(RoomKind::Core), "stormreaver"),
+        (true, "oathguard"),
+        (true, "greenwarden"),
+    ];
+    let mut fits = wishes.iter().filter(|(there, _)| *there).map(|(_, id)| *id);
+    for plain in who.iter_mut().filter(|id| **id == "levyman") {
+        let Some(better) = fits.next().filter(|_| swaps > 0) else { return };
+        *plain = better;
+        swaps -= 1;
+    }
 }
 
 /// For the HUD: ticks until the next wave and how many it will be, as things are now. `None` when no more come.
@@ -92,7 +120,8 @@ pub fn come(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
 fn set_out(w: &mut World, rules: &Rules, entrance: Tile, out: &mut Vec<Event>) {
     crate::eyes::count(w);
     let wave = w.town.wave;
-    let level = (1 + (wave - 1) / 3 + w.town.bounty / 500).min(10) as u8;
+    let learned = LEVELS.get(usize::from(wave - 1)).copied().unwrap_or(LEVELS[7] + wave.saturating_sub(8) / 2);
+    let level = (learned + w.town.bounty / VETERANS).min(10) as u8;
     let who = compose(w.seed, &w.town);
     let mut heroes: Vec<(KindId, u8)> = who.iter().filter_map(|id| rules.find(id)).map(|k| (k, level)).collect();
     heroes.reverse();
@@ -108,8 +137,13 @@ fn set_out(w: &mut World, rules: &Rules, entrance: Tile, out: &mut Vec<Event>) {
     w.town.next_wave = w.tick + rules.base.waves.max(secs(30));
 }
 
+/// What a hero has in his pocket; it falls out when he is beaten. So nobody who can still win a fight is ever without gold.
+fn purse(rules: &Rules, c: &Creature) -> u16 {
+    (rules.kind(c.kind).pay / 2 + 10 * u32::from(c.level)) as u16
+}
+
 /// New heroes join the wave that is gathering; those a level has put there make a party of their own.
-pub fn adopt(w: &mut World) {
+pub fn adopt(w: &mut World, rules: &Rules) {
     let strays: Vec<CreatureId> = w
         .creatures
         .iter()
@@ -132,6 +166,11 @@ pub fn adopt(w: &mut World) {
             parties.len() - 1
         });
         let p = &mut parties[nr];
+        if p.wave > 0
+            && let Some(c) = w.creatures.get_mut(id).filter(|c| c.raid.gold == 0)
+        {
+            c.raid.gold = purse(rules, c);
+        }
         p.members.push(id);
         p.came += 1;
         p.since = tick;

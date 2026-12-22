@@ -38,6 +38,41 @@ const TOPICS: [Goods; 12] = [
     Goods::Room(RoomKind::Crypt),
     Goods::Device(Device::Door(DoorKind::Iron)),
 ];
+/// How well it plays. The numbers are guesses at people: one who looks for the buttons, one who has read the hints, one who knows it.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Grade {
+    Slow,
+    Fair,
+    #[default]
+    Good,
+}
+impl Grade {
+    pub fn named(name: &str) -> Option<Grade> {
+        [("slow", Grade::Slow), ("fair", Grade::Fair), ("good", Grade::Good)].into_iter().find(|g| g.0 == name).map(|g| g.1)
+    }
+    fn habits(self) -> Habits {
+        match self {
+            Grade::Slow => Habits { thinks: 5, starts: 40, rests: 30, sites: 1, workers: 5, seams: 2, alarm: 8, devices: 0, spells: 0, topics: 0 },
+            Grade::Fair => Habits { thinks: 3, starts: 15, rests: 15, sites: 1, workers: 7, seams: 3, alarm: 5, devices: 4, spells: 3, topics: 5 },
+            Grade::Good => Habits { thinks: 1, starts: 0, rests: 0, sites: 2, workers: 10, seams: 5, alarm: 0, devices: 14, spells: 1, topics: 12 },
+        }
+    }
+}
+struct Habits {
+    /// Seconds between two thoughts, before the first, after a finished room, and until it notices strangers.
+    thinks: u32,
+    starts: u32,
+    rests: u32,
+    alarm: u32,
+    /// Seconds between two spells in a fight; 0 for none at all.
+    spells: u32,
+    sites: usize,
+    workers: usize,
+    seams: usize,
+    devices: usize,
+    /// So many of the topics it chooses, the rest is left to the study.
+    topics: usize,
+}
 /// A place that is not free after so long is given up, another one is chosen.
 const PATIENCE: u32 = secs(300);
 
@@ -50,6 +85,18 @@ struct Site {
 }
 pub struct Player {
     me: Keeper,
+    habits: Habits,
+    /// Not before: the next room, the next spell.
+    rests: u32,
+    spells: u32,
+    /// Strangers since.
+    alarm: u32,
+    /// Calls no worker before.
+    calls: u32,
+    /// On its way to the neighbour's Ember since.
+    war: Option<u32>,
+    /// Force it set out with.
+    force: u32,
     done: Vec<usize>,
     sites: Vec<Site>,
     placed: BTreeMap<Tile, u32>,
@@ -67,16 +114,39 @@ struct Field {
 
 impl Player {
     pub fn new(me: Keeper) -> Player {
-        Player { me, done: Vec::new(), sites: Vec::new(), placed: BTreeMap::new(), flag: None, holds: false, ruled: None, last: 0 }
+        Player::of(me, Grade::Good)
+    }
+    pub fn of(me: Keeper, grade: Grade) -> Player {
+        Player {
+            me,
+            habits: grade.habits(),
+            rests: 0,
+            spells: 0,
+            alarm: 0,
+            calls: secs(20),
+            war: None,
+            force: 0,
+            done: Vec::new(),
+            sites: Vec::new(),
+            placed: BTreeMap::new(),
+            flag: None,
+            holds: false,
+            ruled: None,
+            last: 0,
+        }
     }
 
-    /// Call it before each tick or each frame and queue what comes out. Thinks once a second.
+    /// Call it before each tick or each frame and queue what comes out. Thinks once a second or less often.
     pub fn think(&mut self, w: &World, rules: &Rules) -> Vec<Order> {
         let mut out = Vec::new();
         let Some(core) = w.core(self.me) else { return out };
         // Ticks may have been jumped over, so not `tick % HZ`.
         let last = std::mem::replace(&mut self.last, w.tick);
-        let due = |phase: u32| (w.tick + HZ - phase) / HZ > (last + HZ - phase) / HZ;
+        if w.tick < secs(self.habits.starts) {
+            return out;
+        }
+        let every = secs(self.habits.thinks);
+        let due = |phase: u32| (w.tick + every - phase) / every > (last + every - phase) / every;
         if due(0) {
             self.household(w, rules, core, &mut out);
         }
@@ -120,6 +190,9 @@ impl Player {
             dig_to(w, me, &field, s.from, out);
             true
         });
+        if !built.is_empty() {
+            self.rests = tick + secs(self.habits.rests);
+        }
         self.done.extend(built);
 
         let open = w.rooms.iter().filter(|(_, r)| r.owner == me && !matches!(r.kind, RoomKind::Core | RoomKind::Gate)).count();
@@ -134,13 +207,17 @@ impl Player {
         {
             dig_to(w, me, &field, gate, out);
         }
-        if self.sites.len() < 2 {
+        if self.sites.len() < self.habits.sites && tick >= self.rests {
             let wish = WISHES.iter().enumerate().find(|(i, (kind, ..))| {
                 !self.done.contains(i)
                     && self.sites.iter().all(|s| s.wish != *i)
                     && state.knows(Goods::Room(*kind))
                     && rules.room(*kind).cost > 0
             });
+            // When the last bed is taken, more beds come first.
+            let beds = |i: usize| WISHES[i].0 == RoomKind::Den && !self.done.contains(&i) && self.sites.iter().all(|s| s.wish != i);
+            let full = state.stock.beds_free == 0 && self.done.len() > 3;
+            let wish = (0..WISHES.len()).find(|i| full && beds(*i)).map(|i| (i, &WISHES[i])).or(wish);
             if let Some((wish, (kind, wide, high))) = wish {
                 match self.free_place(w, &field, *wide, *high) {
                     Some((from, to)) => self.sites.push(Site { wish, kind: *kind, from, to, since: tick }),
@@ -148,22 +225,23 @@ impl Player {
                 }
             }
         }
-        let marked = w.map.tiles().filter(|t| matches!(w.map[*t].ground, Ground::Gold | Ground::Gems) && w.map[*t].marked.has(me)).count();
-        if marked < 3 && gold < state.stock.room_for_gold {
+        // Always the nearest: a mark somewhere behind the dark must not keep it from them.
+        if gold < state.stock.room_for_gold {
             let mut seams: Vec<Tile> =
                 w.map.tiles().filter(|t| w.map[*t].ground == Ground::Gold && field.cost[w.map.nr(*t)] < u32::MAX).collect();
             seams.sort_by_key(|t| (field.cost[w.map.nr(*t)], *t));
-            for t in seams.into_iter().take(5) {
+            for t in seams.into_iter().take(self.habits.seams) {
                 dig_to(w, me, &field, t, out);
             }
         }
         if state.craft.topic.is_none()
-            && let Some(what) = TOPICS.into_iter().find(|g| !state.knows(*g))
+            && let Some(what) = TOPICS.into_iter().take(self.habits.topics).find(|g| !state.knows(*g))
         {
             out.push(Order::Study { what });
         }
         let workers = w.creatures.iter().filter(|(_, c)| c.keeper == me && rules.kind(c.kind).worker).count();
-        if (tick / HZ).is_multiple_of(20) && workers < 5 + open.min(5) && gold > 600 {
+        if tick >= self.calls && workers < (5 + open).min(self.habits.workers) && gold > 600 {
+            self.calls = tick + secs(20);
             out.push(Order::Cast { spell: SpellKind::CallWorker, at: core, whom: None });
         }
     }
@@ -215,6 +293,9 @@ impl Player {
         foes.sort();
         // Not to the other end of the land: they come by themselves.
         let first = foes.first().filter(|f| f.0 < 180).map(|f| f.2);
+        self.alarm = if first.is_none() { 0 } else if self.alarm == 0 { w.tick } else { self.alarm };
+        let first = first.filter(|_| w.tick >= self.alarm + secs(self.habits.alarm));
+        let first = first.or_else(|| self.attack(w, rules, core, out));
         let moved = match (self.flag, first) {
             (Some(a), Some(b)) => a.far(b) > 40,
             (None, None) => false,
@@ -229,6 +310,10 @@ impl Player {
                 && state.magic.mana >= rules.spell(s).mana * 10
                 && state.magic.ready.get(&s).is_none_or(|t| *t <= w.tick)
         };
+        if self.habits.spells == 0 || w.tick < self.spells || foes.is_empty() {
+            return;
+        }
+        self.spells = w.tick + secs(self.habits.spells);
         if let Some((_, id, at)) = foes.first()
             && can(SpellKind::Spark)
         {
@@ -244,6 +329,37 @@ impl Player {
         {
             out.push(Order::Cast { spell: SpellKind::Mend, at: c.tile(), whom: Some(id) });
         }
+    }
+
+    /// To the neighbour's Ember when it is clearly the stronger one: the flag goes ahead of its people, a few tiles at a time.
+    fn attack(&mut self, w: &World, rules: &Rules, core: Tile, out: &mut Vec<Order>) -> Option<Tile> {
+        // Only who knows the game goes out by himself.
+        let goal = (0..HEROES.0).map(Keeper).filter(|k| self.me.hates(*k)).find_map(|k| w.core(k)).filter(|_| self.habits.spells == 1)?;
+        let force = |mine: bool| {
+            let side = |c: &Creature| if mine { c.keeper == self.me } else { c.keeper < HEROES && self.me.hates(c.keeper) };
+            let strong = |c: &Creature| rules.strength(c.kind, c.level) * c.body.share() as u32 / 100;
+            w.creatures.iter().filter(|(_, c)| c.about() && side(c)).map(|(_, c)| strong(c)).sum::<u32>()
+        };
+        let (mine, theirs) = (force(true), force(false));
+        let who = Traveller { keeper: self.me, fireproof: false, breaks: true };
+        let Some(since) = self.war else {
+            if mine * 10 > theirs * 16 && w.tick > secs(600) {
+                if w.links.joined(&w.map, who, core, goal) {
+                    (self.war, self.force) = (Some(w.tick), mine);
+                } else {
+                    dig_to(w, self.me, &field(w, self.me, core), goal, out);
+                }
+            }
+            return None;
+        };
+        if w.tick > since + secs(300) || mine * 2 < self.force {
+            self.war = None;
+            return None;
+        }
+        let way = way_to(&w.map, &w.links, who, core, goal)?.tiles;
+        // As far as the time allows on foot, with a rest at home first.
+        let far = (w.tick - since).saturating_sub(secs(15)) as usize / HZ as usize * 7 / 10;
+        way.get(far.min(way.len().saturating_sub(2))).copied()
     }
 
     fn odds_and_ends(&mut self, w: &World, rules: &Rules, core: Tile, out: &mut Vec<Order>) {
@@ -269,7 +385,7 @@ impl Player {
             let yard = w.rooms_of(self.me, RoomKind::DrillYard).chain(w.rooms_of(self.me, RoomKind::Den)).next();
             out.push(Order::Drop { at: yard.and_then(|(_, r)| middle(r)).unwrap_or(core), all: true });
             self.holds = false;
-        } else if w.tick / HZ % 45 == 44 {
+        } else if self.habits.thinks == 1 && w.tick / HZ % 45 == 44 {
             let idle = w
                 .creatures
                 .iter()
@@ -279,7 +395,7 @@ impl Player {
                 self.holds = true;
             }
         }
-        if w.tick / HZ % 60 == 30 && w.rooms_of(self.me, RoomKind::Forge).next().is_some() && self.placed.len() < 10 {
+        if w.tick / HZ % 60 / self.habits.thinks == 30 / self.habits.thinks && w.rooms_of(self.me, RoomKind::Forge).next().is_some() && self.placed.len() < self.habits.devices {
             let blueprint = |t: &Thing| t.owner == self.me && matches!(t.kind, ThingKind::Blueprint { .. });
             if w.things.iter().any(|(_, t)| blueprint(t)) {
                 return;

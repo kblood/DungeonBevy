@@ -47,7 +47,7 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     }
     b.w.town.next_wave = rules.base.first_wave;
     let mut w = b.w;
-    w.keeper(OTHER).computer = Some(Rival { skill: 500, ..Rival::default() });
+    w.keeper(OTHER).computer = Some(Rival { skill: 200, ..Rival::default() });
     story::tasks(&mut w.story, 3);
     story::hints(&mut w.story, rules);
     let mut ways: Vec<Tile> = (32..=36).map(|y| Tile::new(11, y)).collect();

@@ -78,9 +78,11 @@ pub fn make(seed: u64, rules: &Rules) -> World {
         w.add_creature(rules, Arrive { kind, level: 3, keeper: ME, at });
     }
     let mut members = Vec::new();
-    for (i, kind) in cast(true).into_iter().enumerate() {
-        let at = Tile::new(12 + 2 * (i % 6) as u8, 20 + 2 * (i / 6) as u8);
-        let id = w.add_creature(rules, Arrive { kind, level: 4, keeper: HEROES, at });
+    // Two of each but the marshal: against a cast of the dungeon that lasts about a minute.
+    let heroes = cast(true).into_iter().flat_map(|k| vec![k; if rules.kind(k).has(Trick::Unique) { 1 } else { 2 }]);
+    for (i, kind) in heroes.enumerate() {
+        let at = Tile::new(10 + 2 * (i % 8) as u8, 19 + 2 * (i / 8) as u8);
+        let id = w.add_creature(rules, Arrive { kind, level: 3, keeper: HEROES, at });
         if let Some(c) = w.creatures.get_mut(id) {
             c.walk.look = Pos { x: 0, y: -ONE };
         }

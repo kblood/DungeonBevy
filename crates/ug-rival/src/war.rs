@@ -10,6 +10,8 @@ use ug_contract::*;
 
 /// Longest attack, from gathering on.
 const ATTACK: u32 = secs(300);
+/// Before this even the best one stays at home.
+const FIRST: u32 = secs(420);
 /// How far the flag goes at a time, in tiles of the way.
 const HOP: usize = 9;
 
@@ -82,18 +84,20 @@ fn defend(w: &mut World, mind: &mut Rival, v: &View) {
 fn consider(w: &mut World, mind: &mut Rival, v: &View) {
     let (Some(goal), true) = (v.foe_core, has_rival(w, v.me)) else { return };
     let (ratio, least) = match mind.manner {
-        Manner::Smith => (120, 4),
-        Manner::Committee => (135, 5),
-        Manner::Miser => (150, 6),
+        Manner::Smith => (130, 5),
+        Manner::Committee => (145, 6),
+        Manner::Miser => (160, 7),
     };
+    // Nobody is attacked before he could have a yard, cells and a door: the best keeper comes after seven minutes, a middling one after eleven.
+    let first = FIRST + lack(mind) * HZ / 2;
     // Who has seen nobody there does not think that nobody is there: some fighters for each three minutes.
     let one = v.force / (v.fighters.len() as u32).max(1);
     let guess = mind.foe.max(one * (2 + (w.tick / secs(180)).min(8)));
     // A weak keeper takes the others for weaker or stronger than they are, for some minutes at a time.
-    let wrong = Dice::at(w.seed, w.tick / secs(120), Stream::Rival, v.me.0.into()).between(0, lack(mind) as i32 * 3 / 4) as u32;
+    let wrong = Dice::at(w.seed, w.tick / secs(120), Stream::Rival, v.me.0.into()).between(0, lack(mind) as i32 / 2) as u32;
     let guess = guess * (1200 - wrong) / 1200;
     // After four minutes of peace it becomes bolder from minute to minute.
-    let waited = w.tick.saturating_sub(mind.last_attack) / secs(60);
+    let waited = w.tick.saturating_sub(mind.last_attack.max(first)) / secs(60);
     let ratio = 100 * ratio / (100 + 8 * waited.saturating_sub(4).min(8));
     let ready = v.force * 100 >= guess * ratio;
     if v.fighters.len() < least || v.force * 100 < guess * ratio * 7 / 10 {
@@ -105,7 +109,7 @@ fn consider(w: &mut World, mind: &mut Rival, v: &View) {
         }
         return;
     }
-    if !ready || waited < 2 {
+    if !ready || w.tick < first || mind.last_attack > 0 && waited < 3 {
         return;
     }
     mind.war = War::Gather;

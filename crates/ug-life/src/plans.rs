@@ -12,7 +12,7 @@ const TRAVEL: u32 = secs(75);
 /// A plan that failed is not tried again so soon.
 const BARRED: u32 = secs(15);
 /// Hurry over 1400 is a run.
-const RUNS: u16 = 1450;
+const RUNS: u16 = 1600;
 
 /// Another driver has it: whatever it was about is over.
 pub fn forget(c: &mut Creature, tick: u32) {

@@ -38,9 +38,16 @@ pub fn place(w: &mut World, rules: &Rules, mind: &mut Rival, v: &mut View) {
         return;
     }
     let door = doors < most_doors && (doors <= traps || traps >= most_traps);
-    if !door && traps >= most_traps {
+    // No neck for another door: then a trap, or nothing would ever be set.
+    if door && set(w, rules, mind, v, true, traps, &used) {
         return;
     }
+    if traps < most_traps {
+        set(w, rules, mind, v, false, traps, &used);
+    }
+}
+
+fn set(w: &mut World, rules: &Rules, mind: &mut Rival, v: &mut View, door: bool, traps: usize, used: &[Tile]) -> bool {
     let state = w.state(v.me);
     let choice: &[Device] = if door {
         &[Device::Door(DoorKind::Rune), Device::Door(DoorKind::Iron), Device::Door(DoorKind::Wood)]
@@ -58,13 +65,15 @@ pub fn place(w: &mut World, rules: &Rules, mind: &mut Rival, v: &mut View) {
     let what = choice.iter().copied().filter(|d| state.knows(Goods::Device(*d)) && rules.device(*d).cost * 2 <= spare);
     // Not the same trap everywhere.
     let what: Vec<Device> = what.collect();
-    let Some(what) = what.get(if door { 0 } else { traps % what.len().max(1) }).copied() else { return };
-    let Some(at) = spot(w, v, door, &used) else { return };
-    if ug_craft::fits(w, rules, v.me, what, at).is_ok() {
+    let Some(what) = what.get(if door { 0 } else { traps % what.len().max(1) }).copied() else { return false };
+    let Some(at) = spot(w, v, door, used) else { return false };
+    let fits = ug_craft::fits(w, rules, v.me, what, at).is_ok();
+    if fits {
         v.purse = v.purse.saturating_sub(rules.device(what).cost);
         note(mind, w.tick, format!("{what:?} at {},{}", at.x, at.y));
         w.send(v.me, Order::Place { what, at });
     }
+    fits
 }
 
 /// On the way strangers take: from the gate, the heroes' entrance if it was seen, or the neighbour.

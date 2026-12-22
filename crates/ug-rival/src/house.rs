@@ -54,7 +54,7 @@ fn progress(mind: &mut Rival, from: Tile, left: u32, tick: u32) -> u32 {
     }
 }
 fn vital(kind: RoomKind) -> bool {
-    matches!(kind, Vault | Den | Larder)
+    matches!(kind, Den | Larder | Study)
 }
 
 /// Carries on with the sites: marks, digs a way there, builds, and gives up what does not get on.
@@ -153,33 +153,34 @@ fn wish(w: &World, rules: &Rules, mind: &Rival, v: &View) -> Option<(RoomKind, u
     };
     let digging = |kind: RoomKind| mind.projects.iter().any(|p| p.0 == kind);
     let state = w.state(v.me);
-    for (kind, why) in [(Vault, "somewhere for the gold"), (Den, "beds for those who come"), (Larder, "something to eat")] {
+    let known = |kind: RoomKind| state.knows(Goods::Room(kind));
+    let heads = v.fighters.len() as u32;
+    let stock = &state.stock;
+    // Beds, food and a study first, whoever it is; then the household grows with those who come, and the list goes on.
+    for (kind, why) in [(Den, "beds for those who come"), (Larder, "something to eat"), (Study, "somebody has to think")] {
         if have(kind) < 6 {
             return Some((kind, 9, why));
         }
     }
-    let heads = v.fighters.len() as u32;
-    let stock = &state.stock;
-    if stock.beds_free < 2 && !digging(Den) && have(Den) < (heads + 12).min(40) {
-        return Some((Den, 12, "nearly every bed is taken"));
+    let next: &[(RoomKind, u32)] = match mind.manner {
+        Manner::Miser => &[(Vault, 9), (Cells, 9), (Forge, 9), (DrillYard, 9), (GuardPost, 6), (Vault, 25), (Larder, 18), (DrillYard, 18)],
+        Manner::Smith => &[(DrillYard, 9), (Cells, 9), (Vault, 9), (Forge, 9), (Larder, 18), (DrillYard, 18), (GuardPost, 6), (Study, 18)],
+        Manner::Committee => &[(Cells, 9), (DrillYard, 9), (Vault, 9), (Parlour, 9), (Forge, 9), (Larder, 18), (GuardPost, 6), (Study, 18)],
+    };
+    let missing = |(kind, tiles): &(RoomKind, u32)| known(*kind) && have(*kind) * 4 < tiles * 3;
+    let listed = next.iter().position(missing);
+    // Two rooms of the list, then beds for more: a full den without a yard and cells is only a full den.
+    if stock.beds_free < 3 && !digging(Den) && (heads >= 6 && listed.is_none_or(|nr| nr >= 2)) && have(Den) < (heads + 9).min(36) {
+        return Some((Den, 9, "nearly every bed is taken"));
     }
-    if stock.meals < 2 && !digging(Larder) && have(Larder) < (heads * 3 / 2 + 9).min(36) {
+    if stock.meals < 2 && heads > 8 && !digging(Larder) && have(Larder) < (heads * 3 / 2 + 9).min(36) {
         return Some((Larder, 9, "the larder is empty"));
     }
     if stock.gold * 10 > stock.room_for_gold * 8 && !digging(Vault) && have(Vault) < if mind.manner == Manner::Miser { 60 } else { 36 } {
         return Some((Vault, 9, "the vault is full"));
     }
-    let next: &[(RoomKind, u16)] = match mind.manner {
-        Manner::Miser => &[(Study, 9), (DrillYard, 9), (Forge, 9), (Vault, 16), (GuardPost, 6), (Cells, 9)],
-        Manner::Smith => &[(DrillYard, 9), (Study, 9), (Forge, 9), (DrillYard, 16), (GuardPost, 6), (Cells, 9)],
-        Manner::Committee => &[(Study, 9), (DrillYard, 9), (Forge, 9), (Cells, 9), (Parlour, 9), (GuardPost, 6)],
-    };
-    let known = |kind: RoomKind| state.knows(Goods::Room(kind));
-    for (kind, tiles) in next.iter().filter(|(k, _)| known(*k)) {
-        let has = have(*kind);
-        if has * 4 < u32::from(*tiles) * 3 {
-            return Some((*kind, (u32::from(*tiles) - has) as u16, "the next one on the list"));
-        }
+    if let Some((kind, tiles)) = listed.map(|nr| next[nr]) {
+        return Some((kind, (tiles - have(kind)).min(9) as u16, "the next one on the list"));
     }
     // Then what draws the strongest creatures for the least money.
     let lacks = |want: &(RoomKind, u16)| u32::from(want.1).saturating_sub(have(want.0));
@@ -216,10 +217,11 @@ pub fn hire(w: &mut World, rules: &Rules, mind: &mut Rival, v: &mut View) {
         return;
     }
     let land = w.state(v.me).stock.territory;
-    let wanted = 4 + u32::from(mind.skill) / 300 + (land / 50).min(4) + u32::from(mind.manner == Manner::Miser);
+    let wanted = 5 + u32::from(mind.skill) / 250 + (land / 60).min(4) + u32::from(mind.manner == Manner::Miser);
     let keep = match v.workers {
         0..3 => 0,
-        // The first rooms come first.
+        // Two more hands at the very beginning pay for themselves, then the first rooms come first.
+        _ if v.workers < 6 && w.tick < secs(60) => 0,
         _ if w.rooms_of(v.me, Larder).next().is_none() => return,
         _ => v.reserve(w) + price * 3,
     };
@@ -238,27 +240,27 @@ const fn trap(t: TrapKind) -> Goods {
     Goods::Device(Device::Trap(t))
 }
 const MISER: [Goods; 8] = [
+    Goods::Room(Cells),
     Goods::Room(Forge),
     trap(TrapKind::Dart),
     door(DoorKind::Iron),
-    Goods::Room(Cells),
     Goods::Room(GuardPost),
     trap(TrapKind::Gas),
     Goods::Spell(SpellKind::Spark),
     trap(TrapKind::Boulder),
 ];
 const SMITH: [Goods; 7] = [
+    Goods::Room(Cells),
     Goods::Room(Forge),
     Goods::Spell(SpellKind::Spark),
-    Goods::Room(Cells),
-    Goods::Spell(SpellKind::Hurry),
-    Goods::Room(GuardPost),
     trap(TrapKind::Dart),
+    Goods::Room(GuardPost),
+    Goods::Spell(SpellKind::Hurry),
     Goods::Spell(SpellKind::Ward),
 ];
 const COMMITTEE: [Goods; 8] = [
-    Goods::Room(Forge),
     Goods::Room(Cells),
+    Goods::Room(Forge),
     Goods::Room(Parlour),
     Goods::Spell(SpellKind::Spark),
     Goods::Spell(SpellKind::Ward),

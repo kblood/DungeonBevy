@@ -24,7 +24,7 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     }
     waves::come(w, rules, out);
     drop_gold(w);
-    waves::adopt(w);
+    waves::adopt(w, rules);
     eyes::look(w, rules);
     let mut parties = std::mem::take(&mut w.town.parties);
     for p in &mut parties {

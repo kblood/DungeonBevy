@@ -5,7 +5,7 @@ use crate::pick::Sees;
 use ug_contract::*;
 
 /// Thousandths of the usual speed when it runs; over 1400 the view shows running.
-pub const RUN: u16 = 1450;
+pub const RUN: u16 = 1700;
 /// Nearer than this one who shoots takes a step back, but not all the time, or nobody would ever catch him.
 const TOO_NEAR: i32 = 3 * ONE / 2;
 const STEP_AGAIN: u32 = secs(5);

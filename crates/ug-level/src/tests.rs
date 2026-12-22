@@ -70,7 +70,7 @@ fn the_showcase_and_the_arena_have_everything() {
         assert!(w.links.joined(&w.map, who, w.core(ME).unwrap(), c.tile()), "{}", rules.kind(c.kind).id);
     }
     let w = start("arena", 1, &rules);
-    assert_eq!(w.creatures.len(), 34);
+    assert!(w.creatures.len() > 40);
     for (_, c) in w.creatures.iter() {
         assert!(w.links.joined(&w.map, who, focus(&w), c.tile()), "{}", rules.kind(c.kind).id);
     }

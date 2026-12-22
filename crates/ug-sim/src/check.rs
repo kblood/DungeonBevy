@@ -18,6 +18,8 @@ pub struct Watch {
     minds: BTreeMap<CreatureId, Mind>,
     /// How many looks in a row something was so.
     lasting: BTreeMap<(&'static str, u32), u32>,
+    /// What heroes on their way in may still bring in their pockets.
+    purses: u64,
     no_way: BTreeMap<CreatureId, u32>,
     still: BTreeMap<CreatureId, (Pos, u32)>,
 }
@@ -47,8 +49,10 @@ impl Watch {
     /// Every tick, with its events and before [`Watch::look`].
     pub fn hear(&mut self, w: &World, rules: &Rules, events: &[Event]) {
         for e in events {
-            if let Event::Sold(..) = e {
-                self.allowed += 300;
+            match e {
+                Event::Sold(..) => self.allowed += 300,
+                Event::WaveComes { size, .. } => self.purses += u64::from(*size) * 210,
+                _ => {}
             }
         }
         for r in w.story.rows.iter().filter(|r| r.done_at == Some(w.tick)) {
@@ -69,8 +73,13 @@ impl Watch {
         if let Some(was) = self.gold
             && now > was + self.allowed
         {
-            let lately: String = events.iter().filter(|e| !matches!(e, Event::Tile(_))).map(|e| format!(" {e:?}")).take(12).collect();
-            self.found.push(format!("gold: tick {}: {} more, only {} explained;{lately}", w.tick, now - was, self.allowed));
+            let more = now - was - self.allowed;
+            let purses = more.min(self.purses);
+            self.purses -= purses;
+            if more > purses {
+                let lately: String = events.iter().filter(|e| !matches!(e, Event::Tile(_))).map(|e| format!(" {e:?}")).take(12).collect();
+                self.found.push(format!("gold: tick {}: {} more, only {} explained;{lately}", w.tick, now - was, self.allowed));
+            }
         }
         self.gold = Some(now);
         for (id, c) in w.creatures.iter() {

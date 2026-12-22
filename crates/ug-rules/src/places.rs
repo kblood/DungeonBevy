@@ -86,7 +86,7 @@ pub fn fill(r: &mut Rules) {
         core: 4000,
         core_heals: 10,
         core_gold: 3000,
-        payday: secs(300),
+        payday: secs(240),
         guest: secs(25),
         most_creatures: 24,
         hand: 6,

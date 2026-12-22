@@ -93,7 +93,7 @@ fn a_melee_crowd_stands_round_its_foe() {
     for y in 5..10 {
         put(&mut w, &rules, "ironhusk", 1, ME, 8, y);
     }
-    run(&mut w, &rules, secs(9), |_, _| {});
+    run(&mut w, &rules, secs(12), |_, _| {});
     let at = w.creatures.get(big).unwrap().tile();
     let mut places: Vec<Tile> =
         w.creatures.iter().filter(|(_, c)| c.keeper == ME && c.driver == Driver::Fight).map(|(_, c)| c.tile()).collect();

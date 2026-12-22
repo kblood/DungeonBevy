@@ -68,12 +68,12 @@ fn run(w: &mut World, rules: &Rules, seconds: u32) -> Vec<(Keeper, Order)> {
 }
 
 #[test]
-fn a_new_keeper_builds_vault_and_den_and_finds_gold() {
+fn a_new_keeper_builds_den_larder_and_study_and_finds_gold() {
     let rules = ug_rules::rules();
     let mut w = ug_level::start("neighbours", 7, &rules);
     let sent = run(&mut w, &rules, 240);
     let diary = &w.state(ME).computer.as_ref().unwrap().diary;
-    for kind in [RoomKind::Vault, RoomKind::Den, RoomKind::Larder] {
+    for kind in [RoomKind::Den, RoomKind::Larder, RoomKind::Study] {
         assert!(sent.iter().any(|(by, o)| *by == ME && matches!(o, Order::Build { room, .. } if *room == kind)), "{kind:?} {diary:?}");
     }
     let mined = w.state(ME).stock.gold;
@@ -123,8 +123,9 @@ fn a_strong_keeper_marches_and_a_beaten_one_goes_home() {
     }
     w.links.closed();
     let kind = rules.find("gravelback").unwrap();
-    let mine: Vec<CreatureId> = (0..8).map(|_| w.add_creature(&rules, Arrive { kind, level: 4, keeper: ME, at: a })).collect();
-    w.tick = secs(600);
+    let mine: Vec<CreatureId> = (0..14).map(|_| w.add_creature(&rules, Arrive { kind, level: 4, keeper: ME, at: a })).collect();
+    // Later than the quiet time at the beginning.
+    w.tick = secs(1000);
     let flags = |sent: &[(Keeper, Order)]| {
         sent.iter().filter_map(|(_, o)| if let Order::Flag { at } = o { Some(*at) } else { None }).collect::<Vec<_>>()
     };

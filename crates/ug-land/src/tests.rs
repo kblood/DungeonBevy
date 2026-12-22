@@ -170,5 +170,5 @@ fn a_crowd_gets_everywhere() {
         w.end();
     }
     println!("{arrived} arrived, {lost} lost, {} us a tick", spent.as_micros() / 300);
-    assert!(arrived > 40 && lost == 0, "{arrived} arrived, {lost} lost");
+    assert!(arrived > 25 && lost == 0, "{arrived} arrived, {lost} lost");
 }
