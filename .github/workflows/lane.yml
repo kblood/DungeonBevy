@@ -37,6 +37,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { shared-key: linux-release, save-if: "false" }
       - run: cargo build --release --locked --message-format=short
+      - run: cargo test --release --locked -p ug-props 2>&1 | grep -a "test \|panicked" -A2 | cut -c1-3000 || true
       - name: Play
         run: |
           mkdir -p test-results

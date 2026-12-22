@@ -265,3 +265,39 @@ impl Model {
         )
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use Model::*;
+
+    /// A room has twenty of these, a dungeon has twenty rooms.
+    #[test]
+    fn no_piece_is_too_fine() {
+        let mut all = vec![GateHole, GateArch, GateVeil, Brazier, Chest(true), Chest(false), Pot, GuardTable, Chair, Furnace, Bellows, Idol];
+        all.extend([GreenLamp, Window, Keys, Forgotten, TickleStand, TickleRotor, Maiden, Clock, Pendulum, ParlourLamp, Gramophone, Record]);
+        all.extend([SurpriseBox, Surprise, BellFrame, Bell, Orrery, Lectern, Fountain, Jet, Duck, SilkMound, Eggs, Drape, Incense, Lock]);
+        all.extend([Cage(true, true), Cage(false, false), Spindle, Feather, FeatherStand, CornerWeb, PoolSteps, PoolRim, EmberRing(0)]);
+        for i in 0..4 {
+            all.extend([Heap(5, i), Bed(i, true), StrawPile(i), Mushrooms(i), Roots(i), Stores(i), Meal(i), Dummy(i), Rack(i), Desk(i), Books(i)]);
+            all.extend([Shelf(i), Spears(i), Forms(i), Anvil(i), Chains(i), Lily(i), Cocoon(i), Candles(i), Bones(i), Coffin(i), Grave(i)]);
+            all.extend([Pallet(i, true), RoundTable(i), Portrait(i), Rug(i), Hams(i), Pantry(i), Sacks(i), Target(i), YardPiece(i), ForgePiece(i)]);
+            all.extend([Arms(i), Crates(i), Bullion(i), OrreryArms(i), PoolTile(15, i), Ripples(i), Puff(i), WallWeb(i), SilkPost(i), Pillar(i)]);
+            all.extend([Skulls(i), Socks(i), GateStone(i), EmberHeart(i), EmberCrust(i)]);
+        }
+        for kind in [DoorKind::Wood, DoorKind::Iron, DoorKind::Rune] {
+            all.extend([DoorFrame(kind), DoorLeaf(kind), Wound(kind, 3), Drawing(Device::Door(kind))]);
+        }
+        for kind in [TrapKind::Gong, TrapKind::Dart, TrapKind::Snap, TrapKind::Gas, TrapKind::Frost, TrapKind::Boulder] {
+            all.extend([TrapBase(kind), TrapMove(kind), Drawing(Device::Trap(kind))]);
+        }
+        let count = |m: Model| {
+            let p = m.build();
+            [&p.solid, &p.metal, &p.glow, &p.water, &p.ghost, &p.spark].iter().map(|s| s.places.len() / 3).sum::<usize>()
+        };
+        let mut fine: Vec<(usize, Model)> = all.into_iter().map(|m| (count(m), m)).filter(|(n, _)| *n > LIMIT).collect();
+        fine.sort_by_key(|(n, _)| std::cmp::Reverse(*n));
+        assert!(fine.is_empty(), "{fine:?}");
+    }
+    const LIMIT: usize = 900;
+}
