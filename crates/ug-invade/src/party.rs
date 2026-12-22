@@ -11,6 +11,8 @@ const CURIOUS: u32 = secs(90);
 const SEEN_ENOUGH: usize = 90;
 /// After so long everybody has had enough.
 const TOO_LONG: u32 = secs(420);
+/// After so long without a blow it is no fight any more.
+const STARES: u32 = secs(15);
 /// Plans in a row that came to nothing.
 const HOPELESS: u8 = 12;
 
@@ -119,7 +121,16 @@ fn mood(w: &mut World, rules: &Rules, p: &mut Party, out: &mut Vec<Event>) {
         }
         return;
     }
-    let fights = p.members.iter().filter_map(|id| able(w, *id)).any(|c| c.driver == Driver::Fight);
+    let mut fights = p.members.iter().filter_map(|id| able(w, *id)).any(|c| c.driver == Driver::Fight);
+    if fights && (tick < p.bored_until || p.mood == PartyMood::Fight && tick > p.since + STARES) {
+        let blows = |c: &Creature| c.fight.blow.is_some() || c.fight.ready[..2].iter().any(|at| *at > tick) || c.body.hurt_at + STARES > tick;
+        if !p.members.iter().filter_map(|id| able(w, *id)).any(blows) {
+            fights = false;
+            if p.mood == PartyMood::Fight {
+                p.bored_until = tick + 2 * STARES;
+            }
+        }
+    }
     let seen = p.scout.and_then(|id| able(w, id)).map_or(0, |c| c.raid.seen.len());
     if turns_back
         && (tick > p.set_out + CURIOUS || fights && seen >= SEEN_ENOUGH)

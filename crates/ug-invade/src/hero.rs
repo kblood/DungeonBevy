@@ -75,16 +75,21 @@ pub fn member(w: &mut World, rules: &Rules, p: &mut Party, nr: usize, out: &mut 
     }
 }
 
-/// To the nearest friend who fights; there it finds a foe of its own.
+/// To the nearest friend who fights; there it finds a foe of its own. When that is a door, all who find room lend a hand.
 fn help(w: &mut World, p: &Party, id: CreatureId) {
     let tick = w.tick;
     let Some(at) = w.creatures.get(id).map(|c| c.walk.at) else { return };
     let fights = |f: &CreatureId| w.creatures.get(*f).filter(|c| c.driver == Driver::Fight).map(|c| (c.walk.at.dist2(at), *f));
     let friend = p.members.iter().filter(|f| **f != id).filter_map(fights).min();
+    let door = friend.and_then(|(_, f)| w.creatures.get(f)).and_then(|f| f.fight.foe).and_then(|foe| match foe {
+        Foe::Thing(thing) => w.things.get(thing).filter(|t| !t.gone && matches!(t.kind, ThingKind::Door { .. })).map(|t| t.at.tile()),
+        Foe::Creature(_) => None,
+    });
     let Some(c) = w.creatures.get_mut(id) else { return };
-    match friend {
-        Some((_, friend)) => go(c, Goal::Near(friend, 2 * ONE), 1200, tick),
-        None => stand(c, Act::Guard, tick),
+    match (door, friend) {
+        (Some(door), _) => go(c, Goal::To(door), 1200, tick),
+        (_, Some((_, friend))) => go(c, Goal::Near(friend, 2 * ONE), 1200, tick),
+        _ => stand(c, Act::Guard, tick),
     }
 }
 
@@ -116,6 +121,9 @@ fn march(w: &mut World, rules: &Rules, p: &mut Party, nr: usize, out: &mut Vec<E
             // Dug through, or no way to it: a new plan either way.
             p.failed = if w.map[at].ground.open() { 0 } else { p.failed.saturating_add(1) };
             (p.aim, p.dig, p.think_at) = (None, None, tick);
+            if let Some(c) = w.creatures.get_mut(id) {
+                stand(c, Act::Guard, tick);
+            }
         }
         return;
     }
@@ -189,9 +197,10 @@ fn lead(w: &mut World, rules: &Rules, p: &mut Party, id: CreatureId, out: &mut V
         // It can't be done, but he does not know it yet: on to where the way ends.
         if near(*end, here, 0) {
             p.way.clear();
-            (p.aim, p.think_at) = (None, tick);
             p.route.clear();
-            return;
+            (p.aim, p.hold_until, p.think_at) = (None, tick + secs(2), tick + secs(2));
+            p.failed = p.failed.saturating_add(1);
+            return stand(c, Act::Guard, tick);
         }
         return go(c, Goal::To(*end), 900, tick);
     }
