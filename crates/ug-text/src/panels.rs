@@ -134,7 +134,7 @@ pub(crate) const WORDS: Words = &[
     ("tool.done", "Right click when you are done.", "Højreklik, når du er færdig."),
     (
         "tool.Build",
-        "Hold the left button and draw the room on your own floor. {n} gold a tile.",
+        "Hold the left button and draw the room on floor or in earth. {n} gold a tile.",
         "Hold venstre knap nede, og træk rummet ud på dit eget gulv. {n} guld pr. felt.",
     ),
     (
