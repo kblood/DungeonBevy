@@ -23,7 +23,7 @@ pub fn mark(m: &Mark, now: f32, to: &mut Brush) {
     }
     let c = thin(m.ink, m.ink[3] * (1.0 - t * t));
     let floor = Vec3::new(m.at.x, m.at.y.max(FLOOR), m.at.z);
-    let sides = if to.fine { 48 } else { 28 };
+    let sides = if to.fine { 56 } else { 30 } + if m.size > 3.0 { 18 } else { 0 };
     match m.sign {
         Sign::Ring(thick) => {
             let c = thin(m.ink, m.ink[3] * (1.0 - t).powf(1.3));
@@ -188,7 +188,7 @@ fn arc(m: &Mark, [from, sweep, tilt]: [f32; 3], t: f32, c: Ink, to: &mut Brush) 
         return;
     }
     let q = Quat::from_rotation_y(m.turn) * Quat::from_rotation_z(tilt);
-    let steps = if to.fine { 36 } else { 24 };
+    let steps = (sweep.abs() * if to.fine { 11.0 } else { 8.0 }) as usize + 8;
     let rows = (0..=steps).map(|i| {
         let u = i as f32 / steps as f32;
         let a = from + sweep * (tail + (lead - tail) * u);

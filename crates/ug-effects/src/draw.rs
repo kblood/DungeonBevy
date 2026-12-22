@@ -94,8 +94,10 @@ fn puff(s: &mut Shape, at: Vec3, [a, b, up]: [Vec3; 3], sides: u32, c: Ink, seed
     let high = up.normalize_or(Vec3::Y);
     for (far, alpha) in [(0.55, 0.62), (1.0, 0.0)] {
         for i in 0..sides {
-            let (sin, cos) = (i as f32 / sides as f32 * TAU).sin_cos();
-            let out = (a * cos + b * sin) * (1.0 + 0.2 * (seed + i as f32 * 2.4).sin());
+            let turn = i as f32 / sides as f32 * TAU;
+            let (sin, cos) = turn.sin_cos();
+            // Lobes, never points.
+            let out = (a * cos + b * sin) * (1.0 + 0.13 * (seed + turn * 2.0).sin() + 0.1 * (seed * 1.7 + turn * 3.0).sin());
             let lit = 0.95 + 0.45 * out.normalize_or_zero().dot(high);
             corner(s, at + out * far, thin(shade(c, lit), c[3] * alpha));
         }
@@ -192,6 +194,7 @@ pub fn bit(b: &Bit, to: &mut Brush) {
     let (right, up, eye, fine) = (to.right, to.up, to.eye, to.fine);
     // What is right before the eye would cover the whole picture.
     let near = b.at.distance(eye);
+    let size = size * (near / 6.0).clamp(0.3, 1.0);
     c[3] *= ((near - 0.8) * 0.5).clamp(0.0, 1.0);
     if c[3] < 0.004 {
         return;
@@ -219,6 +222,8 @@ pub fn bit(b: &Bit, to: &mut Brush) {
             let way = (flat + up * 0.6).normalize_or(up);
             let side = way.cross(to_eye).normalize_or(right);
             let bend = side * (b.turn * 3.0).sin() * 0.35;
+            // What falls out of the sky is one long flame, not a row of small ones.
+            let way = way * (1.0 + flat.length() * 0.07).min(2.2);
             tongue(s, at, side * size, way * size, bend * size, c, 0.55);
             tongue(s, at - way * size * 0.15, side * size * 0.5, way * size * 0.55, bend * size * 0.5, pale(shade(c, 1.5), 0.35), 0.8);
         }
