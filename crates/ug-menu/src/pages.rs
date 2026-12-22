@@ -174,7 +174,7 @@ fn stand_of(l: Lang, slot: &Slot) -> String {
 
 fn new_game(s: &mut Paper, b: &Book) {
     let l = b.choices.lang();
-    let a = board(s, 560, 324, &word(l, "choose"));
+    let a = board(s, 560, 352, &word(l, "choose"));
     let list = if a.w > 500 { 200 } else { 176 };
     let high = ((a.h - 30) / b.levels.len().max(1) as i32).clamp(22, 46);
     for (i, (key, rival)) in b.levels.iter().enumerate() {
@@ -190,6 +190,7 @@ fn new_game(s: &mut Paper, b: &Book) {
         let icon = match key.as_str() {
             "arena" => "ui.fight",
             "showcase" => "ui.hint",
+            _ if b.locked(i) => "ui.lock",
             _ if *rival => "ui.crown",
             _ => "room.Core",
         };
@@ -201,8 +202,15 @@ fn new_game(s: &mut Paper, b: &Book) {
         let name = word(l, &format!("level.{key}"));
         if plate.h >= 30 {
             skin::carved(c, x, plate.y + plate.h / 2 - 11, &cut(&name, room), 1, ink);
-            let kind = word(l, &format!("level.{key}.kind"));
-            c.text(x, plate.y + plate.h / 2 + 3, &cut(&kind, room), 1, if i == b.level { skin::CREAM } else { skin::SAND });
+            let (kind, quiet) = match b.won.get(key) {
+                Some(how) => {
+                    let how = ["difficulty.Easy", "difficulty.Normal", "difficulty.Hard"][usize::from(*how).min(2)];
+                    (format!("{}: {}", word(l, "level.won"), word(l, how)), skin::GOOD)
+                }
+                None if b.locked(i) => (word(l, "level.locked"), skin::SAND),
+                None => (word(l, &format!("level.{key}.kind")), skin::SAND),
+            };
+            c.text(x, plate.y + plate.h / 2 + 3, &cut(&kind, room), 1, if i == b.level { skin::CREAM } else { quiet });
         } else {
             skin::carved(c, x, plate.y + (plate.h - 7) / 2, &cut(&name, room), 1, ink);
         }
@@ -231,13 +239,7 @@ fn new_game(s: &mut Paper, b: &Book) {
         }
     }
 
-    let mut y = paper.y + paper.h + 6;
-    if let Some((key, _)) = b.levels.get(b.level) {
-        for line in wrap(&word(l, &format!("level.{key}.about")), right.w).iter().take(3) {
-            s.canvas.text(right.x, y, line, 1, skin::CREAM);
-            y += 11;
-        }
-    }
+    let mut about = b.levels.get(b.level).map(|(key, _)| format!("level.{key}.about")).unwrap_or_default();
     let y = a.y + a.h - 43;
     // The number of the land: click and type, or let chance choose.
     let field = Area::new(right.x, y, right.w - 118, 17);
@@ -252,9 +254,19 @@ fn new_game(s: &mut Paper, b: &Book) {
     button(s, Area::new(right.x + right.w - 113, y, 113, 17), Some(Act::Another), &word(l, "another"), "ui.sell", 1);
     back(s, b, a);
     if lit {
-        s.canvas.text(a.x + 100, a.y + a.h - 13, &cut(&word(l, "seed.note"), a.w - 300), 1, skin::SAND);
+        about = "seed.note".into();
     }
-    button(s, Area::new(a.x + a.w - 190, a.y + a.h - 22, 190, 24), Some(Act::Begin), &word(l, "begin"), "ui.work", 2);
+    let how = format!("difficulty.{:?}", b.difficulty);
+    let plate = Area::new(a.x + 98, a.y + a.h - 20, a.w - 98 - 196, 20);
+    if button(s, plate, Some(Act::Harder), &word(l, &how), "ui.fight", 1) {
+        about = format!("{how}.about");
+    }
+    // What the page says about the level, or about the button under the mouse.
+    for (i, line) in wrap(&word(l, &about), right.w).iter().take(3).enumerate() {
+        s.canvas.text(right.x, paper.y + paper.h + 6 + 11 * i as i32, line, 1, skin::CREAM);
+    }
+    let begin = sure(b, l, Act::Begin, "begin");
+    button(s, Area::new(a.x + a.w - 190, a.y + a.h - 22, 190, 24), Some(Act::Begin), &begin, "ui.work", 2);
 }
 
 fn saves(s: &mut Paper, b: &Book, write: bool) {
@@ -566,7 +578,7 @@ fn result(s: &mut Paper, b: &Book) {
     }
     let list = [
         (Act::Again, "again", "ui.play"),
-        (Act::Go(Page::New), "another", "ui.work"),
+        if r.next.is_some() { (Act::Next, "next", "ui.work") } else { (Act::Go(Page::New), "another", "ui.work") },
         (Act::Go(Page::Aside), "look", "spell.Reveal"),
         (Act::Leave, "leave", "door.Wood"),
     ]

@@ -1,6 +1,8 @@
 //! What the menu knows and which page is open. No engine in here.
 
 use crate::sketch::Sketch;
+use std::collections::BTreeMap;
+use ug_contract::Difficulty;
 use ug_text::Lang;
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -41,6 +43,8 @@ pub enum Act {
     /// The newest of the saves.
     Continue,
     Level(usize),
+    /// How hard: one further, and round again.
+    Harder,
     Another,
     /// The line of the land's number: digits go there.
     Seed,
@@ -58,6 +62,8 @@ pub enum Act {
     Leave,
     Quit,
     Again,
+    /// The level that this win has opened.
+    Next,
 }
 impl Act {
     pub fn by_keys(self) -> bool {
@@ -146,6 +152,8 @@ pub struct Report {
     /// The best ones left, at most three.
     pub names: Vec<Name>,
     pub level: String,
+    /// What a win opens.
+    pub next: Option<&'static str>,
     /// Key of the text and what stands behind it.
     pub rows: Vec<(&'static str, String)>,
 }
@@ -163,6 +171,9 @@ pub struct Book {
     /// Key and whether a rival lives there.
     pub levels: Vec<(String, bool)>,
     pub level: usize,
+    pub difficulty: Difficulty,
+    /// Levels won, and how hard they were at the most: place in [`Difficulty::ALL`].
+    pub won: BTreeMap<String, u8>,
     pub seed: u64,
     pub sketch: Sketch,
     pub report: Report,
@@ -197,12 +208,24 @@ impl Book {
         let risky = match act {
             Act::GiveUp => true,
             Act::Save(nr) => self.slot(nr).is_some(),
+            Act::Begin => self.locked(self.level),
             Act::Load(_) => self.from == Page::Pause,
             _ => false,
         };
         let ask = risky && self.asked != Some(act);
         self.asked = ask.then_some(act);
         ask
+    }
+    /// Whether the chapter before it is still to be won. Whoever insists may play it all the same.
+    pub fn locked(&self, level: usize) -> bool {
+        let levels = ug_level::levels();
+        let chapter = levels.get(level).map_or(0, |l| l.chapter);
+        self.keeps && levels.iter().any(|l| l.chapter + 1 == chapter && l.chapter > 0 && !self.won.contains_key(l.key))
+    }
+    /// The first chapter not won yet.
+    pub fn at_the_next(&mut self) {
+        let next = ug_level::levels().iter().position(|l| l.chapter > 0 && !self.won.contains_key(l.key));
+        self.level = next.unwrap_or(0);
     }
     pub fn type_digit(&mut self, digit: u64) {
         if self.seed < 100_000_000 {

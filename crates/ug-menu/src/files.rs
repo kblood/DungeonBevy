@@ -52,6 +52,20 @@ pub fn note(folder: &Folder, nr: u8, line: Line) {
     }
 }
 
+/// Levels won, and how hard at the most.
+pub fn won(folder: &Folder) -> BTreeMap<String, u8> {
+    let bytes = folder.0.as_ref().and_then(|f| std::fs::read(f.join("won.json")).ok());
+    bytes.and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or_default()
+}
+pub fn write_won(folder: &Folder, won: &BTreeMap<String, u8>) {
+    if let Some(folder) = &folder.0
+        && let Ok(text) = serde_json::to_vec(won)
+    {
+        let _ = std::fs::create_dir_all(folder);
+        let _ = std::fs::write(folder.join("won.json"), text);
+    }
+}
+
 /// The saves that are there, newest first.
 pub fn slots(folder: &Folder) -> Vec<Slot> {
     let Some(home) = &folder.0 else { return Vec::new() };

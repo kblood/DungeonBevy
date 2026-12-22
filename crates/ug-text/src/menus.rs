@@ -91,8 +91,8 @@ pub(crate) const WORDS: Words = &[
     ("level.meadow", "Under the meadow", "Under engen"),
     (
         "level.meadow.about",
-        "A quiet field with a restless town beside it. Eight raids; the best place to begin.",
-        "En stille eng ved siden af en urolig by. Otte angreb. Det bedste sted at begynde.",
+        "A quiet field with a restless town beside it. Eight raids, and the town learns as it goes.",
+        "En stille eng ved siden af en urolig by. Otte angreb, og byen lærer undervejs.",
     ),
     ("level.neighbours", "Neighbours", "Naboer"),
     (

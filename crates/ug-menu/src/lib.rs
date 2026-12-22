@@ -26,7 +26,7 @@ use book::{Act, Book, Choices, Name, Opt, Page, Report, Slot, clock};
 use logo::Logo;
 use sketch::Sketch;
 use ug_canvas::Sheet;
-use ug_contract::{Driver, HEROES, HZ, Order};
+use ug_contract::{Difficulty, Driver, HEROES, HZ, Order};
 use ug_view::{Folder, Game, LoadGame, Mode, Mouse, Notice, Options, Pointer, QuitToTitle, Ring, SaveGame, Screen, Show, StartGame};
 
 pub struct MenuPlugin;
@@ -37,12 +37,14 @@ impl Plugin for MenuPlugin {
         if let Some(options) = files::read_options(&folder) {
             app.insert_resource(options);
         }
-        let book = Book {
+        let mut book = Book {
+            won: files::won(&folder),
             keeps: folder.0.is_some(),
             levels: ug_level::levels().iter().map(|l| (l.key.to_owned(), l.rival)).collect(),
             seed: 1 + chance() % 1_000_000,
             ..Book::default()
         };
+        book.at_the_next();
         app.insert_resource(Menu {
             book,
             sheet: Sheet::default(),
@@ -152,6 +154,7 @@ fn report(game: &Game) -> Report {
         note: note(game),
         names: best(game),
         level: game.level.clone(),
+        next: ug_level::next_chapter(&game.level).filter(|_| w.over == Some(game.me)),
         rows: vec![
             ("tally.time", clock(w.tick / HZ)),
             ("tally.wave", w.town.wave.saturating_sub(1).to_string()),
@@ -214,6 +217,13 @@ fn follow(
         });
         if *mode == Mode::Over {
             menu.book.report = report(&game);
+            if menu.book.report.won {
+                let how = Difficulty::ALL.iter().position(|d| *d == game.sim.story.difficulty).unwrap_or(0) as u8;
+                let best = menu.book.won.entry(game.level.clone()).or_default();
+                *best = how.max(*best);
+                files::write_won(&folder, &menu.book.won);
+                menu.book.at_the_next();
+            }
         }
         if *mode == Mode::Paused {
             menu.book.stand =
@@ -396,11 +406,21 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
         Act::Seed => {}
         Act::Begin => {
             if let Some((level, _)) = book.levels.get(book.level) {
-                wishes.start.write(StartGame { level: level.clone(), seed: book.seed });
+                wishes.start.write(StartGame { level: ug_level::key_with(level, book.difficulty), seed: book.seed });
             }
         }
         Act::Again => {
-            wishes.start.write(StartGame { level: game.level.clone(), seed: game.sim.seed });
+            wishes.start.write(StartGame { level: ug_level::key_of(&game.sim), seed: game.sim.seed });
+        }
+        Act::Next => {
+            if let Some(level) = book.report.next {
+                let level = ug_level::key_with(level, game.sim.story.difficulty);
+                wishes.start.write(StartGame { level, seed: book.seed });
+            }
+        }
+        Act::Harder => {
+            let now = Difficulty::ALL.iter().position(|d| *d == book.difficulty).unwrap_or(0);
+            book.difficulty = Difficulty::ALL[(now + 1) % Difficulty::ALL.len()];
         }
         Act::Turn(_) | Act::Nudge(..) | Act::Set(..) | Act::Language => {
             let mut c = book.choices;

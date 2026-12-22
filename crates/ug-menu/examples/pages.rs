@@ -71,9 +71,10 @@ fn main() {
         if page == Page::New {
             b.sketch = sketch::Sketch::of(&ug_level::start(&levels[b.level].0, b.seed, &rules));
         }
+        b.won = [("cellar".to_owned(), 2), ("meadow".to_owned(), 1)].into();
         b.stand = slot(0, "neighbours", 4210, 11, 0);
         let names = [("gravelback", 12, 7), ("goblin", 3, 5), ("dawnpriest", 44, 4)].map(|(k, seed, level)| Name { kind: k.into(), seed, level }).into();
-        b.report = Report { won: !danish, note: if danish { "lost.brave" } else { "won.turned" }, names, level: "meadow".into(), rows: rows(!danish) };
+        b.report = Report { won: !danish, note: if danish { "lost.brave" } else { "won.turned" }, names, level: "meadow".into(), next: (!danish).then_some("whisper"), rows: rows(!danish) };
         let (mut sheet, mut logo) = (Sheet::<Act>::default(), logo::Logo::default());
         pages::draw(&mut sheet, &mut logo, &b, w, h);
         // As if the mouse were on the first button.
