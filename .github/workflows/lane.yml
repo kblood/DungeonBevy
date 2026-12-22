@@ -16,6 +16,16 @@ env:
   CARGO_TERM_COLOR: never
   WISHES: ${{ github.event.head_commit.message }}
 jobs:
+  # A lane of the rules must not break the picture side.
+  whole:
+    if: "!contains(github.event.head_commit.message, 'play ')"
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev libx11-dev libxkbcommon-dev
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: check, save-if: "false" }
+      - run: cargo check --workspace --locked --keep-going --message-format=short
   picture:
     if: contains(github.event.head_commit.message, 'play ')
     runs-on: ubuntu-latest
