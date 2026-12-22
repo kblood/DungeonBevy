@@ -203,7 +203,7 @@ fn sign(p: &mut Parts, lang: Lang) {
             pen += width(&ch.to_string()) as f32 + 1.0;
         }
     }
-    let (x, z) = (-2.0, 1.9);
+    let (x, z) = (-1.85, 1.3);
     join(p, &s, v(x, ground(x, z), z), ry(20.0) * Quat::from_rotation_z(-0.07), Vec3::splat(1.0));
 }
 
