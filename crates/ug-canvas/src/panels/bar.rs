@@ -101,4 +101,9 @@ fn button<A: Clone>(b: &Choice<A>, s: &mut Sheet<A>, a: Area) {
     } else {
         skin::text_mid(c, a.x + a.w / 2, foot, &b.price, 1, if b.off { skin::BAD } else { b.price_ink });
     }
+    if b.calls {
+        c.frame(Area::new(a.x - 1, a.y - 1, a.w + 2, a.h + 2), [255, 176, 64, 255]);
+        c.frame(a, [255, 236, 170, 255]);
+        c.frame(Area::new(a.x + 1, a.y + 1, a.w - 2, a.h - 2), [255, 176, 64, 255]);
+    }
 }
