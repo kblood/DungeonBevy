@@ -14,6 +14,19 @@ knows the game. They are guesses at people, not people.
 | neighbours | fair | 1 of 10 | half | Lost 4, undecided after 40 minutes 5: this person never attacks, so he can hardly win |
 | neighbours | good | 8 of 10 | mostly | Attacks when he is clearly stronger; wins between 12 and 24 minutes |
 
+## All six levels (2026-12-23)
+Wins of the scripted player out of 10 games each, 180 games, no rule broken. In brackets: before clouds, kegs, leaders, tunnellers and
+trap-breakers did their part and shots hit what stands still. Ten games are few: a difference of two or three may be chance.
+
+| Level | slow | fair | good |
+|---|---|---|---|
+| cellar | 10 (10) | 10 (10) | 10 (10) |
+| meadow | 5 (9) | 9 (10) | 10 (10) |
+| whisper | 10 (10) | 10 (10) | 10 (10) |
+| bones | 10 (10) | 10 (10) | 10 (10) |
+| neighbours | 1 (0) | 3 (7) | 10 (9) |
+| siege | 7 (8) | 9 (10) | 10 (10) |
+
 ## Where the numbers are
 | What | Where | Now |
 |---|---|---|
@@ -33,4 +46,4 @@ knows the game. They are guesses at people, not people.
   wishes by then, a person may find some.
 - The town learns much from a slow player (knowledge 470) and little from a good one (200). That heroes get better by it is a rule, but
   no measurement separates its share.
-- The later levels were not measured at all.
+- Whisper and bones are won by everybody, though they come after meadow; they want to be harder.
