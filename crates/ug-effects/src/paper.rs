@@ -180,7 +180,7 @@ pub fn number(m: &Mark, value: u32, plus: bool, t: f32, to: &mut Brush) {
     let alpha = ((1.0 - t) * 3.0).min(1.0) * m.ink[3];
     let start = m.at + (Vec3::Y * 0.5 + to.right * 0.35) * ease(t) + x * (many as f32 * 2.0 - 0.5);
     let s = &mut to.ghost;
-    for (grow, down, c) in [(0.32, 0.25, [0.0, 0.0, 0.0, 0.75 * alpha]), (0.0, 0.0, thin(m.ink, alpha))] {
+    for (grow, down, c) in [(0.5, 0.2, [0.02, 0.01, 0.02, 0.9 * alpha]), (0.0, 0.0, thin(m.ink, alpha))] {
         for (k, sign) in signs.iter().take(many).enumerate() {
             for i in (0..15i32).filter(|i| (*sign >> *i) & 1 == 1) {
                 // The lowest bit is the dot at the bottom right.

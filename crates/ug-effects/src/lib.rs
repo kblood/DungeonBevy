@@ -40,7 +40,7 @@ use pool::Lamp;
 use shots::Flying;
 use stage::Effects;
 use ug_shape::Shape;
-use ug_view::{Eye, Game, Glow, Mode, Options, Paints, Rig, Show};
+use ug_view::{Eye, Game, Glow, Mode, Options, Rig, Show};
 
 pub struct EffectsPlugin;
 impl Plugin for EffectsPlugin {
@@ -62,8 +62,14 @@ struct Canvas {
 pub struct Lent;
 const LENT: usize = 14;
 
-fn set_up(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, paints: Res<Paints>) {
-    for (add, paint) in [(false, &paints.ghost), (true, &paints.spark)] {
+/// How much of what is behind a light it hides. Light that is only added is lost on a bright floor.
+const COVER: f32 = 0.55;
+
+fn set_up(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, mut materials: ResMut<Assets<StandardMaterial>>) {
+    // The engine sorts by the middle of a mesh, which here is anywhere: only the bias keeps light over dust, and both over water.
+    let dust = StandardMaterial { unlit: true, alpha_mode: AlphaMode::Blend, cull_mode: None, depth_bias: 500.0, ..default() };
+    let light = StandardMaterial { alpha_mode: AlphaMode::Premultiplied, depth_bias: 1000.0, fog_enabled: false, ..dust.clone() };
+    for (add, paint) in [(false, materials.add(dust)), (true, materials.add(light))] {
         let mut empty = Shape::default();
         nothing(&mut empty);
         // It stays in both worlds, because it is written again and again.
@@ -76,7 +82,7 @@ fn set_up(mut commands: Commands, mut meshes: ResMut<Assets<Mesh>>, paints: Res<
         commands.spawn((
             Canvas { add },
             Mesh3d(meshes.add(mesh)),
-            MeshMaterial3d(paint.clone()),
+            MeshMaterial3d(paint),
             Transform::default(),
             NoFrustumCulling,
             NoAutoAabb,
@@ -231,13 +237,18 @@ fn paint(
     }
     for (canvas, mesh, mut at) in &mut canvases {
         let Some(mut mesh) = meshes.get_mut(&mesh.0) else { continue };
-        // Both lie right before the eye: over every pane of water; and light after dust.
-        let origin = brush.eye + brush.ahead * if canvas.add { 0.5 } else { 1.0 };
+        // Written round the eye: small numbers are exact ones.
+        let origin = brush.eye;
         at.translation = origin;
         let s = brush.on(canvas.add);
         nothing(s);
         for p in &mut s.places {
             *p = [p[0] - origin.x, p[1] - origin.y, p[2] - origin.z];
+        }
+        if canvas.add {
+            for c in &mut s.colours {
+                *c = [c[0] * c[3], c[1] * c[3], c[2] * c[3], c[3] * COVER];
+            }
         }
         swap(&mut mesh, s);
     }

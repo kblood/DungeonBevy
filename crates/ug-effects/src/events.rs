@@ -365,5 +365,5 @@ fn figure(p: &mut Pool, at: Vec3, value: i32, plus: bool, ink: ug_shape::Ink) {
     }
     let at = at + Vec3::new(p.rand.both() * 0.4, 0.0, p.rand.both() * 0.2);
     let sign = Sign::Number { value: value.unsigned_abs(), plus };
-    p.mark(Mark { sign, at, size: 0.055, ink, life: 1.0, add: false, ..Mark::default() });
+    p.mark(Mark { sign, at, size: 0.065, ink, life: 1.0, add: false, ..Mark::default() });
 }

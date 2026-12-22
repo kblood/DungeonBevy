@@ -188,15 +188,15 @@ fn arc(m: &Mark, [from, sweep, tilt]: [f32; 3], t: f32, c: Ink, to: &mut Brush) 
         return;
     }
     let q = Quat::from_rotation_y(m.turn) * Quat::from_rotation_z(tilt);
-    let steps = if to.fine { 26 } else { 18 };
+    let steps = if to.fine { 36 } else { 24 };
     let rows = (0..=steps).map(|i| {
         let u = i as f32 / steps as f32;
         let a = from + sweep * (tail + (lead - tail) * u);
         let out = q * Vec3::new(a.sin(), 0.0, a.cos()) * m.size;
         // A thin crescent: nothing at the tail, widest shortly before the edge, sharp at the edge itself.
         // A long blade is not a broader one.
-        let wide = (0.05 + 0.2 * u).min((0.05 + 0.25 * u) / m.size) * ((1.0 - u) * 7.0 + 0.12).min(1.0);
-        let bright = thin(pale(c, 0.35 + 0.55 * u), c[3] * u * u);
+        let wide = (0.05 + 0.2 * u).min((0.05 + 0.25 * u) / m.size) * ((1.0 - u) * 3.5 + 0.04).min(1.0);
+        let bright = thin(pale(c, 0.25 + 0.5 * u), c[3] * u * u);
         [
             (m.at + out * (1.0 - wide), clear(c)),
             (m.at + out * (1.0 - wide * 0.45), thin(c, c[3] * u * u * 0.3)),
