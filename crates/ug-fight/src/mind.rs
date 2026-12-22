@@ -293,7 +293,7 @@ fn run(w: &mut World, rules: &Rules, field: &Field, me: &Fighter) {
     let who = Traveller { breaks: false, ..c.traveller(rules) };
     let home = if me.keeper == HEROES { w.town.entrance } else { w.core(me.keeper) };
     let to = home
-        .filter(|t| !scared && fresh && c.walk.state != Going::NoWay && t.far(me.at.tile()) > 30)
+        .filter(|t| !scared && fresh && !matches!(c.walk.state, Going::NoWay | Going::Door(_)) && t.far(me.at.tile()) > 30)
         .filter(|t| w.links.joined(&w.map, who, me.at.tile(), *t) && !toward_foes(w, field, me, t.middle()));
     let to = to.or_else(|| moves::away_tile(w, field, me, who, 4, None));
     let Some(c) = w.creatures.get_mut(me.id) else { return };
