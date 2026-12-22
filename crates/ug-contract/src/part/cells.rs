@@ -14,6 +14,11 @@ pub struct Jail {
     pub turned: u16,
     pub withered: u16,
     pub fled: u16,
+    /// Tick of the last news of each sort, so that they do not come too often; 0 for never.
+    #[serde(default)]
+    pub told_full: u32,
+    #[serde(default)]
+    pub told_out: u32,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Fate {

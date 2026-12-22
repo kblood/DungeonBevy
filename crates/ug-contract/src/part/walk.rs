@@ -19,7 +19,18 @@ pub struct Walk {
     pub path: Vec<Tile>,
     /// What `path` was looked for.
     pub sought: Option<Goal>,
+    /// No new search before then.
     pub wait_until: u32,
+    /// Where the last tick left it, so that a push between two walks is drawn too.
+    pub last: Pos,
+    /// Tick at which it set out for `sought`.
+    pub began: u32,
+    /// Where it was at `mark_at`: whoever has not come away from there is stuck.
+    pub mark: Pos,
+    pub mark_at: u32,
+    pub stuck: u8,
+    /// The tile it last looked about from.
+    pub saw: Tile,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Goal {

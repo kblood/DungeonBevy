@@ -5,6 +5,9 @@
 
 #![forbid(unsafe_code)]
 
+mod tools;
+pub use tools::{alpha, chance, mix};
+
 use glam::{Quat, Vec3};
 
 /// Linear RGBA. Alpha 1 is solid.

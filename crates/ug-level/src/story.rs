@@ -1,0 +1,311 @@
+//! Triggers, finds, tasks, waves, and who has won: writes [`World::story`] and [`World::over`].
+
+use crate::{arena, showcase};
+use ug_contract::*;
+
+const ME: Keeper = Keeper(0);
+/// How often triggers, waves and finds are looked at. Nobody sees half a second.
+const EVERY: u32 = 10;
+/// A wave of which nobody was seen by then, or which still stands about somewhere after so long, counts as beaten: no level hangs.
+const NOBODY_CAME: u32 = secs(15);
+const TOO_LONG: u32 = secs(600);
+/// From middle to middle.
+const PICK: i32 = ONE * 7 / 10;
+
+pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
+    if w.over.is_some() {
+        return;
+    }
+    if let Some(winner) = decided(w) {
+        end(w, winner, out);
+        return;
+    }
+    match w.story.level.as_str() {
+        "arena" => arena::step(w, rules),
+        "showcase" => showcase::step(w),
+        _ => {}
+    }
+    if w.tick.is_multiple_of(EVERY) {
+        waves(w);
+        pick_up(w, rules);
+        count(w, rules);
+        triggers(w, rules, out);
+    }
+}
+
+fn end(w: &mut World, winner: Keeper, out: &mut Vec<Event>) {
+    if w.over.is_none() {
+        w.over = Some(winner);
+        out.push(Event::Over { winner });
+    }
+}
+
+fn core_health(w: &World, k: Keeper) -> Option<i32> {
+    match w.things.get(w.state(k).core?)? {
+        Thing { kind: ThingKind::Core { health }, gone: false, .. } => Some(*health),
+        _ => None,
+    }
+}
+fn lost(w: &World, k: Keeper) -> bool {
+    w.state(k).plays && core_health(w, k).is_none_or(|h| h <= 0)
+}
+fn decided(w: &World) -> Option<Keeper> {
+    let alive = |k: &Keeper| w.state(*k).plays && !lost(w, *k);
+    let mut others = (1..HEROES.0).map(Keeper);
+    let gave_up = w.queue.iter().any(|c| c.tick == w.tick && c.by == ME && c.order == Order::GiveUp);
+    if gave_up || lost(w, ME) {
+        return Some(others.find(alive).unwrap_or(HEROES));
+    }
+    let had_rival = (1..HEROES.0).any(|k| w.state(Keeper(k)).plays);
+    (had_rival && !others.any(|k| alive(&k))).then_some(ME)
+}
+
+/// Keeps account of who came with which wave.
+fn waves(w: &mut World) {
+    let tick = w.tick;
+    let notes = &mut w.story.waves;
+    if w.town.wave != w.story.town_wave {
+        w.story.town_wave = w.town.wave;
+        // In the first seconds the town may only be setting its count.
+        if tick > secs(10) {
+            notes.push(WaveNote { came: tick, ..WaveNote::default() });
+        }
+    }
+    let known: std::collections::BTreeSet<CreatureId> =
+        notes.iter().filter(|n| !n.beaten).flat_map(|n| n.members.iter().copied()).collect();
+    if let Some(last) = notes.last_mut().filter(|n| !n.beaten) {
+        let free = |c: &Creature| c.keeper == HEROES && c.captive.is_none() && c.driver != Driver::Down;
+        last.members.extend(w.creatures.iter().filter(|(id, c)| free(c) && !known.contains(id)).map(|(id, _)| id));
+    }
+    for note in notes.iter_mut().filter(|n| !n.beaten) {
+        let up = |id: &CreatureId| {
+            w.creatures.get(*id).is_some_and(|c| c.keeper == HEROES && !c.gone && c.captive.is_none() && c.driver != Driver::Down)
+        };
+        let age = tick - note.came;
+        note.beaten = if note.members.is_empty() { age > NOBODY_CAME } else { age > TOO_LONG || !note.members.iter().any(up) };
+    }
+}
+
+/// Whoever of a keeper's people walks over a find has it.
+fn pick_up(w: &mut World, rules: &Rules) {
+    let finds: Vec<(ThingId, FindKind, Pos)> = w
+        .things
+        .iter()
+        .filter_map(|(id, t)| match t.kind {
+            ThingKind::Find(find) if !t.gone => Some((id, find, t.at)),
+            _ => None,
+        })
+        .collect();
+    for (id, find, at) in finds {
+        let by = w
+            .crowd
+            .near(at, PICK)
+            .filter_map(|(id, _)| Some((id, w.creatures.get(id)?)))
+            .find(|(_, c)| c.keeper < HEROES && c.about())
+            .map(|(id, c)| (id, c.keeper, c.level, c.life.xp));
+        let Some((who, keeper, level, xp)) = by else { continue };
+        if let Some(t) = w.things.get_mut(id) {
+            t.gone = true;
+        }
+        let nr = match find {
+            FindKind::Gold(gold) => {
+                let rest = w.keeper(keeper).earn(gold.into());
+                if rest > 0 {
+                    w.add_thing(ThingKind::Gold(rest as u16), at, NOBODY);
+                }
+                0
+            }
+            FindKind::LevelUp => {
+                // As experience, so that growing stays in one place.
+                let need = (u32::from(level) * rules.base.xp).saturating_sub(xp).max(1);
+                w.asks.mood.push((who, Mood::Learned(need.min(u32::from(u16::MAX)) as u16)));
+                1
+            }
+            FindKind::ShowMap => {
+                w.asks.land.push(LandAsk::See { at: at.tile(), radius: 16, by: keeper });
+                2
+            }
+            FindKind::Worker => {
+                w.asks.arrive.push(Arrive { kind: rules.worker(), level: 3, keeper, at: at.tile() });
+                3
+            }
+        };
+        if keeper == ME {
+            set_flag(&mut w.story, FLAG_FIND + nr, 1);
+        }
+    }
+}
+
+fn set_flag(story: &mut Story, nr: u8, to: i32) {
+    let nr = usize::from(nr);
+    if story.flags.len() <= nr {
+        story.flags.resize(nr + 1, 0);
+    }
+    story.flags[nr] = to;
+}
+
+fn count(w: &mut World, rules: &Rules) {
+    let beaten = w.story.waves.iter().filter(|n| n.beaten).count() as i32;
+    let jail = &w.state(ME).jail;
+    let had = i32::from(jail.turned) + i32::from(jail.withered) + i32::from(jail.fled);
+    let captives = had + w.creatures.iter().filter(|(_, c)| c.captive.is_some_and(|c| c.of == ME)).count() as i32;
+    let health = core_health(w, ME).unwrap_or(0).max(0);
+    let hurt = 100 - (i64::from(health) * 100 / i64::from(rules.base.core.max(1))) as i32;
+    let gate = i32::from(w.rooms_of(ME, RoomKind::Gate).next().is_some());
+    for (nr, value) in [
+        (FLAG_WAVES_BEATEN, beaten),
+        (FLAG_WAVES_COME, w.story.waves.len() as i32),
+        (FLAG_DUG, w.story.tally.dug as i32),
+        (FLAG_CAPTIVES, captives),
+        (FLAG_ESCAPED, w.town.escaped.into()),
+        (FLAG_CORE_HURT, hurt),
+        (FLAG_GATE, gate),
+    ] {
+        set_flag(&mut w.story, nr, value);
+    }
+}
+
+fn holds(w: &World, rules: &Rules, when: &When) -> bool {
+    let flag = |nr: u8| w.story.flags.get(usize::from(nr)).copied().unwrap_or(0);
+    let people = |k: Keeper| {
+        w.creatures.iter().filter(|(_, c)| c.keeper == k && !c.gone && c.captive.is_none() && !rules.kind(c.kind).worker).count()
+    };
+    match *when {
+        When::After(ticks) => w.tick >= ticks,
+        When::Room { keeper, kind, tiles } => {
+            w.rooms_of(keeper, kind).map(|(_, r)| r.tiles.len()).sum::<usize>() >= usize::from(tiles).max(1)
+        }
+        When::Creatures { keeper, at_least } => people(keeper) >= usize::from(at_least),
+        When::Gold { keeper, at_least } => w.keepers.get(usize::from(keeper.0)).is_some_and(|k| k.stock.gold >= at_least),
+        When::CoreLost(k) => k < HEROES && lost(w, k),
+        When::NoneLeft(k) => people(k) == 0,
+        When::Waves(n) => flag(FLAG_WAVES_BEATEN) >= i32::from(n),
+        When::Flag { nr, at_least } => flag(nr) >= at_least,
+        When::FlagBelow { nr, limit } => flag(nr) < limit,
+    }
+}
+
+fn triggers(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
+    for i in 0..w.story.rows.len() {
+        let row = &w.story.rows[i];
+        let ripe = row.done_at.is_none_or(|t| row.again > 0 && w.tick >= t.saturating_add(row.again));
+        if !ripe || !row.when.iter().all(|when| holds(w, rules, when)) {
+            continue;
+        }
+        let then = row.then.clone();
+        w.story.rows[i].done_at = Some(w.tick);
+        for what in then {
+            act(w, rules, i, what, out);
+        }
+    }
+}
+
+fn act(w: &mut World, rules: &Rules, row: usize, what: Then, out: &mut Vec<Event>) {
+    let plays = |k: Keeper| k < HEROES;
+    match what {
+        Then::Bring { keeper, at, who } => {
+            let Some(at) = w.map.at(at.x.into(), at.y.into()) else { return };
+            let near = w.map.fill(at, |t, c| c.ground.open() && c.ground != Ground::Lava && t.far(at) <= 40);
+            for (i, (id, level)) in who.iter().enumerate() {
+                if let Some(kind) = rules.find(id) {
+                    w.asks.arrive.push(Arrive { kind, level: *level, keeper, at: near[i % near.len()] });
+                }
+            }
+        }
+        Then::Say(_) => out.push(Event::Say(row as u16)),
+        Then::Teach { keeper, what } if plays(keeper) => {
+            if w.keeper(keeper).craft.knows.insert(what) {
+                out.push(Event::Learned(keeper, what));
+            }
+        }
+        Then::Give { keeper, gold } if plays(keeper) => {
+            w.keeper(keeper).earn(gold);
+        }
+        Then::Teach { .. } | Then::Give { .. } => {}
+        Then::SetFlag { nr, to } => set_flag(&mut w.story, nr, to),
+        Then::Turn { at, ground, owner } => {
+            let Some(at) = w.map.at(at.x.into(), at.y.into()) else { return };
+            let now = &w.map[at];
+            if now.ground != Ground::Wall && now.owner == NOBODY && now.room.is_none() && now.ground != ground {
+                w.asks.land.push(LandAsk::Turn { at, ground, owner });
+            }
+        }
+        Then::Task { nr, done } => {
+            if let Some(task) = w.story.tasks.get_mut(usize::from(nr)) {
+                task.1 = done;
+            }
+        }
+        Then::Win(k) => end(w, k, out),
+    }
+}
+
+// ---- for the levels ------------------------------------------------------------------------------------------------------------
+
+pub fn rule(story: &mut Story, when: Vec<When>, then: Vec<Then>) {
+    story.rows.push(Trigger { when, then, again: 0, done_at: None });
+}
+pub fn say(story: &mut Story, when: Vec<When>, key: &str) {
+    rule(story, when, vec![Then::Say(key.into())]);
+}
+fn flag(nr: u8, at_least: i32) -> When {
+    When::Flag { nr, at_least }
+}
+fn has(kind: RoomKind, tiles: u16) -> When {
+    When::Room { keeper: ME, kind, tiles }
+}
+
+/// What the HUD lists; the last one is to live through so many waves.
+pub fn tasks(story: &mut Story, waves: u16) {
+    let mut task = |key: String, when: When| {
+        let nr = story.tasks.len() as u8;
+        story.tasks.push((key, false));
+        rule(story, vec![when], vec![Then::Task { nr, done: true }]);
+    };
+    task("task.dig".into(), flag(FLAG_DUG, 1));
+    task("task.vault".into(), has(RoomKind::Vault, 4));
+    task("task.den".into(), has(RoomKind::Den, 4));
+    task("task.larder".into(), has(RoomKind::Larder, 4));
+    task("task.gate".into(), flag(FLAG_GATE, 1));
+    task("task.creature".into(), When::Creatures { keeper: ME, at_least: 1 });
+    task("task.wave1".into(), When::Waves(1));
+    task("task.captive".into(), flag(FLAG_CAPTIVES, 1));
+    task(format!("task.wave{waves}"), When::Waves(waves));
+}
+
+/// A voice for the first quarter of an hour. Each once, and only as long as it is news.
+pub fn hints(story: &mut Story, rules: &Rules) {
+    let not_yet = |nr| When::FlagBelow { nr, limit: 1 };
+    let creature = || When::Creatures { keeper: ME, at_least: 1 };
+    let omen = rules.base.first_wave.saturating_sub(secs(60));
+    say(story, vec![When::After(secs(2))], "hint.welcome");
+    say(story, vec![When::After(secs(12)), not_yet(FLAG_DUG)], "hint.dig");
+    say(story, vec![flag(FLAG_DUG, 4)], "hint.vault");
+    say(story, vec![has(RoomKind::Vault, 4)], "hint.den");
+    say(story, vec![has(RoomKind::Den, 4)], "hint.larder");
+    say(story, vec![When::After(secs(120)), not_yet(FLAG_GATE)], "hint.gate");
+    say(story, vec![creature()], "hint.creature");
+    say(story, vec![creature(), When::After(secs(240))], "hint.train");
+    say(story, vec![When::After(omen)], "hint.wave_soon");
+    say(story, vec![flag(FLAG_WAVES_COME, 1)], "hint.wave");
+    say(story, vec![When::Waves(1)], "hint.cells");
+    say(story, vec![flag(FLAG_CAPTIVES, 1)], "hint.captive");
+    say(story, vec![flag(FLAG_ESCAPED, 1)], "hint.escaped");
+    say(story, vec![flag(FLAG_CORE_HURT, 50)], "hint.core");
+    finds(story);
+}
+
+pub fn finds(story: &mut Story) {
+    for (i, key) in ["hint.find.gold", "hint.find.level", "hint.find.map", "hint.find.worker"].into_iter().enumerate() {
+        let nr = FLAG_FIND + i as u8;
+        let then = vec![Then::Say(key.into()), Then::SetFlag { nr, to: 0 }];
+        story.rows.push(Trigger { when: vec![flag(nr, 1)], then, again: 1, done_at: None });
+    }
+}
+
+/// Before the first wave comes, the heroes have dug the last tiles towards the player, unless he has closed them with walls:
+/// a wave that can't get in would be no game.
+pub fn breach(story: &mut Story, rules: &Rules, tiles: &[Tile]) {
+    let mut then = vec![Then::Say("hint.breach".into())];
+    then.extend(tiles.iter().map(|at| Then::Turn { at: *at, ground: Ground::Path, owner: NOBODY }));
+    rule(story, vec![When::After(rules.base.first_wave)], then);
+}

@@ -4,31 +4,55 @@
 
 #![forbid(unsafe_code)]
 
+pub mod check;
+pub mod player;
+
 use ug_contract::*;
 
 pub fn step(w: &mut World, rules: &Rules) -> Vec<Event> {
+    step_with(w, rules, |_| {})
+}
+
+/// The same, and tells after each system that it is done: the match program holds a watch to it.
+pub fn step_with(w: &mut World, rules: &Rules, mut after: impl FnMut(&'static str)) -> Vec<Event> {
     let mut out = Vec::new();
     if w.over.is_some() {
         return out;
     }
     let o = &mut out;
     w.begin();
+    after("begin");
     ug_level::step(w, rules, o);
+    after("level");
     ug_invade::step(w, rules, o);
+    after("invade");
     ug_rival::step(w, rules, o);
+    after("rival");
     ug_land::orders(w, rules, o);
+    after("land orders");
     ug_rooms::orders(w, rules, o);
+    after("rooms orders");
     ug_craft::step(w, rules, o);
+    after("craft");
     ug_magic::step(w, rules, o);
+    after("magic");
     ug_life::step(w, rules, o);
+    after("life");
     ug_cells::step(w, rules, o);
+    after("cells");
     ug_work::step(w, rules, o);
+    after("work");
     ug_fight::step(w, rules, o);
+    after("fight");
     ug_land::walk(w, rules, o);
+    after("walk");
     ug_land::settle(w, rules, o);
+    after("land settle");
     ug_rooms::settle(w, rules, o);
+    after("rooms settle");
     tally(&mut w.story.tally, o);
     w.end();
+    after("end");
     out
 }
 

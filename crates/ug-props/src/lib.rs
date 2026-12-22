@@ -1,14 +1,34 @@
 //! Furniture of rooms, core, gate, doors, traps, blueprints, gold, food.
 //!
-//! Owner: lane `props`. Its task and docs/PLAN.md say the rest. Systems go into `Update`, in `Show::World`.
+//! `kit` and the model files make shapes, `layout`, `small` and `things` say what stands where, `stage` draws it, `motion` moves it.
+//! Owner: lane `props`.
 
 #![forbid(unsafe_code)]
 
+mod cosy;
+mod floors;
+mod gear;
+mod gold;
+mod grim;
+mod heart;
+mod item;
+mod kit;
+mod layout;
+mod learned;
+mod models;
+mod motion;
+mod small;
+mod stage;
+mod stern;
+mod things;
+
 use bevy::prelude::*;
+use ug_view::Show;
 
 pub struct PropsPlugin;
 impl Plugin for PropsPlugin {
     fn build(&self, app: &mut App) {
-        let _ = app;
+        app.init_resource::<stage::Stage>()
+            .add_systems(Update, (stage::dress, (motion::stir, motion::throb, motion::doors, motion::traps)).chain().in_set(Show::World));
     }
 }

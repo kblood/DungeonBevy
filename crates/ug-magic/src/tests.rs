@@ -1,0 +1,129 @@
+use super::*;
+
+const ME: Keeper = Keeper(0);
+
+fn hall() -> (World, Rules) {
+    let mut w = testing::draw(&["RRRRRRRR", "R,,,...R", "R,,,...R", "R,,,...R", "RRRRRRRR"]);
+    w.keepers[0].stock.gold = 1000;
+    w.keepers[0].magic.mana = 6000;
+    w.keepers[0].craft.knows = SpellKind::ALL.into_iter().map(Goods::Spell).collect();
+    (w, ug_rules::rules())
+}
+fn put(w: &mut World, rules: &Rules, worker: bool, keeper: Keeper, at: Tile) -> CreatureId {
+    let nr = rules.kinds.iter().position(|k| k.worker == worker && k.hero == (keeper == HEROES)).unwrap();
+    w.add_creature(rules, Arrive { kind: KindId(nr as u8), level: 1, keeper, at })
+}
+fn tick(w: &mut World, rules: &Rules, orders: &[Order]) -> Vec<Event> {
+    let mut out = Vec::new();
+    for o in orders {
+        w.send(ME, *o);
+    }
+    w.begin();
+    step(w, rules, &mut out);
+    w.end();
+    out
+}
+
+#[test]
+fn picked_up_dropped_and_home_again() {
+    let (mut w, rules) = hall();
+    let id = put(&mut w, &rules, false, ME, Tile::new(1, 1));
+    tick(&mut w, &rules, &[Order::PickUp { creature: id }]);
+    assert_eq!((w.creatures.get(id).unwrap().driver, w.keepers[0].magic.hand.len()), (Driver::Hand, 1));
+    let no = tick(&mut w, &rules, &[Order::Drop { at: Tile::new(6, 1), all: false }, Order::Drop { at: Tile::new(200, 200), all: true }]);
+    assert_eq!(no, [Event::Refused(ME, Why::NotThere); 2]);
+    tick(&mut w, &rules, &[Order::Drop { at: Tile::new(4, 1), all: false }]);
+    assert_eq!(w.creatures.get(id).unwrap().driver, Driver::Hand);
+    for _ in 0..Falling::TIME {
+        tick(&mut w, &rules, &[]);
+    }
+    let c = w.creatures.get(id).unwrap();
+    assert_eq!((c.driver, c.tile()), (Driver::Life, Tile::new(4, 1)));
+    assert!(w.keepers[0].magic.falling.is_empty() && w.keepers[0].magic.held.is_empty());
+}
+
+#[test]
+fn the_hand_keeps_out_of_strange_affairs() {
+    let (mut w, rules) = hall();
+    let foe = put(&mut w, &rules, false, HEROES, Tile::new(5, 1));
+    let mine: Vec<_> = (0..=rules.base.hand).map(|_| put(&mut w, &rules, false, ME, Tile::new(1, 1))).collect();
+    let mut orders = vec![Order::PickUp { creature: foe }, Order::PickUp { creature: CreatureId(999) }];
+    orders.extend(mine.iter().map(|id| Order::PickUp { creature: *id }));
+    let out = tick(&mut w, &rules, &orders);
+    let no: Vec<_> = out.iter().filter_map(|e| if let Event::Refused(_, why) = e { Some(*why) } else { None }).collect();
+    assert_eq!(no, [Why::NotYours, Why::NotThere, Why::HandFull]);
+}
+
+#[test]
+fn a_beaten_friend_stays_beaten_in_the_hand() {
+    let (mut w, rules) = hall();
+    let id = put(&mut w, &rules, false, ME, Tile::new(1, 1));
+    let c = w.creatures.get_mut(id).unwrap();
+    c.give(Driver::Down);
+    (c.body.health, c.body.dies_at) = (0, 100);
+    tick(&mut w, &rules, &[Order::PickUp { creature: id }]);
+    for _ in 0..120 {
+        tick(&mut w, &rules, &[]);
+    }
+    assert_eq!(w.creatures.get(id).unwrap().driver, Driver::Down);
+}
+
+#[test]
+fn a_steered_creature_stops_at_walls_and_lets_go_when_beaten() {
+    let (mut w, rules) = hall();
+    let id = put(&mut w, &rules, false, ME, Tile::new(1, 2));
+    let cast = Order::Cast { spell: SpellKind::Possess, at: Tile::new(1, 2), whom: Some(id) };
+    let east = Steer { go: (1024, 700), look: (0, 0), strike: Some(Slot::A) };
+    tick(&mut w, &rules, &[cast, Order::Steer(east), Order::Steer(Steer { strike: None, ..east })]);
+    assert_eq!(w.keepers[0].magic.steer.strike, Some(Slot::A), "a tap is seen for one tick");
+    for _ in 0..300 {
+        tick(&mut w, &rules, &[]);
+        assert!(w.map[w.creatures.get(id).unwrap().tile()].ground.open());
+    }
+    assert_eq!(w.creatures.get(id).unwrap().tile(), Tile::new(6, 3));
+    assert_eq!(w.keepers[0].magic.steer.strike, None);
+    w.creatures.get_mut(id).unwrap().give(Driver::Down);
+    tick(&mut w, &rules, &[]);
+    assert_eq!((w.keepers[0].magic.eyes, w.creatures.get(id).unwrap().driver), (None, Driver::Down));
+}
+
+#[test]
+fn spells_cost_wait_and_stay_out_of_the_dark() {
+    let (mut w, rules) = hall();
+    let foe = put(&mut w, &rules, false, HEROES, Tile::new(5, 2));
+    w.map[Tile::new(6, 1)].seen = Keepers::default();
+    let at = Tile::new(5, 2);
+    let spark = Order::Cast { spell: SpellKind::Spark, at, whom: None };
+    let dark = Order::Cast { spell: SpellKind::Firestorm, at: Tile::new(6, 1), whom: None };
+    let out = tick(&mut w, &rules, &[spark, spark, dark]);
+    assert_eq!(out[1..], [Event::Refused(ME, Why::TooSoon), Event::Refused(ME, Why::NotThere)]);
+    assert_eq!((w.asks.hurt.len(), w.asks.hurt[0].whom), (1, Foe::Creature(foe)));
+    assert_eq!(w.keepers[0].magic.mana, 6000 - 10 * rules.spell(SpellKind::Spark).mana);
+    let all = [SpellKind::Firestorm, SpellKind::Dread, SpellKind::Frost].map(|spell| Order::Cast { spell, at, whom: None });
+    tick(&mut w, &rules, &all[..2]);
+    assert_eq!((w.asks.hurt.len(), w.asks.afflict.len(), w.things.len()), (2, 1, 1));
+}
+
+#[test]
+fn a_cave_in_buries_nobody() {
+    let (mut w, rules) = hall();
+    let id = put(&mut w, &rules, false, HEROES, Tile::new(5, 2));
+    tick(&mut w, &rules, &[Order::Cast { spell: SpellKind::CaveIn, at: Tile::new(5, 2), whom: None }]);
+    let here = w.creatures.get(id).unwrap().tile();
+    assert_eq!(w.asks.land.len(), 8);
+    assert!(!w.asks.land.iter().any(|a| matches!(a, LandAsk::Turn { at, .. } if *at == here)));
+}
+
+#[test]
+fn workers_cost_more_and_more() {
+    let (mut w, rules) = hall();
+    let core = w.add_thing(ThingKind::Core { health: 100 }, Tile::new(2, 2).middle(), ME);
+    w.keepers[0].core = Some(core);
+    let first = worker_price(&w, &rules, ME);
+    tick(&mut w, &rules, &[Order::Cast { spell: SpellKind::CallWorker, at: Tile::new(0, 0), whom: None }]);
+    assert_eq!((w.asks.arrive.len(), w.keepers[0].stock.gold), (1, 1000 - first));
+    for _ in 0..=rules.base.free_workers {
+        put(&mut w, &rules, true, ME, Tile::new(1, 1));
+    }
+    assert!(worker_price(&w, &rules, ME) > first);
+}

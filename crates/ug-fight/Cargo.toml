@@ -11,6 +11,7 @@ publish = false
 ug-contract.workspace = true
 
 [dev-dependencies]
+ug-land.workspace = true
 ug-level.workspace = true
 ug-rules.workspace = true
 ug-sim.workspace = true

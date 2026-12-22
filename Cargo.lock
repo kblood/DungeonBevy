@@ -4409,6 +4409,7 @@ name = "ug-fight"
 version = "0.1.0"
 dependencies = [
  "ug-contract",
+ "ug-land",
  "ug-level",
  "ug-rules",
  "ug-sim",
@@ -4469,7 +4470,6 @@ dependencies = [
  "serde_json",
  "ug-contract",
  "ug-rules",
- "ug-sim",
 ]
 
 [[package]]

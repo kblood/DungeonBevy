@@ -1,7 +1,10 @@
 //! Resources, markers and messages between the picture crates. Behind each: who writes it.
 
 use crate::*;
-use bevy::{camera::RenderTarget, platform::collections::HashMap, prelude::*, render::render_resource::TextureFormat};
+use bevy::{
+    camera::RenderTarget, core_pipeline::tonemapping::Tonemapping, platform::collections::HashMap, prelude::*,
+    render::render_resource::TextureFormat,
+};
 use serde::{Deserialize, Serialize};
 use ug_contract::{CreatureId, Device, RoomKind, SpellKind, ThingId, Tile};
 
@@ -215,6 +218,8 @@ fn cameras(mut commands: Commands, mut screen: ResMut<Screen>, mut images: ResMu
     let eye = commands
         .spawn((
             Camera3d::default(),
+            // Bevy's own choice needs tables that are not built in.
+            Tonemapping::AcesFitted,
             Projection::Perspective(PerspectiveProjection { fov: 0.75, near: 0.1, far: 300.0, ..default() }),
             Transform::from_xyz(0.0, 20.0, 20.0).looking_at(Vec3::ZERO, Vec3::Y),
             Eye,
