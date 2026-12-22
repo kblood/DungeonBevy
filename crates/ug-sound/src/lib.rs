@@ -234,7 +234,7 @@ fn listen(
         total += 1;
     }
     // In a crowd everybody is a little quieter, so that the sum stays below what the device can do.
-    let volume = loudness(options.sound) * 1.5 / (1.0 + total as f32 / 9.0).sqrt();
+    let volume = loudness(options.sound) * 1.85 / (1.0 + total as f32 / 4.0).sqrt();
     for (p, pan) in ready {
         let (gap, most) = p.cue.limits();
         let same = count.entry(p.cue).or_default();
