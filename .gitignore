@@ -4,3 +4,6 @@ __pycache__/
 art/previews/*/look.png
 /test-results/
 /dist/
+
+# Made by viewer/build.mjs
+/viewer/dist/

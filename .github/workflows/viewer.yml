@@ -1,0 +1,17 @@
+name: viewer
+on:
+  push:
+    branches: ["try/viewer"]
+permissions:
+  contents: read
+jobs:
+  look:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - run: mkdir -p /tmp/pp && cd /tmp/pp && npm init -y >/dev/null && npm i --silent puppeteer-core
+      - run: PUPPETEER=/tmp/pp CHROME=$(which google-chrome) CHROME_ARGS="--use-angle=swiftshader --enable-unsafe-swiftshader --no-sandbox" node viewer/test/shoot.mjs out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: viewer-pictures, path: out, if-no-files-found: ignore }

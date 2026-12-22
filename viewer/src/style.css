@@ -1,0 +1,48 @@
+:root { color-scheme: dark; --bg: #0c0b11; --panel: #16141c; --line: #302b38; --text: #eee6da; --dim: #b0a69b; --warm: #f0a552; --dungeon: #ff9a68; --heroes: #8cc0ff; --serif: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; }
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; height: 100vh; height: 100dvh; overflow: hidden; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, "Segoe UI", sans-serif; }
+[hidden] { display: none !important; }
+header { display: flex; align-items: center; gap: 8px 24px; flex-wrap: wrap; padding: 8px max(16px, env(safe-area-inset-left)); border-bottom: 1px solid var(--line); }
+h1 { font: 600 20px/1.2 var(--serif); margin: 0; }
+h2 { font: 600 28px/1.15 var(--serif); margin: 0; overflow-wrap: anywhere; }
+h3 { font-size: 14px; font-weight: 600; margin: 20px 0 8px; color: var(--dim); }
+p { margin: 6px 0; }
+nav, .row { display: flex; gap: 6px; flex-wrap: wrap; }
+button, select { font: inherit; color: var(--text); background: #231f2b; border: 1px solid #3d3747; border-radius: 6px; min-height: 40px; padding: 6px 13px; cursor: pointer; max-width: 100%; }
+button:hover, select:hover { background: #302a3a; }
+button[aria-pressed="true"] { background: var(--warm); border-color: var(--warm); color: #1d1209; }
+button.main { border-color: var(--warm); }
+:focus-visible { outline: 2px solid var(--warm); outline-offset: 2px; }
+button:disabled { opacity: .5; cursor: default; }
+main { flex: 1; min-height: 0; display: flex; }
+#stage { position: relative; flex: 1; min-width: 0; min-height: 0; overflow: hidden; }
+#canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; outline-offset: -3px; }
+#panel { width: 350px; flex: none; overflow-y: auto; padding: 16px; background: var(--panel); border-left: 1px solid var(--line); }
+#hint { position: absolute; left: 16px; bottom: 10px; margin: 0; color: var(--dim); font-size: 13px; pointer-events: none; text-shadow: 0 1px 3px #000; }
+#labels { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+#labels button { position: absolute; left: 0; top: 0; min-height: 26px; padding: 2px 8px; font-size: 12.5px; background: rgba(14, 12, 18, .74); border-color: transparent; border-radius: 13px; pointer-events: auto; white-space: nowrap; will-change: transform; }
+#labels .dungeon { color: var(--dungeon); } #labels .heroes { color: var(--heroes); }
+#labels button.over { border-color: currentColor; } #labels button[aria-pressed="true"] { background: var(--warm); color: #1d1209; }
+#banner { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); font: 600 22px/1.25 var(--serif); text-align: center; text-shadow: 0 2px 8px #000, 0 0 2px #000; pointer-events: none; width: max-content; max-width: 92%; }
+#card { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); width: min(560px, calc(100% - 24px)); background: rgba(22, 20, 28, .95); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; display: flex; gap: 8px 18px; align-items: center; flex-wrap: wrap; }
+#card > div:first-child { flex: 1 1 220px; }
+#card h2 { font-size: 21px; } #card p { margin: 2px 0 0; color: var(--dim); font-size: 14px; }
+.pick { display: grid; grid-template-columns: 44px minmax(0, 1fr) 44px; gap: 6px; margin-bottom: 14px; } .pick select { width: 100%; } .pick button { padding: 0; }
+.side { font-size: 14px; } .side.dungeon { color: var(--dungeon); } .side.heroes { color: var(--heroes); }
+dl { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 14px; margin: 12px 0 0; } dt { color: var(--dim); } dd { margin: 0; }
+.clips { display: grid; grid-template-columns: repeat(auto-fill, minmax(98px, 1fr)); gap: 6px; } .clips button { padding: 6px 4px; }
+label.slide { display: grid; grid-template-columns: auto minmax(0, 1fr) 46px; gap: 12px; align-items: center; min-height: 44px; margin-top: 10px; } input[type=range] { width: 100%; accent-color: var(--warm); height: 28px; } output { text-align: right; font-variant-numeric: tabular-nums; }
+label.check { display: flex; gap: 9px; align-items: center; min-height: 40px; cursor: pointer; } input[type=checkbox] { width: 19px; height: 19px; accent-color: var(--warm); }
+.attacks { list-style: none; margin: 0; padding: 0; } .attacks li { padding: 10px 0; border-top: 1px solid var(--line); } .attacks li:first-child { border-top: 0; padding-top: 0; }
+.attacks b { font-weight: 600; } .attacks small { display: block; color: var(--dim); font-size: 13.5px; } .dot { display: inline-block; width: 11px; height: 11px; border-radius: 50%; margin-right: 8px; border: 1px solid rgba(255, 255, 255, .35); }
+.attackbtn { display: block; width: 100%; text-align: left; margin-bottom: 6px; padding: 8px 13px; } .attackbtn small { display: block; color: var(--dim); font-size: 13px; } .attackbtn[aria-pressed="true"] small { color: #4a2d10; }
+.field { display: block; margin-bottom: 10px; } .field span { display: block; color: var(--dim); font-size: 14px; margin-bottom: 3px; } .field select, .teams select { width: 100%; }
+.teams { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 10px; } .teams h3 { margin: 0; }
+.row { margin-top: 10px; }
+#loading { position: fixed; inset: 0; background: var(--bg); display: grid; place-items: center; text-align: center; padding: 24px; z-index: 5; } #loading p { font: 600 20px/1.35 var(--serif); max-width: 34em; overflow-wrap: anywhere; } progress { width: min(300px, 70vw); accent-color: var(--warm); }
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  main { flex-direction: column; } #panel { width: 100%; height: 44%; border-left: 0; border-top: 1px solid var(--line); padding: 12px 14px; } header { padding: 6px 12px; } h1 { font-size: 17px; } #hint { display: none; } h2 { font-size: 23px; } #banner { font-size: 18px; top: 8px; } nav button { padding: 6px 11px; }
+  #labels button { font-size: 11px; padding: 1px 6px; min-height: 22px; }
+}
+@media (max-height: 460px) and (min-aspect-ratio: 1/1) { main { flex-direction: row; } #panel { width: 290px; height: auto; border-top: 0; border-left: 1px solid var(--line); } h1 { display: none; } }
