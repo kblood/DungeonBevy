@@ -133,7 +133,9 @@ pub(crate) fn manage(
     for s in save.read() {
         let done = folder.slot(s.0).is_some_and(|file| {
             let _ = file.parent().map(std::fs::create_dir_all);
-            std::fs::write(file, ug_level::save(&game.sim)).is_ok()
+            // First beside the old one: who loses power now keeps that.
+            let new = file.with_extension("new");
+            std::fs::write(&new, ug_level::save(&game.sim)).and_then(|()| std::fs::rename(&new, file)).is_ok()
         });
         notice.write(Notice(if done { "notice.saved" } else { "notice.save-failed" }.into()));
     }
