@@ -105,3 +105,29 @@ jobs:
           mkdir -p out/LetOneGo && cp target/release/DungeonBevy.exe out/LetOneGo/ && cp -r assets out/LetOneGo/ && cp LICENSE-* out/LetOneGo/
       - uses: actions/upload-artifact@v4
         with: { name: LetOneGo-windows, path: out }
+      # The packed program on a machine without a graphics card: once by itself, once as a player starts it.
+      - name: Start
+        shell: pwsh
+        timeout-minutes: 9
+        run: |
+          New-Item -ItemType Directory -Force seen | Out-Null
+          $exe = Resolve-Path out/LetOneGo/DungeonBevy.exe
+          $words = '--smoke','--coarse','--size','960x540','--level','meadow','--seconds','4','--every','2','--out',"$pwd\seen\smoke"
+          $p = Start-Process $exe -ArgumentList $words -WorkingDirectory $env:TEMP -PassThru -RedirectStandardError seen/smoke-err.txt -RedirectStandardOutput seen/smoke-out.txt
+          if (-not $p.WaitForExit(200000)) { $p.Kill(); 'smoke: too slow' }
+          "smoke: exit $($p.ExitCode)"
+          $p = Start-Process $exe -WorkingDirectory $env:TEMP -PassThru -RedirectStandardError seen/window-err.txt -RedirectStandardOutput seen/window-out.txt
+          $gone = $p.WaitForExit(90000)
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $pic = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($pic).CopyFromScreen(0, 0, 0, 0, $pic.Size)
+          $pic.Save("$pwd\seen\window.png")
+          if (-not $gone) { $p.Kill() }
+          Get-ChildItem seen -Recurse -File | ForEach-Object { "$($_.FullName) $($_.Length)" }
+          Get-Content seen/*.txt | Select-Object -Last 60
+          if ($gone) { "window: ended by itself, exit $($p.ExitCode)"; exit 1 }
+          'window: still running after 90 s'
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: windows-seen, path: seen, if-no-files-found: ignore }
