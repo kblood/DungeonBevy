@@ -96,4 +96,5 @@ fn forget(c: &mut Creature, tick: u32) {
     c.work.task = None;
     c.work.drags = None;
     c.work.think_at = tick;
+    c.fight.foe = None;
 }

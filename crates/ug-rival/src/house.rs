@@ -289,7 +289,7 @@ pub fn study(w: &mut World, rules: &Rules, mind: &mut Rival, v: &View) {
 }
 
 /// What becomes of the beaten, by manner.
-pub fn prison(w: &mut World, mind: &mut Rival, v: &View) {
+pub fn prison(w: &mut World, rules: &Rules, mind: &mut Rival, v: &View) {
     if w.rooms_of(v.me, Cells).next().is_none() {
         return;
     }
@@ -306,8 +306,9 @@ pub fn prison(w: &mut World, mind: &mut Rival, v: &View) {
         w.send(v.me, Order::CellRule { fate });
     }
     if fate != Fate::Hold {
-        // Those who sit there since before the rule was changed.
-        let old = |c: &Creature| c.captive.is_some_and(|p| p.of == v.me && p.fate == Fate::Hold);
+        // Those who sit there since before the rule was changed. Hollow bones can't starve: they are held whatever one says.
+        let deaf = |c: &Creature| fate == Fate::Wither && rules.kind(c.kind).has(Trick::NeedsNothing);
+        let old = |c: &Creature| c.captive.is_some_and(|p| p.of == v.me && p.fate == Fate::Hold) && !deaf(c);
         let first = w.creatures.iter().find(|(_, c)| old(c)).map(|c| c.0);
         if let Some(captive) = first {
             w.send(v.me, Order::Judge { captive, fate });

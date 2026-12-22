@@ -53,7 +53,11 @@ pub fn walk(w: &mut World, rules: &Rules, _out: &mut Vec<Event>) {
 
 /// Answers [`Asks::land`], lets everybody see, fills [`World::changed`] and sends [`Event::Tile`].
 pub fn settle(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
-    w.changed.clear();
+    // What was in the list since the last tick has been read by rooms and walkers; only marks were added since, which nobody
+    // keeps books about. At the very first tick it holds what the level has painted, and that nobody has read yet.
+    if w.tick > 1 {
+        w.changed.clear();
+    }
     for ask in std::mem::take(&mut w.asks.land) {
         soil::answer(w, rules, ask, out);
     }

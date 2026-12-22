@@ -46,7 +46,7 @@ pub fn member(w: &mut World, rules: &Rules, p: &mut Party, nr: usize, out: &mut 
     let (id, tick) = (p.members[nr], w.tick);
     let entrance = w.town.entrance.is_some();
     let Some(c) = w.creatures.get_mut(id) else { return };
-    if c.driver != Driver::Raid {
+    if c.driver != Driver::Raid || c.gone {
         return;
     }
     if (p.mood == PartyMood::Retreat || c.raid.going_home) && entrance {

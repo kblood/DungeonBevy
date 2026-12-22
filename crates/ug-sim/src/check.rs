@@ -11,23 +11,44 @@ const LOOKS: u32 = 5;
 #[derive(Default)]
 pub struct Watch {
     gold: Option<u64>,
-    /// Gold that may have come from nowhere since the last look: sales, gems, gifts.
+    /// Gold that may come from nowhere in this tick: sales, gems, gifts.
     allowed: u64,
+    /// Found between two looks.
+    found: Vec<String>,
+    minds: BTreeMap<CreatureId, Mind>,
+    /// How many looks in a row something was so.
+    lasting: BTreeMap<(&'static str, u32), u32>,
     no_way: BTreeMap<CreatureId, u32>,
     still: BTreeMap<CreatureId, (Pos, u32)>,
 }
 
+/// What one creature has been doing lately.
+#[derive(Default)]
+struct Mind {
+    plan_since: u32,
+    /// New plans since the last look.
+    changes: u32,
+    fed: u32,
+    /// Where it last stood for good, and since when.
+    at: Pos,
+    since: u32,
+}
+
 impl Watch {
+    /// Before every tick, when the orders for it are in the queue.
+    pub fn before(&mut self, w: &World) {
+        self.allowed = 0;
+        for c in w.queue.iter().filter(|c| c.tick == w.tick + 1) {
+            if let Order::Remove { .. } = c.order {
+                self.allowed += 500;
+            }
+        }
+    }
     /// Every tick, with its events and before [`Watch::look`].
     pub fn hear(&mut self, w: &World, rules: &Rules, events: &[Event]) {
         for e in events {
             if let Event::Sold(..) = e {
                 self.allowed += 300;
-            }
-        }
-        for (_, order) in w.queue.iter().map(|c| (c.by, c.order)) {
-            if let Order::Remove { .. } = order {
-                self.allowed += 500;
             }
         }
         for r in w.story.rows.iter().filter(|r| r.done_at == Some(w.tick)) {
@@ -37,33 +58,194 @@ impl Watch {
                 }
             }
         }
-        if w.tick.is_multiple_of(HZ) {
-            let gems =
-                w.creatures.iter().filter(|(_, c)| matches!(c.work.task, Some(Task::Mine(t)) if w.map[t].ground == Ground::Gems)).count();
-            self.allowed += gems as u64 * u64::from(rules.base.mine_gems) * 2;
+        for e in events {
+            if let Event::Stroke { at, act: Act::Mine, .. } = e
+                && w.map[*at].ground == Ground::Gems
+            {
+                self.allowed += u64::from(rules.base.mine_gems / 2).max(1);
+            }
         }
-    }
-
-    pub fn look(&mut self, w: &World, rules: &Rules) -> Vec<String> {
-        let mut bad = Vec::new();
-        self.gold(w, rules, &mut bad);
-        self.creatures(w, rules, &mut bad);
-        land(w, &mut bad);
-        bad
-    }
-
-    fn gold(&mut self, w: &World, rules: &Rules, bad: &mut Vec<String>) {
         let now = all_gold(w, rules);
         if let Some(was) = self.gold
             && now > was + self.allowed
         {
-            bad.push(format!("gold: {} more than {} s ago, only {} explained", now - was, EVERY / HZ, self.allowed));
+            let lately: String = events.iter().filter(|e| !matches!(e, Event::Tile(_))).map(|e| format!(" {e:?}")).take(12).collect();
+            self.found.push(format!("gold: tick {}: {} more, only {} explained;{lately}", w.tick, now - was, self.allowed));
         }
         self.gold = Some(now);
-        self.allowed = 0;
+        for (id, c) in w.creatures.iter() {
+            let new = !self.minds.contains_key(&id);
+            let mind = self.minds.entry(id).or_default();
+            if mind.plan_since != c.life.plan_since && c.driver == Driver::Life {
+                (mind.plan_since, mind.changes) = (c.life.plan_since, mind.changes + 1);
+            }
+            if c.captive.is_none() || c.act == Act::Eat || new {
+                mind.fed = w.tick;
+            }
+            if mind.at.dist(c.walk.at) > ONE || c.driver != Driver::Raid {
+                (mind.at, mind.since) = (c.walk.at, w.tick);
+            }
+        }
+    }
+
+    pub fn look(&mut self, w: &World, rules: &Rules) -> Vec<String> {
+        let mut bad = std::mem::take(&mut self.found);
+        self.creatures(w, rules, &mut bad);
+        self.habits(w, rules, &mut bad);
+        self.hands(w, &mut bad);
+        self.things(w, &mut bad);
+        land(w, &mut bad);
+        bad
+    }
+
+    /// True exactly once: when it has been so for `looks` looks in a row.
+    fn lasts(&mut self, what: &'static str, nr: u32, so: bool, looks: u32) -> bool {
+        if !so {
+            self.lasting.remove(&(what, nr));
+            return false;
+        }
+        let n = self.lasting.entry((what, nr)).or_default();
+        *n += 1;
+        *n == looks
+    }
+
+    /// Whoever dithers, idles, starves or stands about.
+    fn habits(&mut self, w: &World, rules: &Rules, bad: &mut Vec<String>) {
+        let mut beds: BTreeMap<Tile, CreatureId> = BTreeMap::new();
+        let mut cells: BTreeMap<Tile, CreatureId> = BTreeMap::new();
         for (nr, k) in w.keepers.iter().enumerate().filter(|(_, k)| k.plays) {
-            if k.stock.gold > k.stock.room_for_gold + 3000 {
-                bad.push(format!("gold: keeper {nr} has {} but room for {}", k.stock.gold, k.stock.room_for_gold));
+            // Handed to them by a level, it may be more than fits; so much is a leak.
+            if k.stock.gold > k.stock.room_for_gold + 8000 {
+                bad.push(format!("purse: keeper {nr} has {} but room for {}", k.stock.gold, k.stock.room_for_gold));
+            }
+        }
+        for (id, c) in w.creatures.iter() {
+            let kind = rules.kind(c.kind);
+            let at = c.tile();
+            let name = || format!("{} {} of {} at {},{} ({:?}, {:?}, {:?})", kind.id, id.0, c.keeper.0, at.x, at.y, c.driver, c.act, c.life.plan);
+            let Some(mind) = self.minds.get_mut(&id) else { continue };
+            let changes = std::mem::take(&mut mind.changes);
+            let (fed, since) = (mind.fed, mind.since);
+            if self.lasts("dither", id.0, c.driver == Driver::Life && changes >= 4, 4) {
+                bad.push(format!("dither: {} has {changes} new plans in {} s, again and again; barred {:?}", name(), EVERY / HZ, c.life.barred));
+            }
+            if let Some(cap) = c.captive {
+                let hungry = cap.fate == Fate::Hold
+                    && !kind.has(Trick::NeedsNothing)
+                    && w.state(cap.of).stock.meals > 6
+                    && w.tick > fed.max(cap.since) + secs(150);
+                if self.lasts("fed", id.0, hungry, 12) {
+                    bad.push(format!("fed: {} is held since {} and has not eaten since {fed}", name(), cap.since));
+                }
+                let astray = c.driver == Driver::Captive && w.room_at(at).is_none_or(|(_, r)| r.owner != cap.of);
+                if self.lasts("astray", id.0, astray, 24) {
+                    bad.push(format!("astray: {} is a captive in no ward for two minutes, goal {:?} {:?}", name(), c.walk.goal, c.walk.state));
+                }
+                if c.driver == Driver::Captive
+                    && c.spot == Some(at)
+                    && let Some(other) = cells.insert(at, id)
+                {
+                    bad.push(format!("cells: {} and {} in one place", name(), other.0));
+                }
+            }
+            if let Some(bed) = c.life.bed
+                && c.captive.is_none()
+                && let Some(other) = beds.insert(bed, id)
+            {
+                bad.push(format!("beds: {} and {} share {},{}", name(), other.0, bed.x, bed.y));
+            }
+            let stands = c.driver == Driver::Raid && w.tick > since + secs(240);
+            if self.lasts("stands", id.0, stands, 1) {
+                let party = w.town.parties.iter().find(|p| p.members.contains(&id));
+                let party = party.map(|p| (p.wave, p.mood, p.aim, p.dig, p.failed, p.leader));
+                bad.push(format!(
+                    "stands: {} has not gone anywhere for 4 min, goal {:?} {:?}, home {}, party {party:?}",
+                    name(),
+                    c.walk.goal,
+                    c.walk.state,
+                    c.raid.going_home
+                ));
+            }
+            if c.life.hunger > 1000 || c.life.tired > 1000 || c.life.mood > 1000 {
+                bad.push(format!("needs: {} hunger {} tired {} mood {}", name(), c.life.hunger, c.life.tired, c.life.mood));
+            }
+            let work = if c.driver == Driver::Work && c.work.task.is_none() { undone(w, rules, c) } else { None };
+            if self.lasts("lazy", id.0, work.is_some(), LOOKS) {
+                bad.push(format!("lazy: {} has nothing to do, but {work:?} waits; avoids {:?}", name(), c.work.avoid));
+            }
+        }
+        self.minds.retain(|id, _| w.creatures.get(*id).is_some());
+        self.lasting.retain(|k, _| k.0 == "thing" || k.0 == "door" || w.creatures.get(CreatureId(k.1)).is_some());
+    }
+
+    /// Hands, eyes and arms hold exactly those who say they are held.
+    fn hands(&mut self, w: &World, bad: &mut Vec<String>) {
+        let mut held: BTreeMap<CreatureId, u32> = BTreeMap::new();
+        for (nr, k) in w.keepers.iter().enumerate() {
+            for id in k.magic.hand.iter().copied().chain(k.magic.falling.iter().map(|f| f.who)) {
+                *held.entry(id).or_default() += 1;
+                let driver = w.creatures.get(id).map(|c| c.driver);
+                if driver.is_some_and(|d| d != Driver::Hand) {
+                    bad.push(format!("hand: keeper {nr} holds {} who is {driver:?}", id.0));
+                }
+            }
+            if let Some(id) = k.magic.eyes
+                && w.creatures.get(id).is_some_and(|c| c.driver != Driver::Player)
+            {
+                bad.push(format!("eyes: keeper {nr} looks through {} who does not know", id.0));
+            }
+        }
+        for (id, n) in held.iter().filter(|h| *h.1 > 1) {
+            bad.push(format!("hand: {} is held {n} times", id.0));
+        }
+        let mut dragged: BTreeMap<CreatureId, CreatureId> = BTreeMap::new();
+        for (id, c) in w.creatures.iter() {
+            if c.driver == Driver::Hand && !held.contains_key(&id) {
+                bad.push(format!("hand: {} of {} hangs in nobody's hand", id.0, c.keeper.0));
+            }
+            if c.driver == Driver::Player && !w.keepers.iter().any(|k| k.magic.eyes == Some(id)) {
+                bad.push(format!("eyes: nobody looks through {} of {}", id.0, c.keeper.0));
+            }
+            if let Some(body) = c.work.drags
+                && let Some(other) = dragged.insert(body, id)
+            {
+                bad.push(format!("drag: {} is pulled by {} and {}", body.0, other.0, id.0));
+            }
+        }
+    }
+
+    /// Nothing lies in earth, every latch has its door and every door its latch.
+    fn things(&mut self, w: &World, bad: &mut Vec<String>) {
+        let mut doors = BTreeSet::new();
+        let mut devices: BTreeMap<Tile, ThingId> = BTreeMap::new();
+        for (id, t) in w.things.iter() {
+            let Some(at) = w.map.at(t.at.x.div_euclid(ONE), t.at.y.div_euclid(ONE)) else {
+                bad.push(format!("thing: {:?} lies beside the map", t.kind));
+                continue;
+            };
+            let flies = matches!(t.kind, ThingKind::Shot { .. } | ThingKind::Cloud { .. });
+            if self.lasts("thing", id.0, !flies && !w.map[at].ground.open(), 2) {
+                bad.push(format!("thing: {:?} lies in {:?} at {},{}", t.kind, w.map[at].ground, at.x, at.y));
+            }
+            if let ThingKind::Door { .. } = t.kind {
+                doors.insert(at);
+                if self.lasts("door", id.0, w.map[at].latch == Latch::None || w.map[at].owner != t.owner, 2) {
+                    let cell = &w.map[at];
+                    bad.push(format!("door: of {} at {},{} on {:?} of {} with latch {:?}", t.owner.0, at.x, at.y, cell.ground, cell.owner.0, cell.latch));
+                }
+            }
+            if matches!(t.kind, ThingKind::Door { .. } | ThingKind::Trap { .. } | ThingKind::Blueprint { .. })
+                && let Some(other) = devices.insert(at, id)
+            {
+                bad.push(format!("device: {} and {} stand on {},{}", id.0, other.0, at.x, at.y));
+            }
+        }
+        let bare: Vec<Tile> = w.map.tiles().filter(|t| w.map[*t].latch != Latch::None && !doors.contains(t)).collect();
+        let nr = |t: Tile| 1_000_000 + w.map.nr(t) as u32;
+        self.lasting.retain(|k, _| k.0 != "door" || k.1 < 1_000_000 || bare.iter().any(|t| nr(*t) == k.1));
+        for t in &bare {
+            if self.lasts("door", nr(*t), true, 2) {
+                bad.push(format!("door: {},{} is {:?} but there is no door", t.x, t.y, w.map[*t].latch));
             }
         }
     }
@@ -88,6 +270,8 @@ impl Watch {
             }
             if let Some(Foe::Creature(foe)) = c.fight.foe
                 && c.about()
+                // A blow that has begun falls, also on the place where somebody was a moment ago.
+                && c.fight.blow.is_none()
                 && let Some(f) = w.creatures.get(foe)
                 && (f.captive.is_some() || f.driver == Driver::Hand)
             {
@@ -154,6 +338,27 @@ impl Watch {
         self.no_way.retain(|id, _| w.creatures.get(*id).is_some());
         self.still.retain(|id, _| w.creatures.get(*id).is_some());
     }
+}
+
+/// Marked, within reach of this worker, and nobody is on it.
+fn undone(w: &World, rules: &Rules, c: &Creature) -> Option<Task> {
+    let (k, who) = (c.keeper, c.traveller(rules));
+    let stock = &w.state(k).stock;
+    w.map.tiles().find_map(|t| {
+        let cell = &w.map[t];
+        if !cell.marked.has(k) || !w.links.beside(&w.map, who, c.tile(), t) {
+            return None;
+        }
+        let task = match cell.ground {
+            Ground::Earth | Ground::Wall => Task::Dig(t),
+            Ground::Gold => Task::Mine(t),
+            Ground::Gems if stock.gold < stock.room_for_gold => Task::Mine(t),
+            _ => return None,
+        };
+        let taken = w.creatures.iter().any(|(_, o)| o.keeper == k && o.work.task == Some(task));
+        let avoided = c.work.avoid.iter().any(|a| a.0 == task);
+        (!taken && !avoided).then_some(task)
+    })
 }
 
 /// All gold there is, wherever it lies.

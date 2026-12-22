@@ -107,7 +107,8 @@ pub fn shared(w: &World, members: &[CreatureId]) -> Vec<Rumour> {
 
 /// A hero is out: all he saw is on the map of the town now.
 pub fn escape(w: &mut World, id: CreatureId, out: &mut Vec<Event>) {
-    let Some(c) = w.creatures.get_mut(id) else { return };
+    // Out is out: nobody gets home twice in one tick.
+    let Some(c) = w.creatures.get_mut(id).filter(|c| !c.gone) else { return };
     c.gone = true;
     c.raid.gold = 0;
     let seen = std::mem::take(&mut c.raid.seen);

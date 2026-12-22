@@ -52,7 +52,7 @@ fn think(w: &mut World, rules: &Rules, me: Keeper, mind: &mut Rival) {
     house::plan(w, rules, mind, &view);
     house::hire(w, rules, mind, &mut view);
     house::study(w, rules, mind, &view);
-    house::prison(w, mind, &view);
+    house::prison(w, rules, mind, &view);
     errands::gold(w, mind, &view);
     errands::ways(w, rules, mind, &view);
     devices::place(w, rules, mind, &mut view);

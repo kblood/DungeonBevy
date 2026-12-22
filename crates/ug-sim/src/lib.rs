@@ -5,6 +5,7 @@
 #![forbid(unsafe_code)]
 
 pub mod check;
+pub mod fuzz;
 pub mod player;
 
 use ug_contract::*;
@@ -123,6 +124,7 @@ mod tests {
             for order in player.think(&w, &rules) {
                 w.send(Keeper(0), order);
             }
+            watch.before(&w);
             let news = step(&mut w, &rules);
             watch.hear(&w, &rules, &news);
             if w.tick.is_multiple_of(check::EVERY) {

@@ -3,13 +3,15 @@
 //! `--two` lets the computer play the player's side as well, `--play` the scripted person of `ug_sim::player`. Prints one JSON line for
 //! each game; `--brief` a line for each minute and what is broken instead; `--times` what each system costs.
 //! `--most <n>` is how many creatures a keeper can have.
+//! `--fuzz` sends random orders in heaps, sensible and not; `--twin` plays the same game twice side by side, saves and loads the second one
+//! each minute, and tells when they are no longer the same; `--worst <n>` tells of the n longest ticks what took so long.
 //! `--map <minute>` draws the dungeon every so many minutes. The program fails when a rule of `ug_sim::check` was broken.
 //!
 //! Owner: lane `match`.
 
 use std::{collections::BTreeMap, path::Path, process::ExitCode, time::Instant};
 use ug_contract::*;
-use ug_sim::{check, player::Player};
+use ug_sim::{check, fuzz::Fuzz, player::Player};
 
 const ME: Keeper = Keeper(0);
 
@@ -24,6 +26,7 @@ fn main() -> ExitCode {
     let ticks = number("--minutes", 40) as u32 * 60 * HZ;
     let brief = flag("--brief");
     let map_every = number("--map", 0) as u32 * 60 * HZ;
+    let most_worst = number("--worst", 0) as usize;
     let mut faults = 0;
     for seed in (number("--seed", 1)..).take(number("--games", 1) as usize) {
         let began = Instant::now();
@@ -38,21 +41,62 @@ fn main() -> ExitCode {
         let mut times: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
         let mut slowest = (0u64, 0u32);
         let mut gates = 0;
+        let fuzz = flag("--fuzz").then(|| Fuzz::new(ME));
+        if let Some(f) = fuzz.as_ref().filter(|_| seed % 2 == 0) {
+            f.spoil(&mut w);
+        }
+        let mut twin = flag("--twin").then(|| again(&w));
+        let mut worst: Vec<(u64, u32, String)> = Vec::new();
         while w.over.is_none() && w.tick < ticks {
             if let Some(p) = &mut player {
                 for order in p.think(&w, &rules) {
                     w.send(ME, order);
                 }
             }
+            if let Some(f) = &fuzz {
+                for (by, order) in f.think(&w, &rules) {
+                    w.send(by, order);
+                }
+            }
+            watch.before(&w);
+            // With a twin each tick is timed twice and the shorter one counts: the machine has other things to do as well.
+            let mut second: Vec<u64> = Vec::new();
+            if let Some(t) = &mut twin {
+                t.queue.clone_from(&w.queue);
+                let mut last = Instant::now();
+                ug_sim::step_with(t, &rules, |_| {
+                    second.push(last.elapsed().as_nanos() as u64);
+                    last = Instant::now();
+                });
+            }
+            let mut parts: Vec<(u64, &str)> = Vec::new();
             let (mut last, mut all) = (Instant::now(), 0);
+            let mut second = second.into_iter();
             let news = ug_sim::step_with(&mut w, &rules, |system| {
-                let ns = last.elapsed().as_nanos() as u64;
+                let ns = (last.elapsed().as_nanos() as u64).min(second.next().unwrap_or(u64::MAX));
                 let row = times.entry(system).or_default();
                 (row.0, row.1) = (row.0 + ns, row.1.max(ns));
                 all += ns;
+                if ns > 100_000 && most_worst > 0 {
+                    parts.push((ns / 1000, system));
+                }
                 last = Instant::now();
             });
             slowest = slowest.max((all, w.tick));
+            if most_worst > 0 && all > 200_000 {
+                worst.push((all / 1000, w.tick, format!("{parts:?} {}", busy(&news))));
+                worst.sort_unstable_by_key(|x| std::cmp::Reverse(x.0));
+                worst.truncate(most_worst);
+            }
+            if let Some(t) = twin.as_mut().filter(|_| w.tick.is_multiple_of(60 * HZ) || w.over.is_some()) {
+                let (a, b) = (ug_level::save(&w), ug_level::save(t));
+                if let Some(at) = a.iter().zip(&b).position(|(a, b)| a != b).or((a.len() != b.len()).then(|| a.len().min(b.len()))) {
+                    let show = |s: &[u8]| String::from_utf8_lossy(&s[at.saturating_sub(160)..(at + 60).min(s.len())]).into_owned();
+                    let row = broken.entry("twin".into()).or_insert_with(|| (0, w.tick, format!("twin: {}\n  or {}", show(&a), show(&b))));
+                    row.0 += 1;
+                }
+                *t = again(&w);
+            }
             watch.hear(&w, &rules, &news);
             for e in &news {
                 if brief {
@@ -83,6 +127,9 @@ fn main() -> ExitCode {
         faults += broken.len();
         for (count, tick, fault) in broken.values() {
             eprintln!("BROKEN {level} seed {seed}, {count} times, first at tick {tick}: {fault}");
+        }
+        for (us, tick, what) in &worst {
+            println!("  tick {tick}: {us} us, {what}");
         }
         let sum: u64 = times.values().map(|t| t.0).sum();
         let ran = u64::from(w.tick.max(1));
@@ -122,6 +169,21 @@ fn main() -> ExitCode {
         }
     }
     if faults == 0 { ExitCode::SUCCESS } else { ExitCode::from(1) }
+}
+
+/// The same world, out of its own save.
+fn again(w: &World) -> World {
+    ug_level::load(&ug_level::save(w)).expect("a save can be loaded")
+}
+
+/// How many events of each sort a tick had.
+fn busy(events: &[Event]) -> String {
+    let mut count: BTreeMap<String, u32> = BTreeMap::new();
+    for e in events {
+        let name = format!("{e:?}");
+        *count.entry(name.split(['(', ' ', '{']).next().unwrap_or_default().to_owned()).or_default() += 1;
+    }
+    format!("{count:?}")
 }
 
 fn side(w: &World, rules: &Rules, k: u8) -> serde_json::Value {

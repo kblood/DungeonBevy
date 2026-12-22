@@ -173,11 +173,11 @@ fn settled(w: &mut World, rules: &Rules, id: CreatureId) -> bool {
     let stuck = matches!(state, Going::NoWay | Going::Door(_));
     let mut next = spot;
     if landed || goes_to.is_none() {
-        next = place_for(w, wish, at, who, true).or_else(|| place_for(w, RoomKind::Cells, at, who, true)).or(here.map(|_| beside(w, at)));
+        next = place_for(w, wish, at, who, true).or_else(|| place_for(w, RoomKind::Cells, at, who, true)).or_else(|| here.and_then(|_| beside(w, at)));
     } else if stuck {
         // Waits where it is, when that is a room for it. In a corridor it turns round; should that fail too, its nerve ends it.
         let other = if goes_to == Some(RoomKind::Cells) { RoomKind::Parlour } else { RoomKind::Cells };
-        next = if here.is_some() { Some(beside(w, at)) } else { place_for(w, other, at, who, true).or(spot) };
+        next = if here.is_some() { beside(w, at).or(spot) } else { place_for(w, other, at, who, true).or(spot) };
     } else if w.turn_of(id.0, 3 * HZ) && !(goes_to == Some(wish) && spot.is_some_and(|s| is_spot(w, s))) {
         next = place_for(w, wish, at, who, true).or(spot);
     }

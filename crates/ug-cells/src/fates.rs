@@ -111,9 +111,11 @@ fn feed(w: &mut World, rules: &Rules, id: CreatureId, of: Keeper) -> bool {
 }
 
 fn wither(w: &mut World, rules: &Rules, id: CreatureId, of: Keeper, out: &mut Vec<Event>) {
-    let mine = w.creatures.iter().filter(|(_, c)| !c.gone && c.keeper == of && !rules.kind(c.kind).worker).count();
-    let coming = w.asks.arrive.iter().filter(|a| a.keeper == of && !rules.kind(a.kind).worker).count();
-    let servant = rules.find(SERVANT).filter(|_| mine + coming < usize::from(rules.base.most_creatures));
+    // Bones need no bed and no gate, so they do not wait for a free place among the living: they have a limit of their own.
+    let risen = |k: KindId| rules.kind(k).has(Trick::OnlyRises);
+    let mine = w.creatures.iter().filter(|(_, c)| !c.gone && c.keeper == of && risen(c.kind)).count();
+    let coming = w.asks.arrive.iter().filter(|a| a.keeper == of && risen(a.kind)).count();
+    let servant = rules.find(SERVANT).filter(|_| mine + coming < usize::from(rules.base.most_creatures.div_ceil(2)));
     let Some(c) = w.creatures.get_mut(id) else { return };
     c.gone = true;
     let (kind, at, level) = (c.kind, c.walk.at, (c.level / 2).max(1));

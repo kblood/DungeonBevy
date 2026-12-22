@@ -126,8 +126,11 @@ pub fn begin(w: &mut World, rules: &Rules, book: &mut Book, id: CreatureId, plan
     let life = &mut c.life;
     (life.plan, life.plan_since, life.until, life.place, life.meal) = (plan, tick, 0, Some(place), meal);
     let hungry = life.hunger > 900;
-    // A meal and a till are not places of a room: others may stand there.
-    if !matches!(plan, Plan::Eat | Plan::FetchPay | Plan::Wander | Plan::Leave) {
+    // Only who has looked for a free place takes it: at a meal, a till or the flag others may stand as well, and whoever
+    // drops asleep on the floor does not own that tile.
+    if !matches!(plan, Plan::Eat | Plan::FetchPay | Plan::Wander | Plan::Leave | Plan::Rally)
+        && (plan != Plan::Sleep || c.life.bed == Some(place))
+    {
         c.spot = spot;
     }
     book.take(place);

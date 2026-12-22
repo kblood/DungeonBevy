@@ -160,13 +160,6 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     w.town.next_wave = FIRST;
     // Old acquaintances: the first party is already more than two boys with spears.
     w.town.bounty = 250;
-    // Land forgets the list of changed tiles before rooms reads it, so a corner of each room is still dark and seen in the first tick:
-    // that makes it a changed tile, and rooms finds the whole room again.
-    let corners: Vec<Tile> = w.rooms.iter().filter_map(|(_, r)| r.tiles.first().copied()).collect();
-    for at in corners {
-        w.map[at].seen.set(ME, false);
-        w.asks.land.push(LandAsk::See { at, radius: 1, by: ME });
-    }
     story::say(&mut w.story, vec![When::After(secs(2))], "hint.showcase");
     story::finds(&mut w.story);
     w
