@@ -77,12 +77,15 @@ fn hill(dawn: bool, lang: Lang) -> Parts {
     let step = 1.1;
     let at = |i: i32, k: i32| {
         let (x, z) = (i as f32 * step, k as f32 * step);
-        v(x, ground(x, z), z)
+        // The turf goes over the roof of the porch.
+        let roof = if (-1..=1).contains(&i) && (-3..0).contains(&k) { 3.08 } else { f32::MIN };
+        v(x, ground(x, z).max(roof), z)
     };
     for i in -46..46 {
         for k in -26..62 {
             // The hole in the hill, where the door stands.
-            if (-2..=1).contains(&i) && (-4..0).contains(&k) {
+            let porch = (-2..=1).contains(&i) && (-4..0).contains(&k);
+            if (-1..=0).contains(&i) && k == -1 {
                 continue;
             }
             let seed = ((i + 60) * 200 + k + 60) as u32;
@@ -91,7 +94,7 @@ fn hill(dawn: bool, lang: Lang) -> Parts {
             let road = if mid.z > -0.5 { 1.0 - smooth((far - 0.75 - 0.35 * chance(seed, 3)) / 0.5) } else { 0.0 };
             let c = mix(mix(grass, dry, chance(seed, 1) * 0.8), earth, road);
             p.solid.quad([at(i, k), at(i, k + 1), at(i + 1, k + 1), at(i + 1, k)], shade(c, 0.8 + 0.35 * chance(seed, 2)));
-            if road < 0.2 && chance(seed, 7) < 0.55 && mid.z < 40.0 {
+            if road < 0.2 && !porch && chance(seed, 7) < 0.55 && mid.z < 40.0 {
                 let c = shade(mix(grass, dry, chance(seed, 8)), 1.15);
                 for j in 0..4 {
                     let o = v(chance(seed, 10 + j) - 0.5, 0.0, chance(seed, 20 + j) - 0.5);
