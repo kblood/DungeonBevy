@@ -134,7 +134,7 @@ fn turn(w: &mut World, rules: &Rules, id: CreatureId, of: Keeper, out: &mut Vec<
     c.captive = None;
     c.raid = Raider::default();
     c.work = Work::default();
-    c.life = Life { mood: 500, ..Life::default() };
+    c.life = Life { mood: 500, xp: c.life.xp, ..Life::default() };
     // Its old foes are its friends now.
     c.fight = Fight::default();
     let home = c.home(rules);

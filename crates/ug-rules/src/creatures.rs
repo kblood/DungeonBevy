@@ -46,7 +46,8 @@ fn fireproof(mut k: KindRow) -> KindRow {
 }
 fn hero(mut k: KindRow) -> KindRow {
     k.hero = true;
-    (k.eats, k.sleeps) = (0, 0);
+    // Raiders need nothing. Whoever has changed sides brings his own bread, but he needs a bed: sleep is what heals wounds.
+    k.eats = 0;
     k
 }
 

@@ -14,6 +14,8 @@ const CASTER: i32 = 5 * ONE;
 const NOT_WORTH: i32 = 3 * ONE;
 const PROTECT: i32 = 5 * ONE / 2;
 const CORE_LAST: i32 = 5 * ONE / 2;
+/// The dead hear a graveknight from so far.
+pub const WAKES: i32 = 4 * ONE;
 
 /// How far it sees now, in parts.
 pub fn sight(c: &Creature, rules: &Rules) -> i32 {
@@ -128,7 +130,11 @@ fn fits(w: &World, field: &Field, me: &Fighter, c: &Creature, kind: &KindRow, sl
             Some(Status::Shield) => c.body.hurt_at + 30 > w.tick && c.body.hurt_at > 0 && me.share < 85 && !c.body.has(Status::Shield),
             _ if c.body.has(Status::Rally) || !creature => false,
             _ if row.kind == AttackKind::OnSelf => s.gap < 3 * ONE,
-            _ => s.gap < 6 * ONE && field.friends(w, me, row.radius).count() >= 2,
+            // Itself is one of them. A whistle is for those who are not here yet.
+            _ => {
+                let far = if kind.has(Trick::CallsGang) { crate::mind::HEARS } else { row.radius };
+                s.gap < 6 * ONE && field.friends(w, me, far).filter(|f| !f.worker).count() >= 2
+            }
         };
     }
     // The great blow is wasted on one who falls at the next small one.
@@ -143,7 +149,7 @@ fn fits(w: &World, field: &Field, me: &Fighter, c: &Creature, kind: &KindRow, sl
     let reaches = s.gap <= row.reach && s.clear;
     match row.kind {
         AttackKind::OnSelf => c.body.hurt_at + 20 > w.tick && me.share < 60,
-        AttackKind::Area if slot == Slot::Special && kind.has(Trick::RaisesDead) && !corpses(w, me.at, row.radius).is_empty() => true,
+        AttackKind::Area if slot == Slot::Special && kind.has(Trick::RaisesDead) && !corpses(w, me.at, row.radius.max(WAKES)).is_empty() => true,
         AttackKind::Area if row.reach == 0 => s.gap <= row.radius * 3 / 4 && (luck < 30 || round(me.at) >= 2),
         AttackKind::Area => reaches && (luck < 40 || round(s.place.at) >= 2),
         AttackKind::Cone => s.gap <= row.reach * 4 / 5 && s.clear && (luck < 45 || round(s.place.at) >= 2),

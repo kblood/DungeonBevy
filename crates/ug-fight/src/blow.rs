@@ -237,6 +237,18 @@ fn hit(w: &mut World, me: &Fighter, whom: Foe, load: &shot::Load, share: i32, fr
 
 fn tricks(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, blow: &Blow, row: &AttackRow) {
     let kind = rules.kind(me.kind);
+    // In a heap, in the floor, between two places, in her own smoke: until it is about to stand there again nothing can hit it.
+    let slips = match row.kind {
+        AttackKind::OnSelf => kind.has(Trick::Dives) || kind.has(Trick::OnlyRises) || kind.has(Trick::Blinks),
+        _ => kind.has(Trick::Steals) && row.status == Some(Status::Blind),
+    };
+    if slips {
+        let tick = w.tick;
+        let left = (blow.began + u32::from(row.length)).saturating_sub(tick);
+        if let Some(c) = w.creatures.get_mut(me.id) {
+            c.body.effects.push(Affliction { status: Status::Away, until: tick + (left * 2 / 3).max(2), power: 0, by: None });
+        }
+    }
     if kind.has(Trick::CallsGang)
         && let Some(foe) = blow.foe
     {
@@ -257,7 +269,7 @@ fn tricks(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, blow: &Blow
         && let Some(bones) = rules.find("boneguard")
     {
         let level = w.creatures.get(me.id).map_or(1, |c| c.level);
-        for (id, at, was) in pick::corpses(w, me.at, row.radius.max(4 * ONE)).into_iter().take(RAISES) {
+        for (id, at, was) in pick::corpses(w, me.at, row.radius.max(pick::WAKES)).into_iter().take(RAISES) {
             if let Some(t) = w.things.get_mut(id) {
                 t.gone = true;
                 w.asks.arrive.push(Arrive { kind: bones, level: was.min(level).max(2) / 2, keeper: me.keeper, at });

@@ -15,6 +15,8 @@ const CALM: u32 = secs(2);
 const FLIGHT: u32 = secs(6);
 const FLEES_AGAIN: u32 = secs(14);
 const WORKER_FEARS: i32 = 9 * ONE / 2;
+/// How far a whistle carries.
+pub const HEARS: i32 = 9 * ONE;
 
 pub fn think(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mut Vec<Event>) {
     let tick = w.tick;
@@ -336,7 +338,7 @@ fn worker(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mut V
 pub fn call(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, foe: Foe) {
     let Some(place) = field.place(w, foe) else { return };
     let come: Vec<Fighter> = field
-        .friends(w, me, 9 * ONE)
+        .friends(w, me, HEARS)
         .filter(|f| f.id != me.id && !f.worker && f.foe.is_none() && !f.runs)
         .filter(|f| w.creatures.get(f.id).is_some_and(|c| c.driver == Driver::Life && pick::can_reach(w, rules, c, place.at.tile())))
         .copied()

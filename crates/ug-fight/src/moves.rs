@@ -2,7 +2,7 @@
 
 use crate::field::{Field, Fighter, clear, main_shot};
 use crate::heart;
-use crate::pick::Sees;
+use crate::pick::{self, Sees};
 use ug_contract::*;
 
 /// Thousandths of the usual speed when it runs; over 1400 the view shows running.
@@ -41,6 +41,27 @@ pub fn likes(kind: &KindRow) -> i32 {
     }
 }
 
+/// Closer than that while a blow with a shorter arm is ready, or it would stand where only its first one reaches and never use it.
+/// Those who shoot only do so with somebody who has come close anyway.
+fn wishes(kind: &KindRow, c: &Creature, me: &Fighter, gap: i32, tick: u32) -> i32 {
+    let usual = likes(kind);
+    if me.ranged && gap > TOO_NEAR {
+        return usual;
+    }
+    [Slot::B, Slot::Special]
+        .into_iter()
+        .map(|s| (s, kind.attack(s)))
+        .filter(|(s, row)| c.level >= row.level && c.fight.ready[*s as usize] <= tick && !pick::helps(row))
+        .filter_map(|(_, row)| match row.kind {
+            AttackKind::Area if row.reach == 0 => Some(row.radius * 3 / 4),
+            AttackKind::Melee | AttackKind::Area => Some(row.reach),
+            AttackKind::Cone => Some(row.reach * 4 / 5),
+            _ => None,
+        })
+        .map(|reach| reach * 85 / 100)
+        .fold(usual, i32::min)
+}
+
 /// Between two blows: closer, farther, to a free place, or just waiting.
 pub fn close_in(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, foe: Foe, s: &Sees, out: &mut Vec<Event>) {
     let tick = w.tick;
@@ -52,7 +73,8 @@ pub fn close_in(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, foe: 
     if busy {
         return;
     }
-    let range = likes(kind);
+    let range = wishes(kind, c, me, s.gap, tick);
+    let near = s.gap <= likes(kind) && s.clear;
     if !me.ranged && matches!(foe, Foe::Creature(_)) && (s.gap > range || !s.clear) {
         if !c.fight.detour.is_empty() {
             if heart::goes_round(w, me, s.place.at) {
@@ -72,13 +94,15 @@ pub fn close_in(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, foe: 
     };
     let seat = if me.ranged || s.gap <= range { None } else { seat(w, field, me, who, foe, s) };
     let Some(c) = w.creatures.get_mut(me.id) else { return };
+    if near {
+        c.fight.near_at = tick;
+    }
     if let Some(t) = step {
         (c.fight.step_until, c.fight.step_at) = (tick + STEP_LASTS, tick + STEP_AGAIN);
         go(c, tick, Goal::To(t), RUN);
         return;
     }
     if s.gap <= range && s.clear {
-        c.fight.near_at = tick;
         stand(c, tick, Some(s.place.at));
         return;
     }

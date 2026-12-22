@@ -62,7 +62,9 @@ pub fn strike_one(w: &mut World, by: Option<CreatureId>, keeper: Keeper, whom: F
         w.asks.hurt.push(Hurt { whom, harm: load.harm * share / 100, element: load.element, by, from: Some(from), keeper });
     }
     if let (Some((status, ticks, power)), Foe::Creature(whom)) = (load.status, whom) {
-        w.asks.afflict.push(Afflict { whom, status, ticks, power: power * share / 100, by });
+        // The power of these is the speed that is left: half of it would be twice the effect.
+        let power = if matches!(status, Status::Slow | Status::Haste) { power } else { power * share / 100 };
+        w.asks.afflict.push(Afflict { whom, status, ticks, power, by });
     }
 }
 

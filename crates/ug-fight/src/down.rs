@@ -53,7 +53,7 @@ fn learn(w: &mut World, by: Option<CreatureId>, id: CreatureId, at: Pos, level: 
         .near(at, 6 * ONE)
         .map(|n| n.0)
         .filter(|n| *n != winner.0 && *n != id)
-        .filter(|n| w.creatures.get(*n).is_some_and(|c| c.keeper == winner.1 && c.driver == Driver::Fight))
+        .filter(|n| w.creatures.get(*n).is_some_and(|c| c.keeper == winner.1 && matches!(c.driver, Driver::Fight | Driver::Player)))
         .collect();
     w.asks.mood.push((winner.0, Mood::WonFight));
     w.asks.mood.push((winner.0, Mood::Learned((XP_WON * level) as u16)));

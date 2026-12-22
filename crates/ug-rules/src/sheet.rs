@@ -44,6 +44,16 @@ pub struct AttackSheet {
     #[serde(default)]
     pub about: String,
 }
+/// How long an effect lasts that only the model file names, in ticks.
+fn usual(status: Status) -> u32 {
+    match status {
+        Status::Push | Status::Pull | Status::Drain => 1,
+        Status::Stun => 12 * HZ / 10,
+        Status::Fear | Status::Blind => 2 * HZ,
+        Status::Rally => 6 * HZ,
+        _ => 3 * HZ,
+    }
+}
 impl Sheet {
     pub fn attack(&self, slot: Slot) -> Option<&AttackSheet> {
         self.attacks.get(match slot {
@@ -71,14 +81,15 @@ impl Sheet {
             };
             row.element = match a.damage.as_str() {
                 "fire" => Element::Fire,
-                "cold" => Element::Cold,
-                "poison" => Element::Poison,
+                "cold" | "frost" => Element::Cold,
+                "poison" | "acid" => Element::Poison,
                 "magic" | "arcane" => Element::Magic,
                 "shadow" => Element::Shadow,
                 "holy" => Element::Holy,
                 "none" => Element::None,
                 _ => Element::Physical,
             };
+            let before = row.status;
             row.status = a.effect.as_deref().and_then(|e| {
                 Some(match e {
                     "slow" => Status::Slow,
@@ -97,8 +108,9 @@ impl Sheet {
                     _ => return None,
                 })
             });
-            if row.status.is_some() && row.lasts == 0 {
-                row.lasts = 40;
+            // The time in the table is for the effect in the table: a push is over at once, a stun is not.
+            if row.status != before {
+                row.lasts = row.status.map_or(0, usual);
             }
             row.length = self.clips.get(clip).map_or(row.length, |c| ticks(c.seconds)).max(2);
             // The power of the table is for the whole blow; more hits share it.

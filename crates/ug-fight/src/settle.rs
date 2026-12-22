@@ -10,6 +10,8 @@ const STEADY: u32 = secs(4);
 /// Ticks a push lasts in the air.
 const PUSHED: u8 = 5;
 const DOOR_ARMOUR: i32 = 20;
+/// So many times the harm to a door by one who has no patience with doors.
+const BREAKER: i32 = 3;
 const SAME_NEWS: u32 = secs(30);
 
 /// What the power of a status is when it comes from an attack. `full` is the harm of the kind at its level, `harm` that of the hit.
@@ -178,11 +180,14 @@ fn one(w: &mut World, rules: &Rules, id: CreatureId, h: &Hurt, luck: i32, out: &
 
 /// Doors, traps, the Ember. Gives back what a rune door returns.
 fn thing(w: &mut World, rules: &Rules, id: ThingId, h: &Hurt, luck: i32, out: &mut Vec<Event>) -> Option<Hurt> {
-    let t = w.things.get_mut(id).filter(|t| !t.gone)?;
+    let t = w.things.get(id).filter(|t| !t.gone)?;
     if h.harm <= 0 || h.element == Element::None || h.keeper == t.owner {
         return None;
     }
-    let harm = (h.harm * luck / 100 * 100 / (100 + DOOR_ARMOUR)).max(1);
+    let breaks = h.by.and_then(|b| w.creatures.get(b)).is_some_and(|c| rules.kind(c.kind).has(Trick::BreaksDoors));
+    let t = w.things.get_mut(id).filter(|t| !t.gone)?;
+    let strong = if breaks && matches!(t.kind, ThingKind::Door { .. }) { BREAKER } else { 1 };
+    let harm = (h.harm * strong * luck / 100 * 100 / (100 + DOOR_ARMOUR)).max(1);
     let (at, owner) = (t.at, t.owner);
     let mut back = None;
     let broken = match &mut t.kind {

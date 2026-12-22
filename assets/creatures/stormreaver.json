@@ -113,7 +113,7 @@
     1.2,
     1.5
    ],
-   "reach": 1.9,
+   "reach": 0,
    "radius": 1.9,
    "color": "#8fe0ff",
    "damage": "physical",

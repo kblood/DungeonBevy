@@ -350,7 +350,7 @@ m.clip('hit', .5, hit); m.clip('death', 1.8, death); m.clip('sleep', 3.4, sleep)
 m.clip('carried', 1.1, carried); m.clip('cheer', 1.0, cheer); m.clip('spawn', 1.8, spawn)
 m.attack('attack_a', 'Double chop', 'melee', [.42, .72], 1.7, '#bfeaff', about='Right axe, then left axe, one step forward.')
 m.attack('attack_b', 'Thunder leap', 'leap', .82, 5, '#a5e6ff', radius=1.2, effect='stun', bone='ring', at=(0, -.75, 0), about='Jumps on her target with both axes. Also the fast way through a door.')
-m.attack('special', 'Whirlwind', 'area', [.60, .90, 1.20, 1.50], 1.9, '#8fe0ff', radius=1.9, bone='gust', at=(0, 0, .9), about='Three full turns with both axes out; hits everything around her.')
+m.attack('special', 'Whirlwind', 'area', [.60, .90, 1.20, 1.50], 0, '#8fe0ff', radius=1.9, bone='gust', at=(0, 0, .9), about='Three full turns with both axes out; hits everything around her.')
 def check():
     """--check: hands that miss their grip, and the lowest body point of each clip."""
     vis = [(v, w) for v, w in zip(m.v, m.w) if not set(w) & m.hidden]

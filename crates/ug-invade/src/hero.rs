@@ -255,9 +255,8 @@ fn strike(w: &mut World, rules: &Rules, id: CreatureId, thing: ThingId, at: Tile
     let (row, here, to) = (rules.kind(c.kind), c.walk.at, at.middle());
     c.walk.look = Pos { x: to.x - here.x, y: to.y - here.y };
     c.does(Act::Dig, w.tick);
-    let strong = if row.has(Trick::BreaksDoors) { 3 } else { 1 };
     // Half a second is about a third of the pause between two blows.
-    let harm = (rules.grown(c.kind, row.harm, c.level) * strong / 3).max(1);
+    let harm = (rules.grown(c.kind, row.harm, c.level) / 3).max(1);
     w.asks.hurt.push(Hurt { whom: Foe::Thing(thing), harm, element: Element::Physical, by: Some(id), from: None, keeper: HEROES });
     out.push(Event::Stroke { at, act: Act::Dig, who: id });
 }

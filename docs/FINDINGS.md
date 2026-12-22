@@ -2,6 +2,15 @@
 
 Newest round first. `cargo match --level <l> --seed <n> --play --brief` shows the same. Lane match writes here; the lane named fixes it.
 
+## Everybody, one by one (20:00): `cargo test -p ug-sim --test everybody -- --nocapture`
+All 34 kinds with the attack data of their models: each fights, can be beaten and die, learns, uses each of its three blows from its level on
+with the effect it promises, gets well in the den, and starves to bones or is talked round and then fights for the keeper.
+Mended on the way: poison and frost did plain harm (gloop, starscribe); the stormreaver's stun lasted 0.1 s; the whirlwind struck beside her;
+the graveknight's coffin and the kobold's snap trap were never used, since nobody stepped closer than its first blow needs; heroes who were talked
+round never slept and so never got well; they lost their experience; diving and blinking did not take anybody out of reach; the goblin's whistle
+called too few; axes were good against doors only for heroes; whoever is possessed did not learn from the fights of friends.
+Left alone: clouds and fires give no experience for a kill; the powder keg does not break walls; `Leads`, `Tunnels` and `Disarms` do nothing in the player's own army.
+
 ## On real machines (18:30)
 Measured with `--smoke` on a busy PC with an RTX 3080 Ti (1280x720), and on GitHub's Windows machine, which has no graphics card.
 
