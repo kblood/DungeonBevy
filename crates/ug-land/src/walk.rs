@@ -56,7 +56,7 @@ fn drag(w: &mut World) {
     let pairs: Vec<(Pos, CreatureId)> = w
         .creatures
         .iter()
-        .filter(|(_, c)| c.driver == Driver::Work && !c.gone)
+        .filter(|(_, c)| matches!(c.driver, Driver::Work | Driver::Raid) && !c.gone)
         .filter_map(|(_, c)| Some((c.walk.at, c.work.drags?)))
         .collect();
     for (hand, id) in pairs {

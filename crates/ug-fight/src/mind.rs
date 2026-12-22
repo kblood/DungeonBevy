@@ -2,6 +2,7 @@
 
 use crate::blow;
 use crate::field::{Field, Fighter, clear, door_at};
+use crate::heart;
 use crate::moves::{self, RUN};
 use crate::pick::{self, Sees};
 use ug_contract::*;
@@ -20,6 +21,10 @@ pub fn think(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mu
     let Some(c) = w.creatures.get_mut(me.id) else { return };
     let fighting = c.driver == Driver::Fight;
     if c.fight.thrown.is_some() || c.body.has(Status::Stun) || c.body.has(Status::Away) {
+        if matches!(c.fight.foe, Some(Foe::Creature(id)) if field.get(id).is_none()) {
+            // Beaten or carried off while it saw stars.
+            c.fight.foe = None;
+        }
         if fighting {
             moves::stand(c, tick, None);
         } else if c.body.has(Status::Stun) {
@@ -95,6 +100,7 @@ pub fn go_home(w: &mut World, rules: &Rules, id: CreatureId, rest: u32) {
     let tick = w.tick;
     let Some(c) = w.creatures.get_mut(id) else { return };
     c.fight.foe = None;
+    c.fight.detour.clear();
     c.fight.flees_until = 0;
     c.fight.look_at = tick + rest;
     if c.driver == Driver::Fight {
@@ -109,6 +115,11 @@ fn look_again(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &m
     if afraid(w, rules, field, me) {
         return flee(w, me.id, FLIGHT);
     }
+    let rested = |c: &Creature| (c.fight.fled_at == 0 || c.fight.fled_at + FLEES_AGAIN < tick) && !c.body.has(Status::Root);
+    if w.creatures.get(me.id).is_some_and(rested) && heart::panics(w, rules, field, me) {
+        w.whim(me.id, Whim::Panic, None, out);
+        return flee(w, me.id, FLIGHT);
+    }
     let Some(c) = w.creatures.get_mut(me.id) else { return };
     // Can't get at it: another one.
     let stuck = matches!(c.walk.state, Going::NoWay) || c.fight.near_at.max(c.fight.foe_since) + moves::PATIENCE < tick;
@@ -120,7 +131,12 @@ fn look_again(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &m
     let (old, leaves) = (c.fight.foe, c.raid.going_home);
     let far = if leaves { 2 * ONE } else { pick::sight(c, rules) + ONE };
     match pick::foe(w, rules, field, me, far) {
-        Some(new) => set_foe(w, me.id, new),
+        Some(new) => {
+            if Some(new) != old {
+                heart::tell_protect(w, field, me, new, out);
+            }
+            set_foe(w, me.id, new);
+        }
         // Round the corner: goes after it for a while.
         None if !leaves && old.is_some_and(|f| field.place(w, f).is_some()) => {}
         None => return calm(w, rules, me),
@@ -133,6 +149,7 @@ fn set_foe(w: &mut World, id: CreatureId, foe: Foe) {
     if c.fight.foe != Some(foe) {
         (c.fight.foe, c.fight.foe_since) = (Some(foe), tick);
         c.fight.step_until = 0;
+        c.fight.detour.clear();
         c.halt();
     }
 }
@@ -189,7 +206,7 @@ fn act(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mut Vec<
             return blow::begin(w, rules, me, slot, Some(foe), place.at, out);
         }
     }
-    moves::close_in(w, rules, field, me, foe, &sees);
+    moves::close_in(w, rules, field, me, foe, &sees, out);
 }
 
 /// Heals hurt friends before anything else. True when it does so, or is on its way to one.

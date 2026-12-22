@@ -7,6 +7,7 @@
 //! `--fuzz` sends random orders in heaps, sensible and not; `--twin` plays the same game twice side by side, saves and loads the second one
 //! each minute, and tells when they are no longer the same; `--worst <n>` tells of the n longest ticks what took so long.
 //! `--wits` counts what creatures and heroes do on their own account.
+//! `--lie` lets the way to the Ember fall in when a wave comes, if the town knows it: do they walk to where it was?
 //! `--map <minute>` draws the dungeon every so many minutes. The program fails when a rule of `ug_sim::check` was broken.
 //!
 //! Owner: lane `match`.
@@ -128,6 +129,9 @@ fn main() -> ExitCode {
                     wits.entry(*what).or_default().push(w.tick / HZ);
                 }
                 let name = format!("{e:?}");
+                if flag("--lie") && matches!(e, Event::WaveComes { .. }) {
+                    lie(&mut w, &rules);
+                }
                 *events.entry(name.split(['(', ' ', '{']).next().unwrap_or_default().to_owned()).or_default() += 1;
             }
             if w.tick.is_multiple_of(check::EVERY) {
@@ -262,6 +266,25 @@ fn chronicle(w: &World, rules: &Rules, news: &[Event], raids: &mut Vec<Raid>) {
     if let Some(raid) = raids.last_mut() {
         raid.ember = raid.ember.min(ember);
     }
+}
+
+/// The player's best trick: what the town has on its map is no longer true.
+fn lie(w: &mut World, rules: &Rules) {
+    let (Some(from), Some(core)) = (w.town.entrance, w.core(ME)) else { return };
+    if w.town.known.get(w.map.nr(core)) != Some(&Rumour::Room(RoomKind::Core)) {
+        return;
+    }
+    let who = Traveller { keeper: HEROES, fireproof: false, breaks: true };
+    let Some(way) = way_to(&w.map, &w.links, who, from, core) else { return };
+    let good = |t: &&Tile| {
+        w.map[**t].owner == ME && w.map[**t].room.is_none() && w.town.known[w.map.nr(**t)] == Rumour::Floor && t.far(core) > 60
+    };
+    let Some(at) = way.tiles.iter().rev().find(good).copied() else { return };
+    let spell = SpellKind::CaveIn;
+    w.keeper(ME).craft.knows.insert(Goods::Spell(spell));
+    w.keeper(ME).magic.mana = w.keeper(ME).magic.mana.max(rules.spell(spell).mana * 10 + 10);
+    w.send(ME, Order::Cast { spell, at, whom: None });
+    println!("  {:2}:{:02} the way falls in at {},{}", w.tick / HZ / 60, w.tick / HZ % 60, at.x, at.y);
 }
 
 fn side(w: &World, rules: &Rules, k: u8) -> serde_json::Value {

@@ -10,6 +10,7 @@
 mod blow;
 mod down;
 mod field;
+mod heart;
 mod mind;
 mod moves;
 mod pick;
@@ -35,7 +36,9 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     }
     shot::fly(w, rules, &field, out);
     shot::clouds(w, &field);
+    let before = out.len();
     settle::settle(w, rules, out);
+    heart::rage(w, rules, &field, before, out);
     moves::throw(w);
 }
 

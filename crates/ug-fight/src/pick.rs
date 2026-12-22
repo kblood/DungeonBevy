@@ -1,6 +1,7 @@
 //! Whom to fight, and with which blow.
 
 use crate::field::{Field, Fighter, Place, clear, main_shot, thing_place};
+use crate::heart;
 use ug_contract::*;
 
 /// Lower is better; all in parts of a tile.
@@ -11,6 +12,7 @@ const KEEP: i32 = 5 * ONE / 4;
 const EASY_PREY: i32 = 3 * ONE;
 const CASTER: i32 = 5 * ONE;
 const NOT_WORTH: i32 = 3 * ONE;
+const PROTECT: i32 = 5 * ONE / 2;
 const CORE_LAST: i32 = 5 * ONE / 2;
 
 /// How far it sees now, in parts.
@@ -53,11 +55,15 @@ pub fn foe(w: &World, rules: &Rules, field: &Field, me: &Fighter, far: i32) -> O
         if kind.has(Trick::HuntsCasters) && f.ranged {
             score -= CASTER;
         }
-        // Thieves and other sly ones look for who is nearly beaten; those who shoot do so a little.
+        // Thieves and other sly ones look for who is nearly beaten; the others do so a little.
         if kind.has(Trick::Steals) {
             score += f.share * EASY_PREY / 100;
-        } else if me.ranged {
+        } else {
             score += f.share * EASY_PREY / 300;
+        }
+        // Whoever beats a hurt friend comes first.
+        if !me.worker && heart::victim(field, me, f).is_some() {
+            score -= PROTECT;
         }
         best.push((score, foe, f.at));
     };
@@ -124,6 +130,15 @@ fn fits(w: &World, field: &Field, me: &Fighter, c: &Creature, kind: &KindRow, sl
             _ if row.kind == AttackKind::OnSelf => s.gap < 3 * ONE,
             _ => s.gap < 6 * ONE && field.friends(w, me, row.radius).count() >= 2,
         };
+    }
+    // The great blow is wasted on one who falls at the next small one.
+    if slot == Slot::Special
+        && let Some(Foe::Creature(id)) = s.foe
+        && field.get(id).is_some_and(|f| f.share < 15)
+        && round(s.place.at) < 2
+        && !kind.has(Trick::RaisesDead)
+    {
+        return false;
     }
     let reaches = s.gap <= row.reach && s.clear;
     match row.kind {

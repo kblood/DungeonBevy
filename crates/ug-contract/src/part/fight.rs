@@ -97,6 +97,9 @@ pub struct Fight {
     pub pause_until: u32,
     /// Tick at which it became two (gloop).
     pub halved: u32,
+    /// Points of a way round friends who stand before the foe, the next one last.
+    #[serde(default)]
+    pub detour: Vec<Tile>,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Thrown {

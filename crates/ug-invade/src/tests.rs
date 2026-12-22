@@ -128,3 +128,52 @@ fn whole_raids_come_to_an_end() {
     assert!(out == w.town.escaped && out <= sizes);
     assert!(events.iter().any(|e| matches!(e, Event::Downed(..) | Event::CoreHit(_))));
 }
+
+/// The hook of the game: the town has heard of a short way that is shut now, so that is where they go, and there they find out.
+#[test]
+fn a_wrong_map_leads_them_astray() {
+    let rules = ug_rules::rules();
+    // The short way along the top is known, and fallen in at 6,1; nobody has told of the long one along the bottom.
+    let mut w = draw(&[
+        "RRRRRRRRRRRRRR",
+        "R.....#......R",
+        "R.RRRRRRRRRR.R",
+        "R.RRRRRRRRRR.R",
+        "R.RRRRRRRRRR.R",
+        "R.RRRRRRRRRR.R",
+        "R.RRRRRRRRRR.R",
+        "R.RRRRRRRRRR.R",
+        "R.RRRRRRRRRR.R",
+        "R............R",
+        "RRRRRRRRRRRRRR",
+    ]);
+    w.town.entrance = Some(Tile::new(1, 5));
+    w.town.next_wave = u32::MAX;
+    let core = Tile::new(12, 1);
+    w.map[core].room =
+        Some(w.rooms.add(Room { kind: RoomKind::Core, owner: Keeper(0), tiles: vec![core], worth: 1024, spots: vec![], fittings: vec![] }));
+    // The drawing has a rival, but without an Ember it has lost at once.
+    w.keepers[1].plays = false;
+    w.keepers[0].core = Some(w.add_thing(ThingKind::Core { health: 4000 }, core.middle(), Keeper(0)));
+    w.town.known = vec![Rumour::Unknown; w.map.cells.len()];
+    for t in (1..=8).map(|y| Tile::new(1, y)).chain((1..12).map(|x| Tile::new(x, 1))) {
+        let nr = w.map.nr(t);
+        w.town.known[nr] = Rumour::Floor;
+    }
+    let nr = w.map.nr(core);
+    w.town.known[nr] = Rumour::Room(RoomKind::Core);
+    let id = hero(&mut w, &rules, "levyman", Tile::new(1, 7));
+    w.town.parties.push(Party { wave: 1, members: vec![id], came: 1, mood: PartyMood::March, strength: 1, ..Party::default() });
+    let (mut lost, mut far) = (None, 0);
+    for _ in 0..secs(90) {
+        let news = ug_sim::step(&mut w, &rules);
+        if news.iter().any(|e| matches!(e, Event::Whim { what: Whim::Astray, .. })) {
+            lost = lost.or(Some(w.creatures.get(id).unwrap().tile()));
+        }
+        let Some(c) = w.creatures.get(id) else { break };
+        far = far.max(if lost.is_some() { c.tile().y } else { 0 });
+    }
+    let lost = lost.expect("he finds out that the map is wrong");
+    assert!(lost.y < 7, "he believed in the short way: {lost:?}");
+    assert!(far >= 9, "and then he looks for another one");
+}

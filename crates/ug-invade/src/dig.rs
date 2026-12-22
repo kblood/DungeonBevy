@@ -42,6 +42,28 @@ pub fn round_traps(map: &Map, who: Traveller, from: Tile, to: Tile, traps: &[Til
     points
 }
 
+/// The world as they think it is: what nobody has seen is solid, doors and traps are dear, and what they remember as open is open.
+pub fn dream(map: &Map, known: &[Rumour]) -> Map {
+    let mut dream = map.clone();
+    for (cell, rumour) in dream.cells.iter_mut().zip(known) {
+        let ground = if cell.ground.open() { cell.ground } else { Ground::Path };
+        (cell.ground, cell.latch) = match rumour {
+            Rumour::Unknown | Rumour::Solid => (Ground::Rock, Latch::None),
+            Rumour::Door | Rumour::Trap(_) => (ground, Latch::Locked),
+            Rumour::Floor | Rumour::Room(_) => (ground, Latch::None),
+        };
+    }
+    dream
+}
+/// The first tile to dig on a way that uses no door at all; `None` when that is too much work.
+pub fn past_doors(map: &Map, who: Traveller, from: Tile, to: Tile) -> Option<Tile> {
+    let mut shut = map.clone();
+    for cell in shut.cells.iter_mut().filter(|c| c.latch != Latch::None) {
+        (cell.ground, cell.latch) = (Ground::Rock, Latch::None);
+    }
+    tunnel(&shut, who, from, to, true).filter(|t| from.far(*t) < 200)
+}
+
 /// Goes to a solid tile and works on it. False when it is open or can't be reached.
 pub fn work(w: &mut World, rules: &Rules, id: CreatureId, at: Tile, out: &mut Vec<Event>) -> bool {
     let ground = w.map[at].ground;

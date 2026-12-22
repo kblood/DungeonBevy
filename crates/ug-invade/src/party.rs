@@ -4,9 +4,11 @@ use crate::{dig, eyes, hero, hero::near};
 use ug_contract::*;
 
 /// Hundredths of the strength they set out with, below which they turn back.
-const ENOUGH: u32 = 40;
+const ENOUGH: u32 = 50;
 /// So long a scout looks round before he goes to tell.
 const CURIOUS: u32 = secs(90);
+/// Tiles a scout has seen when a fight is a good reason to go and tell.
+const SEEN_ENOUGH: usize = 90;
 /// After so long everybody has had enough.
 const TOO_LONG: u32 = secs(420);
 /// Plans in a row that came to nothing.
@@ -30,9 +32,9 @@ pub fn step(w: &mut World, rules: &Rules, p: &mut Party, out: &mut Vec<Event>) {
     w.town.slain = w.town.slain.saturating_add(slain);
     choose_leader(w, rules, p);
     if (w.tick + u32::from(p.wave)).is_multiple_of(crate::THINK) {
-        mood(w, rules, p);
+        mood(w, rules, p, out);
         if p.mood == PartyMood::March && w.tick >= p.think_at {
-            plan(w, rules, p);
+            plan(w, rules, p, out);
         }
     }
     for nr in 0..p.members.len() {
@@ -71,9 +73,20 @@ fn choose_leader(w: &World, rules: &Rules, p: &mut Party) {
     }
     let worth = |id: &CreatureId| {
         let c = able(w, *id)?;
-        Some((rules.kind(c.kind).has(Trick::Leads), !rules.kind(c.kind).has(Trick::Steals), rules.strength(c.kind, c.level)))
+        let kind = rules.kind(c.kind);
+        // Whoever strikes from near goes first; the others would come to the front without wanting to.
+        Some((kind.has(Trick::Leads), !kind.has(Trick::Steals), rank(kind) == 0, rules.strength(c.kind, c.level)))
     };
     p.leader = p.members.iter().copied().filter(|id| worth(id).is_some()).max_by_key(|id| (worth(id), std::cmp::Reverse(*id)));
+}
+
+/// The order in which they march: 0 in front, 1 in the middle, 2 behind.
+pub fn rank(kind: &KindRow) -> i32 {
+    match () {
+        _ if kind.has(Trick::Heals) => 2,
+        _ if kind.has(Trick::Steals) || matches!(kind.attack(Slot::A).kind, AttackKind::Projectile | AttackKind::Beam) => 1,
+        _ => 0,
+    }
 }
 
 fn strength(w: &World, rules: &Rules, p: &Party) -> u32 {
@@ -81,7 +94,7 @@ fn strength(w: &World, rules: &Rules, p: &Party) -> u32 {
     p.members.iter().filter_map(|id| able(w, *id)).map(one).sum()
 }
 
-fn mood(w: &mut World, rules: &Rules, p: &mut Party) {
+fn mood(w: &mut World, rules: &Rules, p: &mut Party, out: &mut Vec<Event>) {
     let tick = w.tick;
     if p.mood == PartyMood::Retreat {
         return;
@@ -101,15 +114,24 @@ fn mood(w: &mut World, rules: &Rules, p: &mut Party) {
     let now = strength(w, rules, p);
     if turns_back && (now * 100 < p.strength * ENOUGH || tick > p.set_out + TOO_LONG || p.failed >= HOPELESS) {
         turn(p, PartyMood::Retreat, tick);
+        if let Some(first) = p.leader.filter(|id| able(w, *id).is_some()) {
+            w.whim(first, Whim::Retreat, None, out);
+        }
         return;
     }
+    let fights = p.members.iter().filter_map(|id| able(w, *id)).any(|c| c.driver == Driver::Fight);
+    let seen = p.scout.and_then(|id| able(w, id)).map_or(0, |c| c.raid.seen.len());
     if turns_back
-        && tick > p.set_out + CURIOUS
-        && let Some(c) = p.scout.take().and_then(|id| w.creatures.get_mut(id))
+        && (tick > p.set_out + CURIOUS || fights && seen >= SEEN_ENOUGH)
+        && let Some(scout) = p.scout.take()
+        && let Some(c) = w.creatures.get_mut(scout)
     {
         c.raid.going_home = true;
+        if c.about() {
+            w.whim(scout, Whim::Scout, None, out);
+        }
     }
-    if p.members.iter().filter_map(|id| able(w, *id)).any(|c| c.driver == Driver::Fight) {
+    if fights {
         turn(p, PartyMood::Fight, tick);
         return;
     }
@@ -148,10 +170,9 @@ pub fn scattered(w: &World, rules: &Rules, p: &Party) -> bool {
     p.members.iter().filter_map(|id| able(w, *id)).any(astray)
 }
 
-/// Where to now: to the core if they know it, else to the nearest thing they have not seen, else they dig.
-fn plan(w: &mut World, rules: &Rules, p: &mut Party) {
+/// Where to now: to the core on the way they believe in, else to what they have not seen and what lies towards it, else they dig.
+fn plan(w: &mut World, rules: &Rules, p: &mut Party, out: &mut Vec<Event>) {
     p.think_at = w.tick + secs(2);
-    p.route.clear();
     if p.wave == 0 && p.against == NOBODY && p.aim.is_some() {
         // A level has told them where to go.
         return;
@@ -167,24 +188,104 @@ fn plan(w: &mut World, rules: &Rules, p: &mut Party) {
         return;
     };
     let (from, who) = (lead.tile(), Traveller { breaks: true, ..lead.traveller(rules) });
+    if p.aim == Some(core) && p.dig.is_none() && !p.way.is_empty() && p.route.last().is_some() {
+        // On their way, and nothing has shown yet that it is wrong.
+        return;
+    }
+    p.route.clear();
+    p.way.clear();
     let known = eyes::shared(w, &p.members);
     let new = |t: Tile| known.get(w.map.nr(t)) == Some(&Rumour::Unknown);
     let reach = |t: Tile| w.links.joined(&w.map, who, from, t);
-    if (p.wave == 0 || known[w.map.nr(core)] == Rumour::Room(RoomKind::Core)) && reach(core) {
+    let traps: Vec<Tile> = known.iter().enumerate().filter(|(_, r)| matches!(r, Rumour::Trap(_))).map(|(nr, _)| w.map.tile(nr)).collect();
+    let knows_core = known[w.map.nr(core)] == Rumour::Room(RoomKind::Core);
+    let (mut wary, mut believed) = (false, None);
+    if p.wave > 0 && knows_core {
+        let dream = dig::dream(&w.map, &known);
+        let to_core = |map: &Map| search(map, who, from, 100_000, |t| t.far(core), |t, _| t == core).map(|way| way.tiles);
+        believed = to_core(&dream);
+        if !p.wary && !traps.is_empty() && believed.is_some() {
+            // Where they would go if they had not heard of the traps.
+            let mut bold = dream;
+            traps.iter().for_each(|t| bold[*t].latch = Latch::None);
+            let on_trap = |way: &Vec<Tile>| way.iter().any(|t| traps.contains(t));
+            wary = to_core(&bold).is_some_and(|way| on_trap(&way)) && believed.as_ref().is_some_and(|way| !on_trap(way));
+        }
+    }
+    if let Some(way) = believed {
+        (p.aim, p.dig) = (Some(core), None);
+        p.doors = way.iter().filter(|t| known[w.map.nr(**t)] == Rumour::Door).count().min(255) as u8;
+        p.route = way.iter().skip(3).step_by(3).copied().collect();
+        p.route.reverse();
+        p.way = way;
+    } else if p.wave == 0 && reach(core) {
         (p.aim, p.dig) = (Some(core), None);
     } else if p.aim.is_some_and(|t| t != core && new(t) && reach(t)) {
         p.dig = None;
-    } else if let Some(way) = search(&w.map, who, from, 100_000, |_| 0, |t, _| new(t)) {
-        (p.aim, p.dig) = (way.tiles.last().copied(), None);
+    } else if let Some(t) = unseen(w, who, from, knows_core.then_some(core), new) {
+        (p.aim, p.dig) = (Some(t), None);
+    } else if knows_core && reach(core) {
+        (p.aim, p.dig) = (Some(core), None);
     } else {
         plan_dig(w, rules, p, core);
         return;
     }
     let Some(aim) = p.aim else { return };
-    let traps: Vec<Tile> = known.iter().enumerate().filter(|(_, r)| matches!(r, Rumour::Trap(_))).map(|(nr, _)| w.map.tile(nr)).collect();
-    if !traps.is_empty() {
+    if p.way.is_empty() && !traps.is_empty() {
         p.route = dig::round_traps(&w.map, who, from, aim, &traps);
     }
+    if wary && let Some(lead) = p.leader {
+        p.wary = true;
+        w.whim(lead, Whim::AvoidTrap, None, out);
+    }
+    past_doors(w, rules, p, who, from, aim, out);
+}
+
+/// The nearest thing they have not seen; when they know where the core is, rather what lies towards it.
+fn unseen(w: &World, who: Traveller, from: Tile, core: Option<Tile>, new: impl Fn(Tile) -> bool) -> Option<Tile> {
+    let Some(core) = core else {
+        return search(&w.map, who, from, 100_000, |_| 0, |t, _| new(t)).and_then(|way| way.tiles.last().copied());
+    };
+    let mut best: Option<(u32, Tile)> = None;
+    search(
+        &w.map,
+        who,
+        from,
+        100_000,
+        |_| 0,
+        |t, cost| {
+            if new(t) && best.is_none_or(|b| cost + 2 * t.far(core) < b.0) {
+                best = Some((cost + 2 * t.far(core), t));
+            }
+            false
+        },
+    );
+    best.map(|b| b.1)
+}
+
+/// A powderbeard would rather go through the wall than through a door.
+fn past_doors(w: &mut World, rules: &Rules, p: &mut Party, who: Traveller, from: Tile, aim: Tile, out: &mut Vec<Event>) {
+    let tunnels = |id: &CreatureId| able(w, *id).is_some_and(|c| rules.kind(c.kind).has(Trick::Tunnels));
+    let Some(digger) = p.members.iter().copied().find(tunnels) else { return };
+    let Some(way) = search(&w.map, who, from, 100_000, |t| t.far(aim), |t, _| t == aim) else { return };
+    // Only one they stand before, more or less.
+    if !way.tiles.iter().take(9).any(|t| w.map[*t].latch != Latch::None && w.map[*t].owner != HEROES) {
+        return;
+    }
+    let Some(at) = dig::past_doors(&w.map, who, from, aim) else { return };
+    let new = p.digger != Some(digger);
+    (p.dig, p.digger) = (Some(at), Some(digger));
+    if new {
+        w.whim(digger, Whim::DigPast, None, out);
+    }
+}
+
+/// Whether what the leader sees now shows that the way is not as they believed.
+pub fn wrong(w: &World, p: &Party) -> bool {
+    let Some(lead) = p.leader.and_then(|id| w.creatures.get(id)) else { return false };
+    let sees = |t: &Tile, what: Rumour| lead.raid.seen.binary_search_by_key(t, |s| s.0).is_ok_and(|i| lead.raid.seen[i].1 == what);
+    let solid = p.way.iter().any(|t| !w.map[*t].ground.open() && sees(t, Rumour::Solid));
+    solid || p.way.iter().filter(|t| w.map[**t].latch != Latch::None && sees(t, Rumour::Door)).count() > usize::from(p.doors)
 }
 
 fn plan_dig(w: &mut World, rules: &Rules, p: &mut Party, core: Tile) {

@@ -83,6 +83,11 @@ pub struct Party {
     /// Half seconds the leader has waited for the slow, and plans in a row that came to nothing.
     pub waits: u8,
     pub failed: u8,
+    /// The whole way as they believe it is, and how many doors they expect on it.
+    pub way: Vec<Tile>,
+    pub doors: u8,
+    /// Has gone round a trap the town knew of.
+    pub wary: bool,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PartyMood {

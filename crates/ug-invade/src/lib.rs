@@ -55,6 +55,10 @@ fn loners(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
 fn drop_gold(w: &mut World) {
     let mut lost = Vec::new();
     for (_, c) in w.creatures.iter_mut() {
+        if c.keeper == HEROES && c.driver != Driver::Raid {
+            // Needs both hands.
+            c.work.drags = None;
+        }
         if c.raid.gold > 0 && matches!(c.driver, Driver::Down | Driver::Captive) {
             lost.push((std::mem::take(&mut c.raid.gold), c.walk.at));
         }

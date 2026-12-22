@@ -1,6 +1,7 @@
 //! Getting to a foe, round it, away from it, and being thrown.
 
 use crate::field::{Field, Fighter, clear, main_shot};
+use crate::heart;
 use crate::pick::Sees;
 use ug_contract::*;
 
@@ -41,7 +42,7 @@ pub fn likes(kind: &KindRow) -> i32 {
 }
 
 /// Between two blows: closer, farther, to a free place, or just waiting.
-pub fn close_in(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, foe: Foe, s: &Sees) {
+pub fn close_in(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, foe: Foe, s: &Sees, out: &mut Vec<Event>) {
     let tick = w.tick;
     let kind = rules.kind(me.kind);
     let Some(c) = w.creatures.get(me.id) else { return };
@@ -52,6 +53,15 @@ pub fn close_in(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, foe: 
         return;
     }
     let range = likes(kind);
+    if !me.ranged && matches!(foe, Foe::Creature(_)) && (s.gap > range || !s.clear) {
+        if !c.fight.detour.is_empty() {
+            if heart::goes_round(w, me, s.place.at) {
+                return;
+            }
+        } else if heart::detour(w, field, me, who, s.place.at, out) {
+            return;
+        }
+    }
     let step = if me.ranged && may_step && s.clear {
         let pressed = field.foes(w, me, TOO_NEAR + me.radius + ONE / 2).any(|f| !f.ranged && !f.worker);
         // Now and then a step aside, so that shooters don't stand like posts.

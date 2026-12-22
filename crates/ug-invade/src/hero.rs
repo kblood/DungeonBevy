@@ -51,6 +51,9 @@ pub fn member(w: &mut World, rules: &Rules, p: &mut Party, nr: usize, out: &mut 
     }
     if (p.mood == PartyMood::Retreat || c.raid.going_home) && entrance {
         c.raid.going_home = true;
+        if p.mood == PartyMood::Retreat && rescue(w, rules, id, out) {
+            return;
+        }
         homeward(w, rules, id, out);
         return;
     }
@@ -126,9 +129,10 @@ fn march(w: &mut World, rules: &Rules, p: &mut Party, nr: usize, out: &mut Vec<E
         return;
     }
     if p.leader == Some(id) {
-        lead(w, rules, p, id);
+        lead(w, rules, p, id, out);
     } else if let Some(at) = p.leader.and_then(|l| w.creatures.get(l)).map(Creature::tile) {
-        let apart = ONE + ONE / 2 + (nr as i32 % 4) * ONE / 2;
+        // The strong ones before, bows in the middle, healers behind.
+        let apart = ONE + ONE / 4 + (nr as i32 % 2) * ONE / 2 + party::rank(row) * 5 * ONE / 4;
         let Some(c) = w.creatures.get(id) else { return };
         let joined = w.links.joined(&w.map, c.traveller(rules), c.tile(), at);
         let Some(c) = w.creatures.get_mut(id) else { return };
@@ -144,8 +148,19 @@ fn march(w: &mut World, rules: &Rules, p: &mut Party, nr: usize, out: &mut Vec<E
     }
 }
 
-fn lead(w: &mut World, rules: &Rules, p: &mut Party, id: CreatureId) {
+fn lead(w: &mut World, rules: &Rules, p: &mut Party, id: CreatureId, out: &mut Vec<Event>) {
     let tick = w.tick;
+    if party::wrong(w, p) {
+        // The town's map said there was a way. He scratches his head, looks round, and thinks again.
+        (p.aim, p.hold_until, p.think_at) = (None, tick + secs(3), tick + secs(3));
+        p.route.clear();
+        p.way.clear();
+        w.whim(id, Whim::Astray, None, out);
+        if let Some(c) = w.creatures.get_mut(id) {
+            stand(c, Act::Guard, tick);
+        }
+        return;
+    }
     let slow = party::scattered(w, rules, p);
     p.waits = if slow { p.waits.saturating_add(1) } else { 0 };
     let core = w.core(p.against);
@@ -165,6 +180,20 @@ fn lead(w: &mut World, rules: &Rules, p: &mut Party, id: CreatureId) {
     }
     while p.route.last().is_some_and(|t| near(*t, c.tile(), 1)) {
         p.route.pop();
+    }
+    let (here, who) = (c.tile(), c.traveller(rules));
+    if let Some(point) = p.route.last()
+        && !w.links.joined(&w.map, who, here, *point)
+        && let Some(end) = p.way.iter().take_while(|t| w.links.joined(&w.map, who, here, **t)).last()
+    {
+        // It can't be done, but he does not know it yet: on to where the way ends.
+        if near(*end, here, 0) {
+            p.way.clear();
+            (p.aim, p.think_at) = (None, tick);
+            p.route.clear();
+            return;
+        }
+        return go(c, Goal::To(*end), 900, tick);
     }
     let goal = match (p.route.last(), p.aim) {
         (Some(point), _) => Goal::To(*point),
@@ -331,12 +360,53 @@ fn disarm(w: &mut World, rules: &Rules, p: &mut Party, id: CreatureId, out: &mut
     true
 }
 
+/// On the way out: takes a friend who lies near along, by the collar.
+fn rescue(w: &mut World, rules: &Rules, id: CreatureId, out: &mut Vec<Event>) -> bool {
+    let tick = w.tick;
+    let Some(c) = w.creatures.get(id) else { return false };
+    let (at, who) = (c.walk.at, c.traveller(rules));
+    let lies = |f: &Creature| f.driver == Driver::Down && !f.gone && f.keeper == HEROES && f.captive.is_none();
+    if let Some(friend) = c.work.drags {
+        if w.creatures.get(friend).is_some_and(|f| lies(f) && f.walk.at.dist(at) < 2 * ONE) {
+            return false;
+        }
+        if let Some(c) = w.creatures.get_mut(id) {
+            c.work.drags = None;
+        }
+        return false;
+    }
+    if c.body.share() < 30 || c.raid.gold > 0 || c.walk.state == Going::NoWay {
+        return false;
+    }
+    let dragged = |f: CreatureId| w.creatures.iter().any(|(other, o)| other != id && o.work.drags == Some(f));
+    let friend = w
+        .creatures
+        .iter()
+        .filter(|(f, o)| lies(o) && o.walk.at.dist(at) < 5 * ONE && !dragged(*f))
+        .map(|(f, o)| (f, o.walk.at))
+        .filter(|(_, to)| w.links.joined(&w.map, who, at.tile(), to.tile()))
+        .min_by_key(|(f, to)| (at.dist2(*to), *f));
+    let Some((friend, to)) = friend else { return false };
+    let Some(c) = w.creatures.get_mut(id) else { return false };
+    if at.dist(to) > ONE {
+        go(c, Goal::To(to.tile()), 1250, tick);
+        return true;
+    }
+    c.work.drags = Some(friend);
+    w.whim(id, Whim::Rescue, Some(friend), out);
+    false
+}
+
 /// To the entrance and out. Shut in, he digs; where he can't dig, hunger beats him in the end.
 pub fn homeward(w: &mut World, rules: &Rules, id: CreatureId, out: &mut Vec<Event>) {
     let tick = w.tick;
     let (Some(home), Some(c)) = (w.town.entrance, w.creatures.get_mut(id)) else { return };
     if near(c.tile(), home, 1) {
+        let friend = c.work.drags.take();
         eyes::escape(w, id, out);
+        if let Some(friend) = friend.filter(|f| w.creatures.get(*f).is_some_and(|f| f.driver == Driver::Down && !f.gone)) {
+            eyes::escape(w, friend, out);
+        }
         return;
     }
     unstick(c);
