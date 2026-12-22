@@ -8,6 +8,8 @@
 //! `--title` stays on the start screen; `--hands "<script>"` lets scripted hands play with mouse and keys (see `hands.rs`), which
 //! also take pictures of their own and move the camera.
 //!
+//! The HUD is on the pictures; not with `--bare`, nor where a look begins with `clean:`, as in `clean:fight`.
+//!
 //! Owner: lane `match`.
 
 use crate::{
@@ -28,7 +30,7 @@ use std::{
 use ug_contract::{Act, Arrive, Creature, CreatureId, Driver, Foe, HEROES, HZ, KindId, Order, Room, RoomKind, ThingKind, Tile};
 use ug_figures::Muster;
 use ug_sim::player::Player;
-use ug_view::{Eye, Game, Glass, Mode, Rig, Screen, Show, StartGame, TownView, middle, place, tile_at};
+use ug_view::{Bare, Eye, Game, Glass, Mode, Rig, Screen, Show, StartGame, TownView, middle, place, tile_at};
 
 pub struct PlayPlugin {
     pub start: StartGame,
@@ -88,6 +90,8 @@ struct Run {
     crowd: usize,
     times: bool,
     looks: Vec<Look>,
+    /// Which of them are without HUD.
+    clean: Vec<bool>,
     names: Vec<String>,
     /// Whom the camera follows for this picture.
     whom: Option<CreatureId>,
@@ -121,7 +125,15 @@ impl Plugin for PlayPlugin {
         let args: Vec<String> = std::env::args().skip(1).collect();
         let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
         let level = self.start.level.as_str();
-        let mut looks: Vec<Look> = value("--shots").map(|s| s.split(',').filter_map(look_named).collect()).unwrap_or_default();
+        let mut looks: Vec<Look> = Vec::new();
+        let mut clean = Vec::new();
+        for s in value("--shots").map(|s| s.split(',')).into_iter().flatten() {
+            let s = s.trim();
+            if let Some(look) = look_named(s.strip_prefix("clean:").unwrap_or(s)) {
+                looks.push(look);
+                clean.push(s.starts_with("clean:"));
+            }
+        }
         if looks.is_empty() {
             looks = looks_of(level);
         }
@@ -153,6 +165,7 @@ impl Plugin for PlayPlugin {
                 shot: false,
                 skip: value("--skip").and_then(|s| s.parse().ok()).unwrap_or(0),
                 looks,
+                clean,
                 names: Vec::new(),
                 whom: None,
                 player: plays.then(|| Player::new(ug_contract::Keeper(0))),
@@ -352,7 +365,8 @@ fn run(
     let due = run.clock + 0.001 >= next;
     // Long enough for the table, even on a slow computer.
     let late = run.times && run.began.elapsed() > Duration::from_secs(80);
-    let over = run.clock > run.seconds + 0.001 || late;
+    // The last picture may be due a part of a step late.
+    let over = run.clock > run.seconds + run.step || late;
     if due && !over && run.times {
         (run.taken, run.whom) = (run.taken + 1, None);
     } else if due
@@ -446,6 +460,8 @@ fn aim(
     mut town: ResMut<TownView>,
     hands: Option<Res<Hands>>,
     mut muster: ResMut<Muster>,
+    mut bare: ResMut<Bare>,
+    mut always: Local<Option<bool>>,
     mut eye: Query<&mut Transform, With<Eye>>,
     mut parade: ResMut<ug_effects::Parade>,
     mut glass: Query<&mut Camera, With<Glass>>,
@@ -457,6 +473,11 @@ fn aim(
     parade.0 = if let Look::Effects(page, moment) = look { Some((page, moment)) } else { None };
     if parade.0.is_some() || matches!(look, Look::Muster(_)) {
         glass.iter_mut().for_each(|mut c| c.is_active = false);
+    }
+    let always = *always.get_or_insert(bare.0);
+    let clean = always || run.clean.get(run.taken as usize % run.looks.len().max(1)) == Some(&true);
+    if bare.0 != clean {
+        bare.0 = clean;
     }
     let wanted = TownView(look == Look::Town);
     if *town != wanted {

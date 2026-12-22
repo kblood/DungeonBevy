@@ -182,7 +182,7 @@ fn the_boards_fit_a_small_screen() {
         alt: None,
         tip: tip(),
     };
-    Tasks { title: "At gøre".into(), rows: vec![("Byg et spisekammer (4 felter)".into(), true), ("Tag Hulvejen i brug".into(), false)] }
+    Tasks { title: "At gøre".into(), rows: vec![("Byg et spisekammer (4 felter)".into(), true), ("Tag Hulvejen i brug".into(), false)], tips: Vec::new() }
         .draw(&mut s);
     let tasks = lay(&mut screen, &s, 2, top.h + 5);
     places.push(tasks);

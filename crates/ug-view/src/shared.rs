@@ -42,6 +42,10 @@ pub struct Eye;
 #[derive(Component)]
 pub struct Glass;
 
+/// Pictures without HUD: `--bare`, or a look `clean:...` of a run that plays by itself.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Bare(pub bool);
+
 /// Dots from the top left. Written here from the window, or by a script.
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct Mouse(pub Option<Vec2>);
@@ -170,10 +174,36 @@ pub enum Ring {
     Refused,
 }
 
+/// Whether the system is set to Danish: where the player has not yet chosen a language himself.
+fn speaks_danish() -> bool {
+    let said = |name: &str| std::env::var(name).ok().filter(|v| !v.is_empty());
+    match ["LC_ALL", "LC_MESSAGES", "LANG"].into_iter().find_map(said) {
+        Some(lang) => lang.starts_with("da"),
+        None => windows_speaks_danish(),
+    }
+}
+#[cfg(windows)]
+fn windows_speaks_danish() -> bool {
+    use std::os::windows::process::CommandExt;
+    const NO_WINDOW: u32 = 0x0800_0000;
+    let asked = std::process::Command::new("reg")
+        .args(["query", r"HKCU\Control Panel\International", "/v", "LocaleName"])
+        .creation_flags(NO_WINDOW)
+        .output();
+    asked.is_ok_and(|o| String::from_utf8_lossy(&o.stdout).split_whitespace().any(|w| w.starts_with("da-")))
+}
+#[cfg(not(windows))]
+fn windows_speaks_danish() -> bool {
+    false
+}
+
 pub struct ViewPlugin;
 impl Plugin for ViewPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Mode>()
+        let has = |name: &str| std::env::args().any(|a| a == name);
+        app.insert_resource(Bare(has("--bare")))
+            .insert_resource(Options { danish: has("--danish") || !has("--english") && speaks_danish(), ..Options::default() })
+            .init_resource::<Mode>()
             .init_resource::<Folder>()
             .init_resource::<Mouse>()
             .init_resource::<Pointer>()
@@ -181,7 +211,6 @@ impl Plugin for ViewPlugin {
             .init_resource::<Rig>()
             .init_resource::<TownView>()
             .init_resource::<Bodies>()
-            .init_resource::<Options>()
             .add_message::<StartGame>()
             .add_message::<SaveGame>()
             .add_message::<LoadGame>()

@@ -10,7 +10,7 @@ use bevy::prelude::*;
 use ug_canvas::{Bubble, Picture, Tip};
 use ug_contract::{CreatureId, Tile};
 use ug_text::Lang;
-use ug_view::{Game, Mode, Mouse, Notice, Options, Pointer, Rig, Screen, Tool, TownView};
+use ug_view::{Bare, Game, Mode, Mouse, Notice, Options, Pointer, Rig, Screen, Tool, TownView};
 
 #[derive(Resource, Default)]
 pub(crate) struct Desk {
@@ -68,7 +68,7 @@ pub(crate) fn show(
     town: Res<TownView>,
     pointer: Res<Pointer>,
     mouse: Res<Mouse>,
-    screen: Res<Screen>,
+    (screen, bare): (Res<Screen>, Res<Bare>),
     rig: Res<Rig>,
     time: Res<Time>,
     mut notices: MessageReader<Notice>,
@@ -86,7 +86,7 @@ pub(crate) fn show(
     desk.awake = *mode == Mode::Play;
     panes.dot = dot_of(screen.size, options.hud);
     let still = Entry { fall: 0, alpha: 1.0 };
-    if matches!(*mode, Mode::Title | Mode::Over) {
+    if bare.0 || matches!(*mode, Mode::Title | Mode::Over) {
         notices.clear();
         for pane in &mut panes.all {
             pane.set(None);
@@ -128,6 +128,7 @@ pub(crate) fn show(
         desk.map_at = now + 0.25;
         desk.map = chart::draw(&game, &desk.log, town.0, rig.focus, now);
         desk.log.look(&game);
+        desk.log.forget(&game.sim.story.tasks);
     }
     if desk.stale || now >= desk.next {
         desk.stale = false;
@@ -147,6 +148,7 @@ pub(crate) fn show(
         panes.set(Board::Bar, play.then(|| Model::Bar(make.bar())));
         panes.set(Board::Card, card.map(|c| Model::Card(Box::new(c))));
         panes.set(Board::Note, make.note().map(Model::Note));
+        panes.set(Board::Guide, make.guide().filter(|_| play).map(Model::Guide));
         panes.set(Board::Banner, desk.log.banner.as_ref().map(|b| Model::Banner(b.0.clone())));
     }
 

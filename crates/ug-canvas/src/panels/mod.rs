@@ -13,7 +13,7 @@ pub use bar::Bar;
 pub use card::{Card, Line, Need};
 pub use cells::{Cells, Prisoner};
 pub use crowd::{Crowd, Kind};
-pub use news::{Banner, Bubble, NewsList, Note, Report, Tasks};
+pub use news::{Banner, Bubble, Guide, NewsList, Note, Report, Tasks};
 pub use plot::Plot;
 pub use top::{Gauge, Top, Town};
 

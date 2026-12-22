@@ -1,9 +1,12 @@
 //! Above: purse, mana, creatures, payday; the town; tasks, messages and hints; and the map.
 
 use super::{Make, clock, small, thousandths};
-use crate::{clicks::Do, log::OPEN};
-use ug_canvas::{Gauge, NewsList, Note, Plot, Report, Tasks, Tip, Top, Town, skin};
-use ug_contract::{HEROES, HZ};
+use crate::{
+    clicks::Do,
+    log::{OPEN, goods},
+};
+use ug_canvas::{Gauge, Guide, NewsList, Note, Plot, Report, Tasks, Tip, Top, Town, skin};
+use ug_contract::{Device, Goods, HEROES, HZ, RoomKind, SpellKind};
 use ug_view::Tool;
 
 impl Make<'_> {
@@ -108,8 +111,66 @@ impl Make<'_> {
         // The last one done stays above, so that one sees the tick.
         let first = all.iter().position(|t| !t.1).unwrap_or(0).saturating_sub(1);
         let most = if self.h < 420 { 3 } else { 5 };
-        let rows = all.iter().skip(first).take(most).map(|(key, done)| (self.text(key), *done)).collect();
-        Some(Tasks { title: self.text("hud.tasks"), rows })
+        let shown = || all.iter().skip(first).take(most);
+        Some(Tasks {
+            title: self.text("hud.tasks"),
+            rows: shown().map(|(key, done)| (self.text(key), *done)).collect(),
+            tips: shown().map(|(key, _)| self.how(key)).collect(),
+        })
+    }
+
+    /// How a task is done: the hint about it, for whoever has clicked it away.
+    fn how(&self, task: &str) -> Tip {
+        let hint = match task {
+            "task.dig" => "hint.dig",
+            "task.vault" => "hint.vault",
+            "task.den" => "hint.den",
+            "task.larder" => "hint.larder",
+            "task.gate" | "task.creature" => "hint.gate",
+            "task.study" => "hint.study",
+            "task.captive" => "hint.cells",
+            "task.rival" => "hint.rival",
+            _ => "hint.wave_soon",
+        };
+        Tip::new(self.text(task), self.text(hint))
+    }
+
+    /// What the tool in hand is for, whom the hand holds, or that time stands still.
+    pub fn guide(&self) -> Option<Guide> {
+        let (game, held) = (self.game, self.game.mine().magic.hand.len());
+        let done = |key: &str| format!("{} {}", self.text(key), self.text("tool.done"));
+        let (icon, title, text) = match self.tool {
+            Tool::Hand if held > 0 => ("ui.hand".into(), self.count("tool.holds", held), self.text("tool.holds.about")),
+            Tool::Hand if game.speed == 0 => ("ui.pause".into(), self.text("hud.paused"), self.text("hud.paused.about")),
+            Tool::Hand => return None,
+            Tool::Sell => ("ui.sell".into(), self.text("hud.sell"), done("tool.Sell")),
+            Tool::Flag => ("ui.flag".into(), self.text("hud.flag"), self.text("tool.Flag")),
+            Tool::Build(room) => {
+                let (icon, name) = goods(Goods::Room(room), self.lang);
+                let price = self.count("tool.Build", game.rules.room(room).cost);
+                (icon, name, format!("{price} {}", self.text("tool.done")))
+            }
+            Tool::Place(device) => {
+                let (icon, name) = goods(Goods::Device(device), self.lang);
+                (icon, name, done(if matches!(device, Device::Door(_)) { "tool.Door" } else { "tool.Trap" }))
+            }
+            Tool::Cast(spell) => {
+                use SpellKind::*;
+                let (icon, name) = goods(Goods::Spell(spell), self.lang);
+                let key = match spell {
+                    CallWorker => return None,
+                    Possess | Mend | Hurry | Ward => "tool.Friend",
+                    Spark => "tool.Foe",
+                    Firestorm | Frost | Dread => "tool.Floor",
+                    CaveIn => "tool.CaveIn",
+                    Reveal => "tool.Reveal",
+                };
+                (icon, name, done(key))
+            }
+        };
+        let no_forge = matches!(self.tool, Tool::Place(_)) && game.sim.rooms_of(game.me, RoomKind::Forge).next().is_none();
+        let warn = if no_forge { self.text("tool.noforge") } else { String::new() };
+        Some(Guide { icon, title, text, warn })
     }
 
     /// `top`: how far down the list begins.
@@ -138,7 +199,7 @@ impl Make<'_> {
         if self.game.mine().magic.eyes.is_some() {
             return Some(Note { icon: "spell.Possess".into(), text: self.text("hud.eyes"), act: None, tip: Tip::default() });
         }
-        let text = self.desk.log.notes.front()?.text.clone();
+        let text = self.text(&self.desk.log.notes.front()?.key);
         Some(Note { icon: "ui.hint".into(), text, act: Some(Do::NoNote), tip: Tip::new("", self.text("hud.close")) })
     }
 

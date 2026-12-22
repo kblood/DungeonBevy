@@ -4,6 +4,7 @@
 #   test                                        the rule tests
 #   sounds                                      every sound as a WAV file, as artifact `lane-shell`
 #   pages                                       every page of the menu as a picture, the same
+#   boards                                      all boards and icons of the HUD, drawn without the game
 name: lane
 on:
   push:
@@ -42,14 +43,15 @@ jobs:
           mkdir -p test-results
           printf '%s\n' "$WISHES" | tr -d '\r' | grep -E '^play [a-z0-9-]+: ' | while read -r _ name args; do
             name=${name%:}; mkdir -p test-results/$name; eval "words=($args)"
-            timeout 400 ./target/release/DungeonBevy --smoke --coarse --size 1280x720 "${words[@]}" --out test-results/$name < /dev/null > test-results/$name/log.txt 2>&1 || echo "$name: exit $?"
+            case " $args " in *" --size "*) ;; *) words+=(--size 1280x720) ;; esac
+            timeout 400 ./target/release/DungeonBevy --smoke --coarse "${words[@]}" --out test-results/$name < /dev/null > test-results/$name/log.txt 2>&1 || echo "$name: exit $?"
             echo "== $name"; tail -40 test-results/$name/log.txt | cut -c1-600
           done
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: lane, path: test-results, if-no-files-found: ignore }
   rules:
-    if: contains(github.event.head_commit.message, 'match ') || contains(github.event.head_commit.message, 'test')
+    if: contains(github.event.head_commit.message, 'match ') || contains(github.event.head_commit.message, 'test') || contains(github.event.head_commit.message, 'boards')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -69,6 +71,9 @@ jobs:
             wait
             for f in test-results/*.log; do echo "== $f"; grep -aE "BROKEN|panicked" -A1 $f | head -20 | cut -c1-400; grep -aE '^seed' $f; done
           fi
+      - name: Boards
+        if: contains(github.event.head_commit.message, 'boards')
+        run: mkdir -p test-results/boards && UG_LOOK=$PWD/test-results/boards cargo test --locked -p ug-canvas -p ug-text
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: lane-games, path: test-results, if-no-files-found: ignore }

@@ -6,7 +6,7 @@ pub(crate) const WORDS: Words = &[
     (
         "hint.welcome",
         "Welcome home. That fire is the Ember: keep it burning. Your moldlings are waiting for something to dig.",
-        "Velkommen hjem. Ilden dér er Gløden. Hold den brændende. Dine muldlinger venter på noget at grave i.",
+        "Velkommen hjem. Bålet dér er Gløden, og det må aldrig gå ud. Dine muldlinger venter på noget at grave i.",
     ),
     (
         "hint.dig",
@@ -51,8 +51,8 @@ pub(crate) const WORDS: Words = &[
     ),
     (
         "hint.study",
-        "A study finds out new rooms and spells. Click an unknown one below with the right button to have it studied first.",
-        "Et studerekammer finder på nye rum og trylleformularer. Højreklik på en ukendt forneden for at få den undersøgt først.",
+        "Build a study. Creatures find out new rooms, magic and traps there. Right-click a grey picture below to have it studied first.",
+        "Byg et studerekammer. Dér finder væsnerne på nye rum, magi og fælder. Højreklik på et gråt billede forneden, så kommer det først.",
     ),
     (
         "hint.forge",
@@ -101,8 +101,8 @@ pub(crate) const WORDS: Words = &[
     ),
     (
         "hint.showcase",
-        "Everything is built. Look round, click people, change the locks.",
-        "Alt er bygget. Se dig omkring, klik på folk, skift låsene.",
+        "Everything is built. Look round, click creatures and prisoners, and try the tabs below.",
+        "Alt er bygget. Se dig omkring, klik på væsner og fanger, og prøv fanerne forneden.",
     ),
     (
         "hint.breach",
@@ -131,6 +131,7 @@ pub(crate) const WORDS: Words = &[
     ("task.larder", "Build a larder (4 tiles)", "Byg et spisekammer (4 felter)"),
     ("task.gate", "Claim the Hollow Way", "Tag Hulvejen i brug"),
     ("task.creature", "Get your first creature", "Få dit første væsen"),
+    ("task.study", "Build a study (4 tiles)", "Byg et studerekammer (4 felter)"),
     ("task.wave1", "Beat the first raid", "Slå det første angreb"),
     ("task.wave3", "Beat three raids", "Slå tre angreb"),
     ("task.wave4", "Beat four raids", "Slå fire angreb"),

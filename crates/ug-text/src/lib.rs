@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+mod attacks;
 mod hints;
 mod household;
 mod kinds;
@@ -27,8 +28,16 @@ pub enum Lang {
 
 /// Key, English, Danish. Sorted by key is not needed.
 type Words = &'static [(&'static str, &'static str, &'static str)];
-const ALL: [Words; 7] =
-    [household::WORDS, kinds::WORDS, levels::WORDS, menus::WORDS, hints::WORDS, panels::WORDS, thoughts::WORDS];
+const ALL: [Words; 8] = [
+    attacks::WORDS,
+    household::WORDS,
+    kinds::WORDS,
+    levels::WORDS,
+    menus::WORDS,
+    hints::WORDS,
+    panels::WORDS,
+    thoughts::WORDS,
+];
 
 fn find(key: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
     static BOOK: OnceLock<HashMap<&'static str, &'static (&'static str, &'static str, &'static str)>> = OnceLock::new();

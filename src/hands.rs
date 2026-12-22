@@ -45,6 +45,8 @@ pub struct Hands {
     /// Where the mouse stays: a place in the world moves over the picture when the camera does.
     on: Option<Deed>,
     pub shots: Vec<String>,
+    /// So many frames more are drawn for a picture just asked for.
+    draws: u32,
     /// The game has been loaded: from now on the seconds count.
     pub go: bool,
 }
@@ -59,11 +61,11 @@ impl Hands {
             }
         }
         steps.sort_by(|a, b| a.0.total_cmp(&b.0));
-        Self { steps: steps.into(), clock: 0.0, out, on: None, shots: Vec::new(), go: false }
+        Self { steps: steps.into(), clock: 0.0, out, on: None, shots: Vec::new(), draws: 0, go: false }
     }
     /// Seconds until the next step, so that long frames may be used till then.
     pub fn next(&self) -> Option<f32> {
-        self.steps.front().map(|s| s.0 - self.clock)
+        if self.draws > 0 { Some(0.0) } else { self.steps.front().map(|s| s.0 - self.clock) }
     }
 }
 
@@ -234,6 +236,7 @@ fn work(
         return;
     }
     hands.clock += time.delta_secs();
+    hands.draws = hands.draws.saturating_sub(1);
     // The mouse arrives in one frame and presses in a later one, as with a person.
     let mut moved = false;
     while hands.steps.front().is_some_and(|s| s.0 <= hands.clock) {
@@ -261,6 +264,7 @@ fn work(
                 if let Some(image) = &screen.image {
                     commands.spawn(Screenshot::image(image.clone())).observe(save_to_disk(hands.out.join(format!("{name}.png"))));
                     hands.shots.push(name);
+                    hands.draws = 3;
                 }
             }
             Deed::Go => {

@@ -27,6 +27,10 @@ impl Make<'_> {
         if mine && row.pay > 0 {
             kind_tip.foot = self.count("card.wage", ug_rooms::wage(&game.rules, c.kind, c.level));
         }
+        // What it does and the red ink say on whose side it is; the card is narrow.
+        if let Some(side) = side {
+            kind_tip.foot = self.text(side);
+        }
         let warn = match () {
             _ if mine && c.life.owed > 0 => self.count("card.owed", c.life.owed),
             _ if !mine && !c.raid.seen.is_empty() => self.count("card.seen", c.raid.seen.len()),
@@ -42,7 +46,7 @@ impl Make<'_> {
         Some(Card {
             icon: kind_key,
             name: self.name(c),
-            kind: side.map_or(kind.clone(), |s| format!("{kind} - {}", self.text(s))),
+            kind: kind,
             level: self.count("card.level", c.level),
             growth: match () {
                 _ if !mine => -1,
@@ -199,13 +203,19 @@ impl Make<'_> {
             _ => "ui.fight".into(),
         };
         let from = self.count("card.attack.level", a.level);
+        let named = format!("attack.{}", a.label);
+        let name = if ug_text::knows(&named) { self.text(&named) } else { a.label.clone() };
         let about = a.status.map_or(String::new(), |s| self.key("status", s));
         Line {
             icon,
-            text: a.label.clone(),
-            right: if ready { harm.abs().to_string() } else { from.clone() },
+            text: name.clone(),
+            right: match harm.abs() {
+                _ if !ready => from.clone(),
+                0 => String::new(),
+                n => n.to_string(),
+            },
             ink: if ready { skin::CREAM } else { skin::SEPIA },
-            tip: Tip { warn: if ready { String::new() } else { from }, ..Tip::new(a.label.clone(), about) },
+            tip: Tip { warn: if ready { String::new() } else { from }, ..Tip::new(name, about) },
         }
     }
 }

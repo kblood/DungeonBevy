@@ -22,6 +22,8 @@ pub(crate) struct Item {
 }
 #[derive(Clone, Debug)]
 pub(crate) struct Said {
+    /// In ug-text; empty for a refusal.
+    pub key: String,
     pub text: String,
     pub born: f32,
 }
@@ -67,11 +69,11 @@ impl Log {
         self.items.insert(0, item);
         self.items.truncate(12);
     }
-    pub fn note(&mut self, now: f32, text: String) {
-        if self.notes.iter().any(|n| n.text == text) {
+    pub fn note(&mut self, now: f32, key: &str, lang: Lang) {
+        if self.notes.iter().any(|n| n.key == key) {
             return;
         }
-        self.notes.push_back(Said { text, born: now });
+        self.notes.push_back(Said { key: key.into(), text: text(lang, key), born: now });
     }
     /// The next hint begins its time when it is shown.
     pub fn next_note(&mut self) {
@@ -80,16 +82,32 @@ impl Log {
             n.born = f32::NEG_INFINITY;
         }
     }
+    /// Nobody needs to be told how to do what is done.
+    pub fn forget(&mut self, tasks: &[(String, bool)]) {
+        let first = self.notes.front().map(|n| n.key.clone());
+        let done = |hint: &str| {
+            let task = hint.strip_prefix("hint.").unwrap_or(hint);
+            // The others come only when it is done.
+            let how = ["dig", "vault", "den", "larder", "gate", "study"].contains(&task);
+            how && tasks.iter().any(|(key, done)| *done && key.strip_prefix("task.") == Some(task))
+        };
+        self.notes.retain(|n| !done(&n.key));
+        if let Some(n) = self.notes.front_mut().filter(|n| Some(&n.key) != first.as_ref()) {
+            n.born = f32::NEG_INFINITY;
+        }
+    }
     /// Lets go of what is old. True if something has changed.
     pub fn age(&mut self, now: f32) -> bool {
         let before = (self.items.len(), self.notes.len(), self.banner.is_some(), self.refused.is_some());
         self.items.retain(|i| now - i.born < if i.urgent { SEAL * 1.5 } else { SEAL });
+        let waits = self.notes.len() > 1;
         if let Some(n) = self.notes.front_mut() {
             if n.born == f32::NEG_INFINITY {
                 n.born = now;
             }
-            // Time to read it twice.
-            if now - n.born > 12.0 + n.text.chars().count() as f32 / 7.0 {
+            // Time to read it twice; once, when the next one waits.
+            let long = 12.0 + n.text.chars().count() as f32 / 7.0;
+            if now - n.born > if waits { long / 2.0 } else { long } {
                 self.next_note();
             }
         }
@@ -126,11 +144,11 @@ impl Log {
                 self.tell(now, &key, key.clone(), text(lang, &key), urgent, Some(at), None);
             }
             Event::Say(row) => {
-                let said = |t: &Then| if let Then::Say(k) = t { Some(text(lang, k)) } else { None };
-                let lines: Vec<String> =
+                let said = |t: &Then| if let Then::Say(k) = t { Some(k.clone()) } else { None };
+                let keys: Vec<String> =
                     w.story.rows.get(usize::from(row)).map(|r| r.then.iter().filter_map(said).collect()).unwrap_or_default();
-                for line in lines {
-                    self.note(now, line);
+                for key in keys {
+                    self.note(now, &key, lang);
                 }
             }
             Event::WaveComes { wave, size, .. } => {
@@ -184,7 +202,7 @@ impl Log {
             Event::DoorBroken(at) if w.map[at].owner == me => {
                 self.tell(now, "DoorBroken", "door.Wood".into(), text(lang, "news.DoorBroken"), true, Some(at), None);
             }
-            Event::Refused(k, why) if k == me => self.refused = Some(Said { text: text(lang, &key("why", why)), born: now }),
+            Event::Refused(k, why) if k == me => self.refused = Some(Said { key: String::new(), text: text(lang, &key("why", why)), born: now }),
             Event::Whim { who, what, whom } => {
                 use Whim::*;
                 let ours = w.creatures.get(who).is_some_and(|c| c.keeper == me);

@@ -7,7 +7,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
-use ug_canvas::{Banner, Bar, Bubble, Card, NewsList, Note, Plot, Sheet, Tasks, Top, Town};
+use ug_canvas::{Banner, Bar, Bubble, Card, Guide, NewsList, Note, Plot, Sheet, Tasks, Top, Town};
 
 /// From the back to the front; the numbers are places in [`Panes::all`].
 #[derive(Component, Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,15 +20,27 @@ pub(crate) enum Board {
     Town,
     Card,
     Note,
+    Guide,
     Banner,
     Tip,
 }
-pub(crate) const BOARDS: [Board; 10] =
-    [Board::Top, Board::Tasks, Board::News, Board::Plot, Board::Bar, Board::Town, Board::Card, Board::Note, Board::Banner, Board::Tip];
+pub(crate) const BOARDS: [Board; 11] = [
+    Board::Top,
+    Board::Tasks,
+    Board::News,
+    Board::Plot,
+    Board::Bar,
+    Board::Town,
+    Board::Card,
+    Board::Note,
+    Board::Guide,
+    Board::Banner,
+    Board::Tip,
+];
 impl Board {
     /// The mouse goes through these.
     fn airy(self) -> bool {
-        matches!(self, Board::Banner | Board::Tip)
+        matches!(self, Board::Guide | Board::Banner | Board::Tip)
     }
 }
 
@@ -42,6 +54,7 @@ pub(crate) enum Model {
     Town(Town<Do>),
     Card(Box<Card<Do>>),
     Note(Note<Do>),
+    Guide(Guide),
     Banner(Banner),
     Tip(Bubble),
 }
@@ -56,6 +69,7 @@ impl Model {
             Model::Town(m) => m.draw(s),
             Model::Card(m) => m.draw(s),
             Model::Note(m) => m.draw(s),
+            Model::Guide(m) => m.draw(s),
             Model::Banner(m) => m.draw(s),
             Model::Tip(m) => m.draw(s),
         }
@@ -143,7 +157,7 @@ impl Panes {
         let size = |b: Board| self.pane(b).map_or((0, 0), |p| (p.wide(), p.high()));
         let (top, tasks, plot, bar, town, card) =
             (size(Board::Top), size(Board::Tasks), size(Board::Plot), size(Board::Bar), size(Board::Town), size(Board::Card));
-        let (note, banner, tip) = (size(Board::Note), size(Board::Banner), size(Board::Tip));
+        let (note, guide, banner, tip) = (size(Board::Note), size(Board::Guide), size(Board::Banner), size(Board::Tip));
         let town_x = ((w - town.0) / 2).max(top.0 + 6).min(w - town.0 - 2);
         let card_x = w - card.0 - 2;
         let below = 2 + top.1.max(town.1) + 4;
@@ -161,6 +175,7 @@ impl Panes {
                 Board::Town => IVec2::new(town_x, 2),
                 Board::Card => IVec2::new(card_x, if town_x + town.0 > card_x { below } else { 2 }),
                 Board::Note => IVec2::new(note_x.max(2), below),
+                Board::Guide => IVec2::new(2 + plot.0 + 2, h - bar.1 - guide.1 - 5),
                 Board::Banner => IVec2::new((w - banner.0) / 2, h / 4 + 14),
                 Board::Tip => {
                     let m = mouse.unwrap_or(IVec2::new(w / 2, h / 2));

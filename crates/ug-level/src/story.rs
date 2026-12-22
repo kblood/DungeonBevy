@@ -352,6 +352,7 @@ pub fn tasks(story: &mut Story, waves: u16) {
     task("task.larder".into(), has(RoomKind::Larder, 4));
     task("task.gate".into(), flag(FLAG_GATE, 1));
     task("task.creature".into(), When::Creatures { keeper: ME, at_least: 1 });
+    task("task.study".into(), has(RoomKind::Study, 4));
     task("task.wave1".into(), When::Waves(1));
     task("task.captive".into(), flag(FLAG_CAPTIVES, 1));
     task(format!("task.wave{waves}"), When::Waves(waves));
@@ -367,6 +368,8 @@ pub fn hints(story: &mut Story, rules: &Rules) {
     say(story, vec![has(RoomKind::Vault, 4)], "hint.den");
     say(story, vec![has(RoomKind::Den, 4)], "hint.larder");
     say(story, vec![When::After(secs(80)), not_yet(FLAG_GATE)], "hint.gate");
+    say(story, vec![has(RoomKind::Larder, 4), creature()], "hint.study");
+    say(story, vec![has(RoomKind::Forge, 4)], "hint.forge");
     say(story, vec![creature()], "hint.creature");
     say(story, vec![creature(), When::After(secs(240))], "hint.train");
     say(story, vec![When::After(omen)], "hint.wave_soon");

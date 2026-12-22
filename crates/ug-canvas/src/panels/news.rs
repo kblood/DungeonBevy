@@ -60,7 +60,7 @@ pub struct Note<A> {
 }
 impl<A: Clone> Note<A> {
     pub fn draw(&self, s: &mut Sheet<A>) {
-        let lines = wrap(&self.text, 226);
+        let lines = wrap(&self.text, 218);
         let (w, h) = (264, (lines.len() as i32 * LINE + 14).max(32));
         s.begin(w, h);
         let all = s.canvas.whole();
@@ -104,9 +104,12 @@ impl Banner {
 pub struct Tasks {
     pub title: String,
     pub rows: Vec<(String, bool)>,
+    /// For each row: how to do it.
+    pub tips: Vec<Tip>,
 }
 impl Tasks {
     pub fn draw<A>(&self, s: &mut Sheet<A>) {
+        let next = self.rows.iter().position(|r| !r.1);
         let wide = self.rows.iter().map(|r| width(&r.0) + 15).max().unwrap_or(0).max(width(&self.title));
         s.begin(wide + 16, 19 + self.rows.len() as i32 * 11);
         let all = s.canvas.whole();
@@ -115,11 +118,46 @@ impl Tasks {
         c.text(8, 5, &self.title, 1, skin::RUST);
         for (i, (text, done)) in self.rows.iter().enumerate() {
             let y = 16 + i as i32 * 11;
+            if next == Some(i) {
+                c.rect(Area::new(5, y - 2, all.w - 10, 11), [255, 240, 190, 110]);
+            }
             c.frame(Area::new(8, y - 1, 9, 9), skin::SEPIA);
             if *done {
                 skin::put_small(c, 8, y - 2, "ui.done");
             }
             c.text(21, y, text, 1, if *done { [146, 116, 78, 255] } else { skin::SEPIA });
+        }
+        for (i, tip) in self.tips.iter().enumerate() {
+            s.hit(Area::new(4, 14 + i as i32 * 11, all.w - 8, 11), None, None, tip.clone());
+        }
+    }
+}
+
+/// What the tool in hand does, above the bar. The mouse goes through it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Guide {
+    pub icon: String,
+    pub title: String,
+    pub text: String,
+    /// Why it will not work, in red.
+    pub warn: String,
+}
+impl Guide {
+    pub fn draw<A>(&self, s: &mut Sheet<A>) {
+        let lines = wrap(&self.text, 300);
+        let warn = if self.warn.is_empty() { Vec::new() } else { wrap(&self.warn, 300) };
+        let wide = lines.iter().chain(&warn).map(|l| width(l)).max().unwrap_or(0).max(width(&self.title));
+        let rows = 1 + (lines.len() + warn.len()) as i32;
+        s.begin(wide + 42, (rows * LINE + 12).max(30));
+        let all = s.canvas.whole();
+        let c = &mut s.canvas;
+        skin::board(c, all);
+        skin::put(c, 8, (all.h - 20) / 2, &self.icon);
+        skin::carved(c, 33, 7, &self.title, 1, skin::BRASS_LIGHT);
+        let mut y = 7;
+        for (line, ink) in lines.iter().map(|l| (l, skin::CREAM)).chain(warn.iter().map(|l| (l, skin::BAD))) {
+            y += LINE;
+            skin::carved(c, 33, y, line, 1, ink);
         }
     }
 }
