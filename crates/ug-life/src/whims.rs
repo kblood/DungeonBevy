@@ -65,9 +65,10 @@ fn free(w: &World, c: &Creature) -> bool {
         && life.last_whim.is_none_or(|l| l.1 + REST < w.tick)
         && w.state(c.keeper).magic.flag.is_none()
 }
-/// So long nobody of this keeper has had this idea.
+/// So long, or up to twice as long, nobody of this keeper has had this idea: nothing in a home comes by the clock.
 fn rare(w: &World, k: Keeper, what: Whim, ticks: u32) -> bool {
-    !w.creatures.iter().any(|(_, c)| c.keeper == k && c.life.last_whim.is_some_and(|l| l.0 == what && l.1 + ticks > w.tick))
+    let long = |since: u32| since + ticks + ticks / 4 * (since / HZ % 5);
+    !w.creatures.iter().any(|(_, c)| c.keeper == k && c.life.last_whim.is_some_and(|l| l.0 == what && long(l.1) > w.tick))
 }
 /// Nothing but floor between them.
 fn open(map: &Map, from: Pos, to: Pos) -> bool {
