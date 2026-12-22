@@ -106,6 +106,16 @@ pub fn start_with(level: &str, seed: u64, difficulty: Difficulty, rules: &Rules)
     }
     let stock = &mut w.keeper(Keeper(0)).stock;
     stock.gold = stock.gold.saturating_add_signed(gold);
+    // The neighbour is as good a keeper as the heroes are heroes.
+    for k in w.keepers.iter_mut() {
+        if let Some(mind) = &mut k.computer {
+            match difficulty {
+                Difficulty::Easy => (mind.skill, k.stock.gold) = (0, k.stock.gold / 2),
+                Difficulty::Normal => {}
+                Difficulty::Hard => mind.skill = (mind.skill * 3).min(1000),
+            }
+        }
+    }
     paint::furnish(&mut w);
     w.story.flags = vec![0; usize::from(FLAG_FREE) + 8];
     w.town.known = vec![Rumour::Unknown; w.map.cells.len()];

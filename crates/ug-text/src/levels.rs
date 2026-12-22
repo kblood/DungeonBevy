@@ -60,6 +60,46 @@ pub(crate) const WORDS: Words = &[
         "To klaret. Det tredje angreb er det sidste, og de har læst en bog om underverdener. Fyld senge og maver.",
     ),
     (
+        "hint.meadow.hello",
+        "A meadow, some cows, and a town with more heroes than work. You know how it is done by now. They will come eight times.",
+        "En eng, nogle køer og en by med flere helte end arbejde. Du ved, hvordan man gør. De kommer otte gange.",
+    ),
+    (
+        "hint.meadow.deserter",
+        "There is an oathguard at the Hollow Way with his bag packed. Eleven years of porridge, he says. He is on your side now.",
+        "Der står en edsridder ved Hulvejen med pakket taske. Elleve års havregrød, siger han. Nu er han på din side.",
+    ),
+    (
+        "hint.meadow.five",
+        "The town has raised a tax for new swords. The people up there are very cross with you, and they don't even know your name.",
+        "Byen har opkrævet en skat til nye sværd. Folk deroppe er meget vrede på dig, og de kender ikke engang dit navn.",
+    ),
+    (
+        "hint.meadow.last",
+        "One more. They bring the lot this time, and packed lunches. Heal the wounded, and shut what can be shut.",
+        "Én gang til. Denne gang tager de alle med, og madpakker. Læg de sårede i seng, og luk alt, hvad der kan lukkes.",
+    ),
+    (
+        "hint.rival.noise",
+        "A letter from the neighbour: your moldlings make a noise at night. It is always night down here, he adds.",
+        "Et brev fra naboen: dine muldlinger støjer om natten. Det er altid nat hernede, tilføjer han.",
+    ),
+    (
+        "hint.rival.cake",
+        "The neighbour has sent a cake. The goblin who tasted it is still smiling, but he can't stop. No more cake.",
+        "Naboen har sendt en kage. Gnavtrolden, der smagte på den, smiler stadig, men han kan ikke holde op. Ikke mere kage.",
+    ),
+    (
+        "hint.rival.quits",
+        "A coilmaw has left the neighbour's service. He pays in buttons, it says. It would like a bed with you.",
+        "Et ringgab har sagt op hos naboen. Han betaler med knapper, siger det. Det vil gerne have en seng hos dig.",
+    ),
+    (
+        "hint.rival.sorry",
+        "Somebody is hitting your Ember. If it is the neighbour, it is not about the noise any more.",
+        "Nogen slår på din Glød. Er det naboen, handler det ikke længere om støjen.",
+    ),
+    (
         "hint.whisper.hall",
         "Look east: across the river stands a hall with a vault in it, heaped with painted plaster. The town must hear of it.",
         "Se mod øst: på den anden side af floden ligger en sal med et skatkammer fuldt af malet gips. Det skal byen høre om.",

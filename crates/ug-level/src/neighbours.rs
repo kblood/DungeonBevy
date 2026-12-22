@@ -5,6 +5,7 @@ use ug_contract::*;
 
 const ME: Keeper = Keeper(0);
 const OTHER: Keeper = Keeper(1);
+const HOLLOW_WAY: Tile = Tile::new(20, 38);
 
 pub fn make(seed: u64, rules: &Rules) -> World {
     let mut b = Brush::new(seed, 48, 48, rules);
@@ -35,7 +36,7 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     }
     b.sleeper("gloop", 2, (9, 11));
     b.mirror = false;
-    b.gate(Tile::new(20, 38), ME);
+    b.gate(HOLLOW_WAY, ME);
     b.gate(Tile::new(27, 9), OTHER);
     let cores = [(ME, Tile::new(10, 39)), (OTHER, Tile::new(37, 8))];
     for (k, at) in cores {
@@ -50,10 +51,20 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     let mut w = b.w;
     w.keeper(OTHER).computer = Some(Rival { skill: 200, ..Rival::default() });
     story::tasks(&mut w.story, 3);
-    story::hints(&mut w.story, rules);
+    story::few_hints(&mut w.story, rules);
+    story::say(&mut w.story, vec![When::After(secs(120)), story::not_yet(FLAG_GATE)], "hint.gate");
+    story::say(&mut w.story, vec![story::flag(FLAG_ESCAPED, 1)], "hint.escaped");
     let mut ways: Vec<Tile> = (32..=36).map(|y| Tile::new(11, y)).collect();
     ways.extend((11..=15).map(|y| Tile::new(36, y)));
     story::breach(&mut w.story, rules.base.first_wave, &ways);
-    story::say(&mut w.story, vec![When::After(secs(75))], "hint.rival");
+    let s = &mut w.story;
+    story::say(s, vec![When::After(secs(75))], "hint.rival");
+    // He writes.
+    story::say(s, vec![When::After(secs(230))], "hint.rival.noise");
+    story::say(s, vec![When::After(secs(520))], "hint.rival.cake");
+    let who = vec![("coilmaw".into(), 3)];
+    let quits = vec![Then::Bring { keeper: ME, at: HOLLOW_WAY, who }, Then::Say("hint.rival.quits".into())];
+    story::rule(s, vec![When::After(secs(660)), story::flag(FLAG_GATE, 1)], quits);
+    story::say(s, vec![story::flag(FLAG_CORE_HURT, 20)], "hint.rival.sorry");
     w
 }

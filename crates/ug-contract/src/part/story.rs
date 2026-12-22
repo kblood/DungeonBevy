@@ -67,7 +67,7 @@ pub const FLAG_GATE: u8 = 6;
 pub const FLAG_FIND: u8 = 8;
 /// Set when keeper 0 wakes one of those who sleep in caves (creatures of [`NOBODY`]).
 pub const FLAG_WOKEN: u8 = 12;
-/// Captives of keeper 0 that fell to bones, and those talked round.
+/// Boneguards of keeper 0 there are now, and captives he has talked round.
 pub const FLAG_BONES: u8 = 13;
 pub const FLAG_TURNED: u8 = 14;
 /// 1 while the town knows where the core of keeper 0 is.

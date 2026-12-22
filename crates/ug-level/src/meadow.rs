@@ -1,9 +1,10 @@
 //! One keeper under a quiet meadow, and heroes who come every few minutes.
 
-use crate::{paint::Brush, story};
+use crate::{paint::Brush, story, story::*};
 use ug_contract::*;
 
 const ME: Keeper = Keeper(0);
+const GATE: Tile = Tile::new(15, 20);
 
 pub fn make(seed: u64, rules: &Rules) -> World {
     let mut b = Brush::new(seed, 48, 48, rules);
@@ -46,7 +47,7 @@ pub fn make(seed: u64, rules: &Rules) -> World {
         b.cave(at, find);
     }
     b.sleeper("lanternjaw", 2, (36, 26));
-    b.gate(Tile::new(15, 20), ME);
+    b.gate(GATE, ME);
     b.base(ME, Tile::new(14, 30));
     // The nearest seams shine through the earth.
     for t in b.w.map.tiles() {
@@ -57,7 +58,24 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     b.w.town.next_wave = rules.base.first_wave;
     let mut w = b.w;
     story::tasks(&mut w.story, 8);
-    story::hints(&mut w.story, rules);
+    let s = &mut w.story;
+    say(s, vec![When::After(secs(2))], "hint.meadow.hello");
+    say(s, vec![When::After(secs(25)), not_yet(FLAG_DUG)], "hint.dig");
+    say(s, vec![When::After(secs(80)), not_yet(FLAG_GATE)], "hint.gate");
+    say(s, vec![When::After(secs(210))], "hint.train");
+    say(s, vec![has(RoomKind::Larder, 4), When::Creatures { keeper: ME, at_least: 1 }], "hint.study");
+    say(s, vec![has(RoomKind::Forge, 4)], "hint.forge");
+    few_hints(s, rules);
+    say(s, vec![flag(FLAG_WAVES_COME, 1)], "hint.wave");
+    say(s, vec![When::Waves(1)], "hint.cells");
+    say(s, vec![flag(FLAG_CAPTIVES, 1)], "hint.captive");
+    say(s, vec![flag(FLAG_ESCAPED, 1)], "hint.escaped");
+    // Somebody up there has had enough of porridge.
+    let who = vec![("oathguard".into(), 3)];
+    let deserter = vec![Then::Bring { keeper: ME, at: GATE, who }, Then::Say("hint.meadow.deserter".into())];
+    rule(s, vec![When::Waves(3), flag(FLAG_GATE, 1)], deserter);
+    say(s, vec![When::Waves(5)], "hint.meadow.five");
+    say(s, vec![When::Waves(7)], "hint.meadow.last");
     story::breach(&mut w.story, rules.base.first_wave, &(17..=22).map(|x| Tile::new(x, 31)).collect::<Vec<_>>());
     story::rule(&mut w.story, vec![When::Waves(8)], vec![Then::Win(ME)]);
     w
