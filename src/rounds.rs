@@ -46,6 +46,11 @@ fn go(world: &mut World) {
     }
     let frame = if round == 0 { frame - LOAD } else { frame };
     let nr = round as usize;
+    // Drawing is slow without a card, and not what is tried here.
+    let draws = frame.is_multiple_of(8);
+    for mut camera in world.query::<&mut Camera>().iter_mut(world) {
+        camera.is_active = draws;
+    }
     match frame {
         1 => {
             world.write_message(StartGame { level: LEVELS[nr % 4].into(), seed: u64::from(round) + 1 });

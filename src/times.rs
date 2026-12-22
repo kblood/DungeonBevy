@@ -151,6 +151,10 @@ fn watch(world: &mut World, side: &str, owners: &[(&'static str, usize, usize)],
             .collect();
         for (key, name, ours) in found {
             let Some(slot) = graph.systems.get_mut(key) else { continue };
+            // The engine knows these by their type and treats them in its own way.
+            if slot.system_type() == TypeId::of::<ApplyDeferred>() {
+                continue;
+            }
             let spent = Arc::new(AtomicU64::new(0));
             let inner = std::mem::replace(slot, SystemWithAccess::new(Box::new(ApplyDeferred)));
             *slot = SystemWithAccess::new(Box::new(Timed { inner, spent: spent.clone() }));

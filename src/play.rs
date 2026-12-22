@@ -92,6 +92,7 @@ struct Run {
     /// Milliseconds of real time between two frames.
     took: Vec<f32>,
     last: Option<Instant>,
+    began: Instant,
     busy: u32,
     /// How many pictures of the scripted person are known.
     seen: usize,
@@ -154,6 +155,7 @@ impl Plugin for PlayPlugin {
                 player: plays.then(|| Player::new(ug_contract::Keeper(0))),
                 took: Vec::new(),
                 last: None,
+                began: Instant::now(),
                 busy: 0,
                 seen: 0,
                 ending: 0,
@@ -307,8 +309,12 @@ fn run(
     }
     if let Some(times) = &mut times {
         times.on = since > 2 * WARM && run.ending == 0;
-        // The processor is also the graphics card: let it finish the picture before.
-        std::thread::sleep(Duration::from_millis(12));
+        // Without a card the processor draws too, and that takes ten times as long as all the rest: only every fourth frame is drawn,
+        // and it gets some time to finish.
+        for mut camera in &mut cameras {
+            camera.is_active = since.is_multiple_of(4) || !times.on;
+        }
+        std::thread::sleep(Duration::from_millis(8));
     }
 
     let now = Instant::now();
@@ -323,7 +329,9 @@ fn run(
     run.clock += run.step;
     let next = (run.taken + 1) as f32 * run.every;
     let due = run.clock + 0.001 >= next;
-    let over = run.clock > run.seconds + 0.001;
+    // Long enough for the table, even on a slow computer.
+    let late = run.times && run.began.elapsed() > Duration::from_secs(80);
+    let over = run.clock > run.seconds + 0.001 || late;
     if due && !over && run.times {
         (run.taken, run.whom) = (run.taken + 1, None);
     } else if due
