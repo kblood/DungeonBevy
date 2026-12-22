@@ -11,6 +11,7 @@ mod kinds;
 mod menus;
 mod names;
 mod panels;
+mod thoughts;
 
 pub use names::name;
 
@@ -25,7 +26,7 @@ pub enum Lang {
 
 /// Key, English, Danish. Sorted by key is not needed.
 type Words = &'static [(&'static str, &'static str, &'static str)];
-const ALL: [Words; 5] = [household::WORDS, kinds::WORDS, menus::WORDS, hints::WORDS, panels::WORDS];
+const ALL: [Words; 6] = [household::WORDS, kinds::WORDS, menus::WORDS, hints::WORDS, panels::WORDS, thoughts::WORDS];
 
 fn find(key: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
     static BOOK: OnceLock<HashMap<&'static str, &'static (&'static str, &'static str, &'static str)>> = OnceLock::new();

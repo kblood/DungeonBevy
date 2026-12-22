@@ -3,6 +3,7 @@
 use crate::{
     mood, needs,
     plans::{fail, finish, look, room_for},
+    whims,
 };
 use ug_contract::*;
 
@@ -57,7 +58,8 @@ pub fn stay(w: &mut World, rules: &Rules, id: CreatureId, second: bool, out: &mu
             }
             Act::Sleep
         }
-        Plan::Wander => return loiter(w, id, over),
+        Plan::Wander => return loiter(w, rules, id, over),
+        Plan::Whim => return,
         Plan::Rally => {
             if w.state(c.keeper).magic.flag.is_none() {
                 return finish(w, id, Act::Stand);
@@ -143,7 +145,7 @@ fn eat(w: &mut World, id: CreatureId, over: bool) {
 }
 
 /// Nothing to do: looks about, and greets whoever has nothing to do either.
-fn loiter(w: &mut World, id: CreatureId, over: bool) {
+fn loiter(w: &mut World, rules: &Rules, id: CreatureId, over: bool) {
     let tick = w.tick;
     if over {
         return finish(w, id, Act::Stand);
@@ -176,9 +178,15 @@ fn loiter(w: &mut World, id: CreatureId, over: bool) {
     c.does(Act::Cheer, tick);
     // Company is half the cure against boredom.
     c.life.bored = c.life.bored.saturating_sub(100);
+    let friends = &rules.kind(c.kind).friends;
     if let Some(o) = w.creatures.get_mut(other) {
         look(o, at);
         o.does(Act::Cheer, tick);
         o.life.bored = o.life.bored.saturating_sub(100);
+        if friends.contains(&o.kind) {
+            for id in [id, other] {
+                whims::feel(w, rules, id, Reason::Company, 60, secs(60));
+            }
+        }
     }
 }

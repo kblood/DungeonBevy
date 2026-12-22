@@ -14,7 +14,7 @@ fn activity(c: &Creature) -> usize {
         Driver::Life => match c.life.plan {
             Plan::Train | Plan::Study | Plan::Craft | Plan::Guard | Plan::Pray | Plan::Rally => 0,
             Plan::Sleep | Plan::Eat | Plan::Bathe | Plan::FindBed | Plan::FetchPay => 2,
-            Plan::Idle | Plan::Wander | Plan::Leave => 3,
+            Plan::Idle | Plan::Wander | Plan::Leave | Plan::Whim => 3,
         },
         _ => 3,
     }

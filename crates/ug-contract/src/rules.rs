@@ -196,6 +196,9 @@ pub struct KindRow {
     pub likes: Option<RoomKind>,
     /// Bad neighbours.
     pub dislikes: Vec<KindId>,
+    /// Good company.
+    #[serde(default)]
+    pub friends: Vec<KindId>,
     /// What it wants to see before it comes through a gate: room and tiles.
     pub wants: Vec<(RoomKind, u16)>,
     /// How likely it is among those who would come; 0 never.

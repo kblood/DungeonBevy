@@ -1,12 +1,15 @@
 //! Which plan: every plan gets points, the best one that has a place wins. What it does now has a bonus, so nobody dithers.
 
-use crate::{feels, needs::FURIOUS, places::Book, plans};
+use crate::{feels, needs::FURIOUS, places::Book, plans, whims};
 use ug_contract::*;
 
 /// Under this mood it grumbles and works less gladly.
 const GRUMBLES: u16 = 400;
 /// So long furious, and it goes.
 const PATIENCE: u32 = secs(30);
+/// Between the warning and the leaving, and how long a warning counts.
+const NOTICE: u32 = secs(40);
+const FORGETS: u32 = secs(300);
 /// Paydays without pay before it goes.
 const MISSED: u8 = 3;
 /// A plan is kept at least so long, unless something matters much more.
@@ -19,7 +22,7 @@ fn ramp(x: i32, low: i32, high: i32) -> u32 {
     ((x - low).clamp(0, high - low) * 1000 / (high - low)) as u32
 }
 
-pub fn think(w: &mut World, rules: &Rules, book: &mut Book, id: CreatureId) {
+pub fn think(w: &mut World, rules: &Rules, book: &mut Book, id: CreatureId, out: &mut Vec<Event>) {
     book.open(w);
     let tick = w.tick;
     let mut dice = w.dice(Stream::Life, id.0);
@@ -36,7 +39,12 @@ pub fn think(w: &mut World, rules: &Rules, book: &mut Book, id: CreatureId) {
     // What does not wait for any weighing up.
     // With gold in the vault it fetches its pay instead.
     let unpaid = life.missed >= MISSED && life.owed > w.state(c.keeper).stock.gold;
-    let fed_up = feels(kind, c.keeper) && (unpaid || angry_for(life, tick) > PATIENCE);
+    let mut fed_up = feels(kind, c.keeper) && (unpaid || angry_for(life, tick) > PATIENCE);
+    if fed_up && now != Plan::Leave && (life.warned_at == 0 || life.warned_at + FORGETS < tick) {
+        // First it says so, before the Ember; then its keeper has some time to make up for it.
+        return whims::warn(w, rules, id, out);
+    }
+    fed_up &= life.warned_at + NOTICE < tick;
     if now == Plan::Leave && (fed_up || life.mood < 2 * FURIOUS) {
         return;
     }

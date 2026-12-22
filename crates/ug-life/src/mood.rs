@@ -42,6 +42,8 @@ pub fn answer(w: &mut World, rules: &Rules, id: CreatureId, what: Mood, out: &mu
             life.barred.push((Plan::Sleep, tick + secs(20)));
             (life.plan, life.until, life.think_at) = (Plan::Idle, 0, tick);
         }
+        // Whoever quarrels or plays instead of working stops at once.
+        Mood::Scolded if life.plan == Plan::Whim => (life.plan, life.whim, life.until, life.think_at) = (Plan::Idle, None, 0, tick),
         _ => {}
     }
     if !feels(kind, c.keeper) {

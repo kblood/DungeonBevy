@@ -3,7 +3,7 @@
 use crate::{
     doing,
     places::{self, Book},
-    think,
+    think, whims,
 };
 use ug_contract::*;
 
@@ -20,6 +20,7 @@ pub fn forget(c: &mut Creature, tick: u32) {
     if life.plan != Plan::Idle || life.place.is_some() {
         (life.plan, life.place, life.there, life.meal) = (Plan::Idle, None, false, None);
     }
+    life.whim = None;
     life.until = 0;
     life.think_at = tick;
     if c.driver == Driver::Fight {
@@ -31,11 +32,12 @@ pub fn forget(c: &mut Creature, tick: u32) {
     }
 }
 
-fn stop(c: &mut Creature) {
+pub fn stop(c: &mut Creature) {
     c.halt();
     c.walk.hurry = 0;
     c.spot = None;
     (c.life.place, c.life.there, c.life.meal) = (None, false, None);
+    (c.life.whim, c.life.whom) = (None, None);
 }
 
 /// Stands about for so long.
@@ -99,7 +101,7 @@ pub fn begin(w: &mut World, rules: &Rules, book: &mut Book, id: CreatureId, plan
     let Some(c) = w.creatures.get(id) else { return false };
     let (wish, mut meal) = (c.life.asked_room, None);
     let place = match plan {
-        Plan::Idle => None,
+        Plan::Idle | Plan::Whim => None,
         // Without a bed where it stands.
         Plan::Sleep => c.life.bed.filter(|b| w.links.joined(&w.map, c.traveller(rules), c.tile(), *b)).or(Some(c.tile())),
         Plan::Eat => places::meal(w, rules, book, c).map(|(food, t)| {
@@ -170,7 +172,7 @@ fn stint(plan: Plan, dice: &mut Dice) -> u32 {
         Plan::Pray | Plan::Bathe => about(15, 30),
         Plan::Wander => about(3, 9),
         Plan::Rally => u32::MAX / 2,
-        Plan::Leave => 0,
+        Plan::Leave | Plan::Whim => 0,
     }
 }
 
@@ -184,13 +186,16 @@ pub fn drive(w: &mut World, rules: &Rules, book: &mut Book, id: CreatureId, seco
     if c.act == Act::Rise && c.act_since + secs(1) + HZ / 2 > tick {
         return;
     }
-    let calm = !matches!(c.life.plan, Plan::Eat | Plan::Sleep | Plan::Leave);
+    let calm = !matches!(c.life.plan, Plan::Eat | Plan::Sleep | Plan::Leave | Plan::Whim);
     if c.life.joy > 0 && calm {
         let cheers = std::mem::take(&mut c.life.joy) > tick;
         if cheers {
             rest(w, id, secs(2), Act::Cheer);
             return;
         }
+    }
+    if c.life.plan == Plan::Whim {
+        return whims::drive(w, rules, id, out);
     }
     let (keeper, life) = (c.keeper, &c.life);
     let busy = life.there
@@ -201,7 +206,7 @@ pub fn drive(w: &mut World, rules: &Rules, book: &mut Book, id: CreatureId, seco
     let due = tick >= life.think_at;
     // Only the flag wakes a sleeper.
     if due && (!busy || sleeps && w.state(keeper).magic.flag.is_some()) {
-        think::think(w, rules, book, id);
+        think::think(w, rules, book, id, out);
     }
     let Some(c) = w.creatures.get_mut(id) else { return };
     if c.life.there {

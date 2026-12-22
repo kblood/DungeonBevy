@@ -216,4 +216,23 @@ pub fn quarrels(rules: &mut Rules) {
         rules.kinds[usize::from(a.0)].dislikes.push(b);
         rules.kinds[usize::from(b.0)].dislikes.push(a);
     }
+    for (one, other) in [
+        ("boneclerk", "hexcrow"),
+        ("candlewraith", "graveknight"),
+        ("gloop", "lanternjaw"),
+        ("goblin", "kobold"),
+        ("cinderhound", "slagmaw"),
+        ("cinderhound", "gravelback"),
+        ("anvilhorn", "kobold"),
+        ("rotcap", "gloop"),
+        ("mirebelly", "chestnapper"),
+        ("ironhusk", "gravelback"),
+        ("skitterloom", "gloomwing"),
+        ("coilmaw", "mirebelly"),
+        ("graveknight", "hollowregent"),
+    ] {
+        let (Some(a), Some(b)) = (rules.find(one), rules.find(other)) else { continue };
+        rules.kinds[usize::from(a.0)].friends.push(b);
+        rules.kinds[usize::from(b.0)].friends.push(a);
+    }
 }

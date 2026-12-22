@@ -105,14 +105,16 @@ fn dropped_in_the_study_it_studies_and_the_flag_calls_it_away() {
 }
 
 #[test]
-fn unpaid_three_times_it_walks_out_of_the_gate() {
+fn unpaid_three_times_it_warns_and_then_walks_out_of_the_gate() {
     let (mut w, rules) = hall();
     room(&mut w, RoomKind::Gate, &[(8, 3)]);
     w.keeper(ME).stock.gold = 0;
     let id = add(&mut w, &rules, "rotcap", 3, 2);
     let life = &mut w.creatures.get_mut(id).unwrap().life;
     (life.owed, life.missed) = (90, 3);
-    let out = live(&mut w, &rules, secs(20));
+    let out = live(&mut w, &rules, secs(30));
+    assert!(out.contains(&Event::Whim { who: id, what: Whim::Warn, whom: None }) && !w.creatures.is_empty(), "it warns first");
+    let out = live(&mut w, &rules, secs(50));
     assert!(out.contains(&Event::Left(id, ME)));
     assert!(w.creatures.is_empty());
 }

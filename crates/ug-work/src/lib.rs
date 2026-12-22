@@ -73,6 +73,11 @@ fn on_duty(w: &mut World, rules: &Rules, board: &mut Board, id: CreatureId, out:
     if c.body.has(Status::Stun) || c.act == Act::Rise && tick.wrapping_sub(c.act_since) < HZ {
         return;
     }
+    if c.life.joy > tick {
+        c.halt();
+        c.does(Act::Cheer, tick);
+        return;
+    }
     let keeper = c.keeper;
     c.work.avoid.retain(|a| a.1 > tick);
     c.walk.hurry = if c.body.has(Status::Scolded) { 1350 } else { 0 };

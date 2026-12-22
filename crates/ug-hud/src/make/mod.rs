@@ -3,6 +3,7 @@
 mod bar;
 mod card;
 mod lists;
+mod thought;
 mod top;
 mod world;
 

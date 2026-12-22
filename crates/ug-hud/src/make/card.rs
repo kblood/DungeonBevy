@@ -55,7 +55,10 @@ impl Make<'_> {
             health: c.body.health.max(0) * 1000 / c.body.full.max(1),
             health_text: format!("{}/{}", c.body.health.max(0), c.body.full),
             statuses: self.signs(c),
-            doing: self.doing(c),
+            doing: match self.thought(id, c) {
+                thought if thought.is_empty() => self.doing(c),
+                thought => format!("{}. \"{thought}\"", self.doing(c)),
+            },
             mood: feels.then(|| {
                 let word = match c.life.mood {
                     0..200 => "furious",
@@ -127,7 +130,7 @@ impl Make<'_> {
             Driver::Raid if c.raid.vault.is_some() => "plan.raid.gold",
             Driver::Raid => "plan.raid",
             Driver::Life if c.life.plan == Plan::Sleep && !c.life.there => "plan.FindBed",
-            Driver::Life => return self.key("plan", c.life.plan),
+            Driver::Life => return c.life.whim.map_or_else(|| self.key("plan", c.life.plan), |whim| self.key("whim", whim)),
             Driver::Work => match c.work.task {
                 None => "work.none",
                 Some(Task::Dig(_)) => "work.Dig",

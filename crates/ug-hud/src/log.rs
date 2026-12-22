@@ -3,7 +3,7 @@
 
 use std::collections::{BTreeMap, VecDeque};
 use ug_canvas::Banner;
-use ug_contract::{Creature, CreatureId, Event, Goods, KindId, News, Then, Tile};
+use ug_contract::{Creature, CreatureId, Event, Goods, HEROES, KindId, News, Then, Tile, Whim};
 use ug_text::{Lang, key, name, text, with};
 use ug_view::Game;
 
@@ -185,6 +185,17 @@ impl Log {
                 self.tell(now, "DoorBroken", "door.Wood".into(), text(lang, "news.DoorBroken"), true, Some(at), None);
             }
             Event::Refused(k, why) if k == me => self.refused = Some(Said { text: text(lang, &key("why", why)), born: now }),
+            Event::Whim { who, what, whom } => {
+                use Whim::*;
+                let ours = w.creatures.get(who).is_some_and(|c| c.keeper == me);
+                let seen = w.creatures.get(who).is_some_and(|c| c.keeper == HEROES && game.sees(c.tile()));
+                let tells = matches!(what, Warn | Pinch | Catch | Quarrel) && ours || matches!(what, Astray | Rescue | Scout | Retreat | DigPast) && seen;
+                if !tells {
+                    return false;
+                }
+                let other = whom.map_or_else(String::new, |o| person(self, o).0);
+                one(self, &format!("{what:?}"), who, matches!(what, Warn | Scout), &[("other", &other)]);
+            }
             _ => return false,
         }
         true

@@ -47,6 +47,17 @@ pub struct Life {
     pub joy: u32,
     /// Furious since then; 0 for not.
     pub angry_since: u32,
+    /// What it is up to on its own account, see [`Plan::Whim`], and with whom.
+    #[serde(default)]
+    pub whim: Option<Whim>,
+    #[serde(default)]
+    pub whom: Option<CreatureId>,
+    /// The latest one of any kind, also of heroes and fighters, and when: the card tells of it. [`World::whim`] writes it.
+    #[serde(default)]
+    pub last_whim: Option<(Whim, u32)>,
+    /// Has told its keeper that it is about to go.
+    #[serde(default)]
+    pub warned_at: u32,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Plan {
@@ -66,6 +77,55 @@ pub enum Plan {
     Rally,
     /// To the gate and away.
     Leave,
+    /// Something nobody asked for: see [`Whim`].
+    Whim,
+}
+/// What gives them character. Each begins with an [`Event::Whim`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Whim {
+    // ---- at home (ug-life)
+    /// Two that can't stand each other.
+    Quarrel,
+    /// The best blow, in the yard, for whoever looks.
+    ShowOff,
+    /// Looks on and claps.
+    Applaud,
+    /// Tells a story by the Ember; the others listen.
+    Tale,
+    Listen,
+    /// Trots after its favourite.
+    Follow,
+    /// Takes a little out of the vault and hides it.
+    Pinch,
+    /// Has caught one at it.
+    Catch,
+    /// Workers, when a boneguard rises.
+    CheerBones,
+    /// To the Ember, stamping: soon it will leave.
+    Warn,
+    /// Runs to where enemies are.
+    Answer,
+    // ---- in a fight (ug-fight)
+    /// Its friend is down, or it is badly hurt and brave.
+    Rage,
+    /// Too many of them.
+    Panic,
+    /// Takes on whoever beats a hurt friend.
+    Protect,
+    /// The way is full of friends: another way round.
+    Flank,
+    // ---- heroes (ug-invade)
+    /// Has seen enough and runs home to tell.
+    Scout,
+    /// Drags a fallen friend out.
+    Rescue,
+    /// Knows of the trap.
+    AvoidTrap,
+    /// The map of the town was wrong.
+    Astray,
+    /// Through the wall beside a door.
+    DigPast,
+    Retreat,
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Reason {
@@ -82,4 +142,7 @@ pub enum Reason {
     Bored,
     LostFriend,
     Possessed,
+    Quarrelled,
+    /// Good company.
+    Company,
 }

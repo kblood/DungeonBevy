@@ -282,6 +282,12 @@ pub enum Event {
     Over {
         winner: Keeper,
     },
+    /// It has had an idea of its own; with whom or against whom.
+    Whim {
+        who: CreatureId,
+        what: Whim,
+        whom: Option<CreatureId>,
+    },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Why {

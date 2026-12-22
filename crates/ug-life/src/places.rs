@@ -35,6 +35,9 @@ impl Book {
         let meals = w.things.iter().filter(|(id, t)| t.kind == ThingKind::Food && !t.gone && !chosen.contains(id));
         self.food = meals.map(|(id, t)| (id, t.at.tile())).collect();
     }
+    pub fn is_taken(&self, t: Tile) -> bool {
+        self.taken.contains(&t)
+    }
     pub fn take(&mut self, t: Tile) {
         self.taken.insert(t);
     }

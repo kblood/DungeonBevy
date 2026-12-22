@@ -1,10 +1,11 @@
 //! A whole game without a picture:
-//! `cargo match --level neighbours --seed 1 --games 10 --minutes 40 [--two] [--play] [--brief] [--times] [--show] [--assets <dir>]`.
+//! `cargo match --level neighbours --seed 1 --games 10 --minutes 40 [--two] [--play] [--brief] [--times] [--show] [--wits] [--assets <dir>]`.
 //! `--two` lets the computer play the player's side as well, `--play` the scripted person of `ug_sim::player`. Prints one JSON line for
 //! each game; `--brief` a line for each minute and what is broken instead; `--times` what each system costs.
 //! `--most <n>` is how many creatures a keeper can have.
 //! `--fuzz` sends random orders in heaps, sensible and not; `--twin` plays the same game twice side by side, saves and loads the second one
 //! each minute, and tells when they are no longer the same; `--worst <n>` tells of the n longest ticks what took so long.
+//! `--wits` counts what creatures and heroes do on their own account.
 //! `--map <minute>` draws the dungeon every so many minutes. The program fails when a rule of `ug_sim::check` was broken.
 //!
 //! Owner: lane `match`.
@@ -39,6 +40,7 @@ fn main() -> ExitCode {
         let mut events: BTreeMap<String, u32> = BTreeMap::new();
         let mut broken: BTreeMap<String, (u32, u32, String)> = BTreeMap::new();
         let mut times: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
+        let mut wits: BTreeMap<Whim, Vec<u32>> = BTreeMap::new();
         let mut slowest = (0u64, 0u32);
         let mut gates = 0;
         let fuzz = flag("--fuzz").then(|| Fuzz::new(ME));
@@ -102,6 +104,9 @@ fn main() -> ExitCode {
                 if brief {
                     tell(&w, &rules, e);
                 }
+                if let Event::Whim { what, .. } = e {
+                    wits.entry(*what).or_default().push(w.tick / HZ);
+                }
                 let name = format!("{e:?}");
                 *events.entry(name.split(['(', ' ', '{']).next().unwrap_or_default().to_owned()).or_default() += 1;
             }
@@ -133,6 +138,14 @@ fn main() -> ExitCode {
         }
         let sum: u64 = times.values().map(|t| t.0).sum();
         let ran = u64::from(w.tick.max(1));
+        if flag("--wits") {
+            // How often a player can see each of them.
+            println!("wits of seed {seed} in {} minutes:", w.tick / HZ / 60);
+            for (what, when) in &wits {
+                let times: Vec<String> = when.iter().take(12).map(|s| format!("{}:{:02}", s / 60, s % 60)).collect();
+                println!("  {what:?} {} times: {}", when.len(), times.join(" "));
+            }
+        }
         if flag("--times") {
             let mut rows: Vec<_> = times.iter().collect();
             rows.sort_by_key(|r| std::cmp::Reverse(r.1.0));
@@ -219,6 +232,9 @@ fn tell(w: &World, rules: &Rules, e: &Event) {
         Event::DoorBroken(t) => println!("{time} door broken at {},{}", t.x, t.y),
         Event::TrapSprung(_, trap, _) => println!("{time} trap {trap:?}"),
         Event::Alarm(k, _, news) => println!("{time} keeper {} hears {news:?}", k.0),
+        Event::Whim { who, what, whom } if !matches!(what, Whim::Answer | Whim::Applaud) => {
+            println!("{time} {} {} {what:?} {}", kind(who), who.0, whom.map_or("", kind));
+        }
         Event::CoreLost(_) | Event::Over { .. } => println!("{time} {e:?}"),
         _ => {}
     }

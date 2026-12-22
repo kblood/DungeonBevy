@@ -13,6 +13,7 @@ mod needs;
 mod places;
 mod plans;
 mod think;
+mod whims;
 
 #[cfg(test)]
 mod tests;
@@ -26,6 +27,7 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
             continue;
         }
         let id = w.add_creature(rules, new);
+        whims::risen(w, rules, id, out);
         if new.keeper != HEROES {
             out.push(Event::Came(id, new.keeper));
         }
@@ -54,7 +56,11 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
             needs::second(w, rules, id);
         }
         plans::drive(w, rules, &mut book, id, second, out);
+        if second {
+            whims::tend(w, rules, &mut book, id, out);
+        }
     }
+    whims::alarm(w, rules, out);
     needs::news(w, out);
 }
 

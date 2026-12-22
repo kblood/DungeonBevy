@@ -166,6 +166,14 @@ impl World {
         c.driver = c.home(rules);
         self.creatures.add(c)
     }
+    /// Notes and tells what somebody is up to on its own account.
+    pub fn whim(&mut self, who: CreatureId, what: Whim, whom: Option<CreatureId>, out: &mut Vec<Event>) {
+        let tick = self.tick;
+        if let Some(c) = self.creatures.get_mut(who) {
+            (c.life.last_whim, c.life.whom) = (Some((what, tick)), whom);
+            out.push(Event::Whim { who, what, whom });
+        }
+    }
     pub fn add_thing(&mut self, kind: ThingKind, at: Pos, owner: Keeper) -> ThingId {
         self.things.add(Thing { kind, at, was: at, owner, since: self.tick, gone: false })
     }
