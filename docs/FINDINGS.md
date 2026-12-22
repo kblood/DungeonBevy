@@ -2,6 +2,17 @@
 
 Newest round first. `cargo match --level <l> --seed <n> --play --brief` shows the same. Lane match writes here; the lane named fixes it.
 
+## On real machines (18:30)
+Measured with `--smoke` on a busy PC with an RTX 3080 Ti (1280x720), and on GitHub's Windows machine, which has no graphics card.
+
+| Where | Memory | Start |
+|---|---|---|
+| Vulkan, the game's own choice on that card | Flat: 936 MB over 1329 pictures, 996 MB after 97 s of arena | Within seconds |
+| DirectX 12 on the same card | Up to 2 GB while shaders are compiled, then 1.1 GB; no leak seen | About three minutes, four processor cores busy all the time |
+| No graphics card (Microsoft Basic Render Driver) | Grows by about 11 MB a second for as long as it was watched (6 minutes) | World or film after one to two minutes, black or empty until then |
+
+Open: why memory grows without a graphics card, in our code or below it. The long start with DirectX 12 may come from the old shader compiler of Windows (not proven); there is no "loading" sign while it lasts.
+
 ## Round 4 (17:15): some 1200 games of all levels, half of them with nonsense orders
 `--fuzz` sends random orders in heaps, `--twin` plays each game twice and saves and loads the second one every minute, `--worst <n>` tells what
 took so long in the longest ticks. Nothing panics, a loaded game goes on exactly like the one that was saved, and of rounds 1 to 3
