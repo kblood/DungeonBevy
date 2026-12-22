@@ -1,0 +1,48 @@
+name: diag
+on: { push: { branches: ["diag/**"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  win:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: LetOneGo-windows, path: out, run-id: "51093984797", github-token: "${{ github.token }}" }
+      - shell: pwsh
+        timeout-minutes: 9
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          mkdir seen, mesa, vk | Out-Null
+          gh release download --repo pal1000/mesa-dist-win --pattern 'mesa3d-*-release-msvc.7z' --output mesa.7z
+          7z x mesa.7z -omesa | Select-Object -Last 3
+          curl.exe -sSL -o vk.zip https://sdk.lunarg.com/sdk/download/latest/windows/vulkan-runtime-components.zip
+          7z x vk.zip -ovk | Select-Object -Last 3
+          $dll = Get-ChildItem vk -Recurse -Filter vulkan-1.dll | Where-Object FullName -match 'x64' | Select-Object -First 1
+          $icd = Get-ChildItem mesa -Recurse -Filter lvp_icd.x86_64.json | Select-Object -First 1
+          "$($dll.FullName) | $($icd.FullName)"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 600, 420
+          function See($name) {
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $pic = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($pic).CopyFromScreen(0, 0, 0, 0, $pic.Size)
+            $pic.Save("$pwd\seen\$name.png")
+          }
+          $exe = Resolve-Path out/LetOneGo/DungeonBevy.exe
+          function Try-It($name, $words, $wait) {
+            $p = Start-Process $exe -ArgumentList $words -PassThru -RedirectStandardError "seen/$name.txt"
+            Start-Sleep $wait; See $name
+            if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() } else { "$name ended: $($p.ExitCode)" }
+          }
+          $env:WGPU_BACKEND = 'dx12'
+          Try-It 'dx-title' @('--size','960x540') 45
+          Try-It 'dx-meadow' @('--size','960x540','--level','meadow') 60
+          Copy-Item $dll.FullName out/LetOneGo/
+          $env:VK_DRIVER_FILES = $icd.FullName; $env:VK_ICD_FILENAMES = $icd.FullName
+          $env:WGPU_BACKEND = 'vulkan'
+          Try-It 'vk-title' @('--size','960x540') 45
+          Try-It 'vk-meadow' @('--size','960x540','--level','meadow') 60
+          Get-Content seen/vk-title.txt | Select-Object -First 8
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: win, path: seen }
