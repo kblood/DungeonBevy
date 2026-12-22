@@ -5,6 +5,7 @@
 
 #![forbid(unsafe_code)]
 
+mod comfort;
 mod cosy;
 mod floors;
 mod gear;
@@ -15,8 +16,10 @@ mod item;
 mod kit;
 mod layout;
 mod learned;
+mod marvels;
 mod models;
 mod motion;
+mod plenty;
 mod small;
 mod stage;
 mod stern;

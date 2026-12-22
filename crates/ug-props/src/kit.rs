@@ -191,8 +191,20 @@ pub fn mushroom(s: &mut Shape, at: Vec3, h: f32, r: f32, cap: Ink) {
         10,
         &[shade(stalk, 0.8), cap, cap, shade(cap, 1.12), shade(cap, 1.2)],
     );
-    for i in 0..5 {
-        let dot = round(i, 5, r * 0.62) + v(0.0, h * 0.72 + r * 0.56, 0.0);
-        s.ball(at + dot, v(r * 0.15, r * 0.09, r * 0.15), 6, ink(0xFFF3DC));
+    for i in 0..4 {
+        let dot = round(i, 4, r * 0.62) + v(0.0, h * 0.72 + r * 0.56, 0.0);
+        s.taper(at + dot, at + dot * v(1.05, 1.0, 1.05) + v(0.0, r * 0.1, 0.0), r * 0.15, 0.0, 5, ink(0xFFF3DC));
     }
+}
+/// Gold that shines even where no lamp reaches: a thin skin of light over the metal, painted as if a lamp stood to the south.
+pub fn gilded(p: &mut Parts, power: f32) {
+    let mut skin = p.metal.clone();
+    for ((at, n), c) in skin.places.iter_mut().zip(&skin.normals).zip(&mut skin.colours) {
+        let n = Vec3::from(*n);
+        *at = (Vec3::from(*at) + n * 0.004).into();
+        let light = n.dot(v(0.35, 0.75, 0.56)).max(0.0);
+        *c = shade(*c, power * (0.16 + 0.55 * light + 0.9 * light.powi(6)));
+        c[3] = 1.0;
+    }
+    p.spark.add(&skin, Vec3::ZERO, I, 1.0);
 }

@@ -134,21 +134,17 @@ pub fn floor(kind: RoomKind, nr: u8) -> Parts {
                 slab(s, (cut + 1.0) / 2.0, z, (1.0 - cut) / 2.0 - 0.012, 0.188, shade(c, 0.87));
             }
         }
-        RoomKind::Pool => {
-            stones(s, 5, ink(0x1F5E68), |a, b| {
-                let c = [ink(0x3FA7A6), ink(0x2F7F98), ink(0x7CCFBE)][((a * 3 + b * 5 + u32::from(nr)) % 7 % 3) as usize];
-                shade(c, vary(a * 5 + b, 0.08))
-            });
-            let y = 0.14;
-            p.water.quad([v(-1.0, y, 1.0), v(1.0, y, 1.0), v(1.0, y, -1.0), v(-1.0, y, -1.0)], [0.12, 0.62, 0.66, 0.8]);
-        }
+        // The pool has its own: `marvels::pool_tile`.
+        RoomKind::Pool => sheet(s, ink(0x1F5E68)),
         RoomKind::WebNest => {
             stones(s, 2, ink(0x2C2636), |a, b| shade(ink(0x5A4F6A), vary(a * 2 + b, 0.16)));
             // Threads from the middle, with sagging rings between them.
-            let silk = ink(0xDAD4E8);
+            let silk = shade(ink(0xDAD4E8), 0.7);
             let y = TOP + 0.006;
             let spokes = 8;
-            for i in 0..spokes {
+            // A whole web on one tile in three, else torn pieces of one.
+            let whole = [8, 0, 3][usize::from(nr) % 3];
+            for i in 0..whole {
                 let far = round(i, spokes, 1.0);
                 let reach = 0.98 / far.x.abs().max(far.z.abs());
                 thread(s, v(0.0, y, 0.0), far * reach + v(0.0, y, 0.0), 0.012, silk);

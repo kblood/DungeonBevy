@@ -7,14 +7,14 @@ pub fn heap(full: u8, nr: u8) -> Parts {
     let mut p = Parts::default();
     let t = f32::from(full.clamp(1, 5)) / 5.0;
     let seed = u32::from(full) * 10 + u32::from(nr);
-    let (r, h) = (0.34 + 0.6 * t, 0.12 + 0.78 * t * t.sqrt());
+    let (r, h) = (0.5 + 0.56 * t, 0.14 + 0.86 * t * t.sqrt());
     let g = gold();
     let mut hill = Shape::default();
     hill.lathe(
         Vec3::ZERO,
         &[(1.0, 0.0), (0.86, 0.18), (0.66, 0.45), (0.42, 0.72), (0.2, 0.92), (0.0, 1.0)],
         12,
-        &[shade(g, 0.72), shade(g, 0.85), g, shade(g, 1.1), shade(g, 1.2)],
+        &[shade(ink(0xD88A1C), 0.8), ink(0xF0A628), g, shade(g, 1.1), shade(g, 1.2)],
     );
     hill.bend(|q| {
         let lump = 1.0 + 0.13 * (q.x * 5.0 + seed as f32).sin() * (q.z * 4.3 + 1.7 * seed as f32).cos();
@@ -32,7 +32,13 @@ pub fn heap(full: u8, nr: u8) -> Parts {
     };
     for i in 0..6 + u32::from(full) * 4 {
         let (at, turn) = lies(i, 0.15 + 0.95 * chance(seed, i + 20));
-        coin(&mut p.metal, at, turn, 0.075);
+        coin(&mut p.metal, at, turn, 0.085);
+    }
+    // Some of them catch the light.
+    for i in 0..2 + u32::from(full) {
+        let (at, turn) = lies(i + 200, 0.1 + 0.8 * chance(seed, i + 220));
+        let up = turn * v(0.0, 0.05, 0.0);
+        p.glow.taper(at + up * 0.8, at + up, 0.07, 0.06, 7, shade(ink(0xFFD25A), 0.42));
     }
     // Something to look at in the bigger ones.
     if full >= 3 {
@@ -71,6 +77,7 @@ pub fn heap(full: u8, nr: u8) -> Parts {
         }
     }
     p.metal.dusk(0.0, 0.3, 0.7);
+    gilded(&mut p, 0.34);
     p
 }
 pub fn chest(open: bool) -> Parts {
@@ -101,6 +108,7 @@ pub fn chest(open: bool) -> Parts {
     }
     if open {
         p.metal.ball(v(0.0, 0.46, 0.0), v(0.44, 0.2, 0.26), 10, gold());
+        p.glow.ball(v(0.0, 0.46, 0.0), v(0.36, 0.215, 0.2), 10, shade(ink(0xFFC040), 0.14));
         for i in 0..8 {
             coin(&mut p.metal, v(chance(1, i) * 0.7 - 0.35, 0.6, chance(2, i) * 0.4 - 0.2), rz(chance(3, i) - 0.5), 0.07);
         }
@@ -145,6 +153,7 @@ pub fn loose(size: u8) -> Parts {
     }
     p.metal.dusk(0.0, 0.2, 0.75);
     p.solid.soft(42.0);
+    gilded(&mut p, 0.4);
     p
 }
 /// Shiny parcels: gold, a level, a map, a worker. They float, so they are made round their middle.

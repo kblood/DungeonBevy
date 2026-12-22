@@ -164,6 +164,36 @@ pub fn gate_arch() -> Parts {
     }
     p.finish(33)
 }
+/// A column of light over the hole, thin enough to look through.
+pub fn gate_veil() -> Parts {
+    let mut p = Parts::default();
+    let none = [0.0, 0.0, 0.0, 1.0];
+    for (r0, r1, high, c) in [(1.12, 0.8, 2.1, shade(ink(0x5C6CFF), 0.13)), (0.7, 0.34, 2.7, shade(ink(0xC08CFF), 0.17))] {
+        for i in 0..14 {
+            let wave = |i: u32| high * (0.75 + 0.25 * ((i % 14) as f32 * 2.7).sin());
+            let (a, b) = (round(i, 14, 1.0), round(i + 1, 14, 1.0));
+            let q = [a * r0, b * r0, b * r1 + v(0.0, wave(i + 1), 0.0), a * r1 + v(0.0, wave(i), 0.0)];
+            p.spark.quad_of(q, [c, c, none, none]);
+        }
+    }
+    p
+}
+/// Crystals that came through with it.
+pub fn gate_stone(nr: u8) -> Parts {
+    let mut p = Parts::default();
+    let c = [ink(0x9A6CFF), ink(0x5C8CFF)][usize::from(nr) % 2];
+    p.solid.block(v(0.0, 0.08, 0.0), v(0.36, 0.12, 0.3), 0.06, ry(f32::from(nr)), ink(0x4A4668));
+    for i in 0..5u32 {
+        let out = if i == 0 { Vec3::ZERO } else { round(i, 4, 0.2) };
+        let h = if i == 0 { 1.15 } else { 0.4 + 0.35 * chance(34 + u32::from(nr), i) };
+        let r = 0.07 + 0.09 * h;
+        let mut one = Shape::default();
+        one.lathe(Vec3::ZERO, &[(r * 0.7, 0.0), (r, h * 0.65), (0.0, h)], 6, &[shade(c, 0.09), shade(c, 0.3)]);
+        one.grain(i, 0.35);
+        p.glow.add(&one, out + v(0.0, 0.12, 0.0), Quat::from_rotation_arc(Vec3::Y, (Vec3::Y + out * 1.7).normalize()), 1.0);
+    }
+    p.finish(35)
+}
 pub fn mote(nr: u8) -> Parts {
     let mut p = Parts::default();
     let c = [ink(0xB06CFF), ink(0x78B4FF), ink(0xF2D8FF)][usize::from(nr) % 3];

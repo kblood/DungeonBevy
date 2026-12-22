@@ -2,7 +2,7 @@
 
 use crate::item::{Item, Motion, Print, dice, look, pick};
 use crate::kit::{ink, v};
-use crate::layout::{brazier, lamp_warm};
+use crate::layout::{brazier, cage_place, lamp_warm};
 use crate::models::Model;
 use std::collections::BTreeSet;
 use ug_contract::{Ground, HEROES, Latch, NOBODY, Room, RoomKind, Tile};
@@ -45,8 +45,11 @@ pub fn wishes(game: &Game) -> Vec<Small> {
             RoomKind::Cells => {
                 for t in seen(game, room).filter(|t| room.spots.binary_search(t).is_ok()) {
                     let busy = captives.contains(&t);
-                    let item = Item::new(Model::Pallet(pick(t, 40, 3), busy), middle(t), dice(t, 41) * 6.0);
+                    let (walled, yaw) = cage_place(game.map(), room, t);
+                    let item = Item::new(Model::Pallet(pick(t, 40, 3), busy), middle(t), yaw).size(0.92);
                     out.push(Small { tile: t, layer: 0, print: u64::from(busy), item });
+                    let cage = Item::new(Model::Cage(walled, busy), middle(t), yaw);
+                    out.push(Small { tile: t, layer: 1, print: u64::from(busy) << 1 | u64::from(walled), item: cage });
                 }
             }
             _ => {}
@@ -79,7 +82,11 @@ fn heaps(game: &Game, room: &Room, out: &mut Vec<Small>) {
         let high = (left * 3).div_ceil(rest * 2).min(FULL).min(left);
         left -= high;
         if high > 0 && game.sees(t) {
-            let item = Item::new(Model::Heap(high as u8, pick(t, 40, 3)), middle(t), dice(t, 41) * 6.0).moves(Motion::Pop);
+            let mut item = Item::new(Model::Heap(high as u8, pick(t, 40, 3)), middle(t), dice(t, 41) * 6.0).moves(Motion::Pop);
+            // The hoard lights its room, but not with a lamp for every heap.
+            if i % 5 == 0 {
+                item = item.lit(1.7, ink(0xFFC04A), 6.5, 0.5 + 0.12 * high as f32, 0.08);
+            }
             out.push(Small { tile: t, layer: 0, print: high.into(), item });
         }
     }

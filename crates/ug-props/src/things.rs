@@ -189,6 +189,7 @@ fn gate(at: Vec3) -> Vec<Item> {
         Item::new(Model::GateArch, at, look(0.0, 1.0)).lit(1.0, ink(0x9A7CFF), 11.0, 1.7, 0.15),
         Item::new(Model::GateHole, at + v(0.0, 0.05, 0.0), 0.0).moves(Motion::Spin(-0.7)),
     ];
+    out.push(Item::new(Model::GateVeil, at + v(0.0, 0.08, 0.0), 0.0).moves(Motion::Beat(0.45)));
     for i in 0..11u32 {
         let place = round(i * 5, 11, 0.25 + 0.85 * chance(6, i)) + v(0.0, 0.15, 0.0);
         out.push(Item::new(Model::Mote((i % 3) as u8), at + place, i as f32).size(1.2).moves(Motion::Rise(2.6)));

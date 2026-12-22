@@ -121,8 +121,11 @@ pub fn shelf(nr: u8) -> Parts {
             let (w, h) = (0.035 + 0.035 * chance(seed, nr), 0.13 + 0.07 * chance(seed, nr + 100));
             if chance(seed, nr + 200) > 0.13 && y < 1.6 {
                 let lean = if chance(seed, nr + 300) > 0.85 { 0.22 } else { 0.0 };
-                s.block(v(x + w, y + 0.04 + h, 0.04), v(w, h, 0.12), 0.01, rz(lean), cloth(nr * 7 + seed));
-                s.cuboid(v(x + w, y + 0.05 + h * 1.3, 0.162), v(w * 0.9, 0.012, 0.003), rz(lean), gold());
+                s.cuboid(v(x + w, y + 0.04 + h, 0.04), v(w, h, 0.12), rz(lean), cloth(nr * 7 + seed));
+                let (a, b) = (v(x + 0.004, y + 0.04 + h * 1.3, 0.163), v(x + w * 2.0 - 0.004, y + 0.075 + h * 1.3, 0.163));
+                if nr % 2 == 0 && lean == 0.0 {
+                    s.quad([a, v(b.x, a.y, a.z), b, v(a.x, b.y, a.z)], gold());
+                }
             }
             x += w * 2.0 + 0.012;
             k += 1;

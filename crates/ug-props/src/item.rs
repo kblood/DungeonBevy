@@ -27,6 +27,14 @@ pub enum Motion {
     /// The leather of the bellows.
     Breathe,
     Tickle,
+    /// Like a wheel on an axle along its x: radians a second.
+    Roll(f32),
+    /// Like a pendulum: how far, in radians.
+    Swing(f32),
+    /// Water under pressure.
+    Gush,
+    /// Light on water: to and fro, never the same way.
+    Drift,
     Sway,
     /// A leaf of this door: which side it hangs on (1 or -1), and how crooked.
     Leaf(ThingId, f32, f32),

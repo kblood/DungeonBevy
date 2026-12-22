@@ -114,6 +114,16 @@ fn pose(m: &Moving, now: f32) -> Transform {
             to.rotation *= Quat::from_rotation_y(0.2 * (t * 1.1).sin());
         }
         Motion::Sway => to.rotation *= Quat::from_rotation_z(0.02 * (t * 1.1).sin()) * Quat::from_rotation_x(0.016 * (t * 0.83).cos()),
+        Motion::Roll(by) => to.rotation *= Quat::from_rotation_x((t * by).rem_euclid(TAU)),
+        Motion::Swing(far) => to.rotation *= Quat::from_rotation_z(far * (t * 3.1).sin()),
+        Motion::Gush => {
+            to.scale *= Vec3::new(1.0 + 0.04 * (t * 5.3).sin(), 1.0 + 0.06 * (t * 7.9).sin() + 0.04 * (t * 3.1).sin(), 1.0 + 0.04 * (t * 6.1).cos());
+            to.rotation *= Quat::from_rotation_y(0.1 * (t * 0.7).sin());
+        }
+        Motion::Drift => {
+            to.translation += Vec3::new(0.11 * (t * 0.7).sin(), 0.0, 0.11 * (t * 0.53 + 1.0).cos());
+            to.scale *= Vec3::new(1.0 + 0.07 * (t * 0.9).sin(), 1.0, 1.0 + 0.07 * (t * 1.1).cos());
+        }
         Motion::Still | Motion::Leaf(..) | Motion::Trap(..) => {}
     }
     to
@@ -125,7 +135,7 @@ pub(crate) fn stir(time: Res<Time>, rig: Res<Rig>, options: Res<Options>, mut al
     let far = if options.quality == 0 { 18.0 } else { 26.0 } + rig.far;
     for (m, mut at) in &mut all {
         let near = m.home.translation.distance_squared(rig.focus) < far * far;
-        let plain = matches!(m.motion, Motion::Sway | Motion::Bob(_)) && options.quality == 0;
+        let plain = matches!(m.motion, Motion::Sway | Motion::Bob(_) | Motion::Drift | Motion::Swing(_)) && options.quality == 0;
         if (near && !plain) || m.motion == Motion::Pop {
             let to = pose(m, now);
             if *at != to {
