@@ -256,7 +256,9 @@ impl Watch {
             let name = || format!("{} {} of {} ({:?}, {:?})", rules.kind(c.kind).id, id.0, c.keeper.0, c.driver, c.act);
             let at = c.tile();
             let inside = w.map.at(c.walk.at.x.div_euclid(ONE), c.walk.at.y.div_euclid(ONE)).is_some();
-            if c.driver != Driver::Hand && (!inside || !w.map[at].ground.open()) {
+            // Who burrows passes under walls; it has to come up on a floor.
+            let under = c.body.has(Status::Away) && c.fight.thrown.is_some();
+            if c.driver != Driver::Hand && !under && (!inside || !w.map[at].ground.open()) {
                 bad.push(format!("solid: {} stands in {:?} at {},{}", name(), w.map.cells.get(w.map.nr(at)).map(|c| c.ground), at.x, at.y));
             }
             if c.body.full <= 0 || c.body.health > c.body.full || (c.body.health <= 0 && c.about()) {
@@ -269,7 +271,7 @@ impl Watch {
                 bad.push(format!("captive: {} has captive {:?}", name(), c.captive));
             }
             let foe = if let Some(Foe::Creature(f)) = c.fight.foe { w.creatures.get(f).map(|x| (f, x)) } else { None };
-            let foe = foe.filter(|(_, f)| c.about() && (f.captive.is_some() || f.driver == Driver::Hand));
+            let foe = foe.filter(|(_, f)| c.about() && c.fight.blow.is_none() && (f.captive.is_some() || f.driver == Driver::Hand));
             // A blow that has begun falls, also on the place where somebody was a moment ago; so once is nothing.
             if self.lasts("foe", id.0, foe.is_some(), 2)
                 && let Some((foe, f)) = foe
