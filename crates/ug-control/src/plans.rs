@@ -65,10 +65,16 @@ impl Plans {
             game.order(Order::Build { room, from, to });
         }
     }
-    /// Forgets what is drawn in the rectangle; says whether there was any.
-    pub fn wipe(&mut self, from: Tile, to: Tile) -> bool {
+    /// Forgets what is drawn in the rectangle, and its digging, too; says whether there was any.
+    pub fn wipe(&mut self, game: &mut Game, from: Tile, to: Tile) -> bool {
         let before = self.all.len();
-        self.all.retain(|p| !rectangle(p.from, p.to).any(|t| within(t, from, to)));
+        self.all.retain(|p| {
+            let hit = rectangle(p.from, p.to).any(|t| within(t, from, to));
+            if hit {
+                game.order(Order::Mark { from: p.from, to: p.to, on: false });
+            }
+            !hit
+        });
         self.version += u32::from(self.all.len() != before);
         self.all.len() != before
     }

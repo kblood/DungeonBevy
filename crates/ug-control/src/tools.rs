@@ -169,7 +169,7 @@ fn finish(game: &mut Game, plans: &mut Plans, task: Task, from: Tile, to: Tile) 
             let mine: Vec<Tile> = devices(&game.sim, game.me, from, to).map(|(t, _)| t).collect();
             // A click on a trap alone shall not be answered with "no room there".
             let rooms = game.sim.rooms.iter().any(|(_, r)| r.owner == game.me && r.tiles.iter().any(|t| within(*t, from, to)));
-            let wiped = plans.wipe(from, to);
+            let wiped = plans.wipe(game, from, to);
             if rooms || mine.is_empty() && !wiped {
                 game.order(Order::Sell { from, to });
             }
