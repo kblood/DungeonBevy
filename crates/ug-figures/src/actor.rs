@@ -3,10 +3,12 @@
 use crate::{
     cast::{Cast, Role},
     choice::{Clip, Pace, Want, fade},
+    flesh::{Flesh, Skin, Skins},
 };
 use bevy::{
     gltf::GltfMaterialName,
     light::NotShadowCaster,
+    mesh::MeshTag,
     prelude::*,
     world_serialization::{WorldAssetRoot, WorldInstanceReady},
 };
@@ -34,60 +36,17 @@ pub struct Actor {
 }
 struct Piece {
     entity: Entity,
-    own: Handle<StandardMaterial>,
-    glows: bool,
+    paint: Paint,
+}
+enum Paint {
+    /// Cloth, hide, bone; or metal. One of the shared materials.
+    Body(Handle<Flesh>),
+    /// Eyes and flames, with the material of the model.
+    Glow(Handle<StandardMaterial>),
 }
 /// On the child with the model: whose it is.
 #[derive(Component)]
 pub struct Holder(pub Entity);
-
-/// What a body looks like. All but `Own` are a few materials shared by all.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub enum Skin {
-    #[default]
-    Own,
-    Struck,
-    Cold,
-    /// Half see-through.
-    Faint,
-    /// Withers: 0 to 2.
-    Grey(u8),
-}
-#[derive(Resource)]
-pub struct Skins {
-    struck: Handle<StandardMaterial>,
-    cold: Handle<StandardMaterial>,
-    faint: Handle<StandardMaterial>,
-    grey: [Handle<StandardMaterial>; 3],
-}
-
-pub fn skins(mut commands: Commands, mut materials: ResMut<Assets<StandardMaterial>>) {
-    // The colour of a corner is multiplied with `base`; what shall look pale gets light of its own on top.
-    let mut skin = |base: [f32; 3], own: [f32; 3]| {
-        materials.add(StandardMaterial {
-            base_color: Color::linear_rgb(base[0], base[1], base[2]),
-            emissive: LinearRgba::rgb(own[0], own[1], own[2]),
-            perceptual_roughness: 0.85,
-            double_sided: true,
-            cull_mode: None,
-            ..default()
-        })
-    };
-    let struck = skin([1.0, 0.85, 0.8], [0.42, 0.3, 0.22]);
-    let cold = skin([0.5, 0.75, 1.1], [0.02, 0.07, 0.16]);
-    let grey = [
-        skin([0.72, 0.74, 0.78], [0.02, 0.02, 0.022]),
-        skin([0.45, 0.48, 0.52], [0.04, 0.042, 0.046]),
-        skin([0.22, 0.24, 0.27], [0.07, 0.074, 0.08]),
-    ];
-    let faint = materials.add(StandardMaterial {
-        base_color: Color::linear_rgba(0.7, 0.85, 1.0, 0.32),
-        alpha_mode: AlphaMode::Blend,
-        perceptual_roughness: 0.85,
-        ..default()
-    });
-    commands.insert_resource(Skins { struck, cold, faint, grey });
-}
 
 /// Puts a kind on the stage. `None` while its file is still being read.
 pub fn enter(commands: &mut Commands, cast: &Cast, paints: &Paints, kind: KindId, seed: u32, at: Transform) -> Option<Entity> {
@@ -117,8 +76,8 @@ pub fn enter(commands: &mut Commands, cast: &Cast, paints: &Paints, kind: KindId
         holder,
         want: Want::round(Clip::Idle, 1.0),
         awake: true,
-        skin: Skin::Own,
-        worn: Skin::Own,
+        skin: Skin::default(),
+        worn: Skin::default(),
         seed,
         player: None,
         pieces: Vec::new(),
@@ -133,6 +92,7 @@ pub fn enter(commands: &mut Commands, cast: &Cast, paints: &Paints, kind: KindId
 pub fn ready(
     done: On<WorldInstanceReady>,
     mut commands: Commands,
+    skins: Res<Skins>,
     holders: Query<&Holder>,
     mut actors: Query<&mut Actor>,
     children: Query<&Children>,
@@ -148,13 +108,21 @@ pub fn ready(
             commands.entity(e).insert((AnimationGraphHandle(Handle::default()), AnimationTransitions::new()));
         }
         if let Ok((material, name)) = painted.get(e) {
-            let glows = name.is_some_and(|n| n.0.starts_with("glow"));
-            if glows {
-                commands.entity(e).insert(NotShadowCaster);
-            }
-            actor.pieces.push(Piece { entity: e, own: material.0.clone(), glows });
+            let paint = match name.map(|n| n.0.as_str()) {
+                Some(n) if n.starts_with("glow") => {
+                    commands.entity(e).insert(NotShadowCaster);
+                    Paint::Glow(material.0.clone())
+                }
+                name => {
+                    let body = if name == Some("metal") { &skins.metal } else { &skins.dull };
+                    commands.entity(e).remove::<MeshMaterial3d<StandardMaterial>>().insert((MeshMaterial3d(body.clone()), MeshTag::new(0)));
+                    Paint::Body(body.clone())
+                }
+            };
+            actor.pieces.push(Piece { entity: e, paint });
         }
     }
+    actor.worn = Skin::default();
 }
 
 /// Seconds of the game in this frame.
@@ -241,29 +209,44 @@ pub fn play(
     }
 }
 
-/// Frozen, struck, withering: other materials, only when it changes.
-pub fn wear(skins: Res<Skins>, mut actors: Query<&mut Actor>, mut painted: Query<&mut MeshMaterial3d<StandardMaterial>>) {
+/// Struck, frozen, withering: a number on the meshes. See-through and burnt out: other materials. Only when it changes.
+pub fn wear(
+    skins: Res<Skins>,
+    mut actors: Query<&mut Actor>,
+    mut bodies: Query<(&mut MeshMaterial3d<Flesh>, &mut MeshTag)>,
+    mut glows: Query<&mut MeshMaterial3d<StandardMaterial>>,
+) {
     for mut actor in &mut actors {
-        if actor.skin == actor.worn || actor.pieces.is_empty() {
+        let (skin, worn) = (actor.skin, actor.worn);
+        if (skin.tag() == worn.tag() && skin.faint == worn.faint) || actor.pieces.is_empty() {
             continue;
         }
-        let shared = match actor.skin {
-            Skin::Own => None,
-            Skin::Struck => Some(&skins.struck),
-            Skin::Cold => Some(&skins.cold),
-            Skin::Faint => Some(&skins.faint),
-            Skin::Grey(n) => Some(&skins.grey[usize::from(n.min(2))]),
-        };
-        // Eyes and flames go on shining, unless the light goes out of it.
-        let all = matches!(actor.skin, Skin::Faint | Skin::Grey(_));
+        let actor = &mut *actor;
+        let (tag, out) = (skin.tag(), skin.grey > 0.6);
+        let other = skin.faint != worn.faint || out != (worn.grey > 0.6);
         for piece in &actor.pieces {
-            if let Ok(mut m) = painted.get_mut(piece.entity) {
-                m.0 = match shared {
-                    Some(s) if all || !piece.glows => s.clone(),
-                    _ => piece.own.clone(),
-                };
+            match &piece.paint {
+                Paint::Body(own) => {
+                    if let Ok((mut m, mut t)) = bodies.get_mut(piece.entity) {
+                        if t.value != tag {
+                            t.value = tag;
+                        }
+                        if other {
+                            m.0 = if skin.faint { skins.faint.clone() } else { own.clone() };
+                        }
+                    }
+                }
+                Paint::Glow(own) => {
+                    if other && let Ok(mut m) = glows.get_mut(piece.entity) {
+                        m.0 = match () {
+                            _ if skin.faint => skins.faint_glow.clone(),
+                            _ if out => skins.out.clone(),
+                            _ => own.clone(),
+                        };
+                    }
+                }
             }
         }
-        actor.worn = actor.skin;
+        actor.worn = skin;
     }
 }

@@ -27,7 +27,8 @@ pub struct Walker(usize);
 
 pub fn camera(time: Res<Time>, options: Res<Options>, mut rig: ResMut<Rig>, mut eye: Query<&mut Transform, With<Eye>>) {
     let t = if options.calm { 0.0 } else { time.elapsed_secs() };
-    rig.focus = PLACE + Vec3::new(0.0, 1.35, -0.4);
+    // The menu lies on the left third: the parade goes round in the free part beside it.
+    rig.focus = PLACE + Vec3::new(-2.5, 1.35, -0.4);
     rig.yaw = (t * 0.11).sin() * 0.13;
     rig.pitch = 0.2 + (t * 0.17).sin() * 0.025;
     rig.far = 11.6 + (t * 0.07).sin() * 0.7;

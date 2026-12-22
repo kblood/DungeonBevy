@@ -63,11 +63,11 @@ impl Pen<'_> {
     }
 }
 
-/// Middle of the lower edge at 0; one unit wide.
-pub fn health(pen: &mut Pen, share: f32, owner: Ink, alpha: f32) {
+/// Middle of the lower edge at 0; `half` units to each side. Thin, with a dark edge and a line in the colour of the keeper.
+pub fn health(pen: &mut Pen, share: f32, owner: Ink, half: f32, alpha: f32) {
     let share = share.clamp(0.0, 1.0);
-    pen.bar(-0.55, -0.02, 0.55, 0.17, faint(ink(0x0B0910), 0.85 * alpha));
-    pen.bar(-0.55, -0.055, 0.55, -0.02, faint(owner, alpha));
+    let edge = 0.024;
+    pen.bar(-half - edge, -edge, half + edge, 0.1 + edge, faint(ink(0x08060C), 0.88 * alpha));
     let c = if share > 0.6 {
         ink(0x63D45A)
     } else if share > 0.3 {
@@ -75,17 +75,23 @@ pub fn health(pen: &mut Pen, share: f32, owner: Ink, alpha: f32) {
     } else {
         ink(0xEE4B35)
     };
-    pen.bar(-0.515, 0.015, 0.515, 0.135, faint(ink(0x2A2430), alpha));
-    pen.shaded(-0.515, 0.015, -0.515 + 1.03 * share, 0.135, faint(c, alpha));
+    pen.bar(-half, 0.022, half, 0.1, faint(ink(0x2A2430), alpha));
+    pen.shaded(-half, 0.022, -half + 2.0 * half * share, 0.1, faint(c, alpha));
+    pen.bar(-half, 0.0, half, 0.018, faint(owner, 0.85 * alpha));
+}
+/// The time that is left to save somebody who lies there.
+pub fn waits(pen: &mut Pen, left: f32, half: f32) {
+    pen.bar(-half - 0.02, -0.02, half + 0.02, 0.07, faint(ink(0x08060C), 0.7));
+    pen.bar(-half, 0.0, -half + 2.0 * half * left.clamp(0.0, 1.0), 0.05, faint(ink(0xD8D2E0), 0.8));
 }
 /// Small drops over the bar, golden ones from level 6 on.
 pub fn level(pen: &mut Pen, level: u8) {
     let (n, c) = if level > 5 { (level - 5, ink(0xFFD24A)) } else { (level, ink(0xDCE6EE)) };
     for i in 0..n.min(5) {
-        let x = (f32::from(i) - f32::from(n.min(5) - 1) * 0.5) * 0.2;
-        let drop = |r: f32| [(x - r, 0.29), (x, 0.29 - r * 1.2), (x + r, 0.29), (x, 0.29 + r * 1.2)];
-        pen.many(&drop(0.095), ink(0x0B0910));
-        pen.many(&drop(0.065), c);
+        let x = (f32::from(i) - f32::from(n.min(5) - 1) * 0.5) * 0.15;
+        let drop = |r: f32| [(x - r, 0.22), (x, 0.22 - r * 1.2), (x + r, 0.22), (x, 0.22 + r * 1.2)];
+        pen.many(&drop(0.074), faint(ink(0x08060C), 0.9));
+        pen.many(&drop(0.05), c);
     }
 }
 /// How far a captive's fate has come.
@@ -95,9 +101,9 @@ pub fn fate(pen: &mut Pen, fate: Fate, done: f32) {
         Fate::Wither => ink(0xD8D2BE),
         Fate::Persuade => ink(0xFF7FB0),
     };
-    pen.bar(-0.55, -0.02, 0.55, 0.13, faint(ink(0x0B0910), 0.85));
     if fate != Fate::Hold {
-        pen.shaded(-0.515, 0.012, -0.515 + 1.03 * done.clamp(0.0, 1.0), 0.098, c);
+        pen.bar(-0.44, -0.02, 0.44, 0.105, faint(ink(0x08060C), 0.85));
+        pen.shaded(-0.415, 0.005, -0.415 + 0.83 * done.clamp(0.0, 1.0), 0.08, c);
     }
     // Bars of a cell, a bone, a heart.
     match fate {

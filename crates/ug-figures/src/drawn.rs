@@ -2,6 +2,7 @@
 
 use crate::{
     marks::{self, Ring, owner},
+    muster::Stands,
     people::Moves,
     signs::{self, Pen, Thought},
     states::{self, Ailing},
@@ -70,6 +71,7 @@ pub fn draw(
     mut order: Local<Vec<(f32, Entity)>>,
     bodies: Query<(Entity, &Moves), With<Body>>,
     mut room: Local<[(usize, usize); 2]>,
+    muster: Query<(&Stands, &Transform, &InheritedVisibility), (Without<Sheet>, Without<Eye>)>,
 ) {
     let on = *mode != Mode::Title;
     // The buffers go to the graphics card for good; made at once as large as the last ones they never have to grow.
@@ -104,6 +106,7 @@ pub fn draw(
                     ink: owner(who.captive.map_or(who.keeper, |c| c.of)),
                     worker,
                     hover,
+                    far: *far,
                 },
             );
             let lies = m.lies();
@@ -115,8 +118,15 @@ pub fn draw(
             // Signs grow with the distance, but slower than the world shrinks.
             let one = (far / 20.0).powf(0.6).clamp(0.45, 1.5);
             let head = feet + Vec3::Y * (tall + 0.22);
-            over_head(&mut Pen { s: &mut over, at: head, right, up, one }, &game, who, hover, lies, t);
+            over_head(&mut Pen { s: &mut over, at: head, right, up, one }, &game, who, &Near { hover, far: *far, r, lies }, t);
         }
+    }
+    for (stands, at, seen) in &muster {
+        let Some(kind) = game.rules.kinds.get(usize::from(stands.0.0)).filter(|_| on && seen.get()) else { continue };
+        let r = ug_view::metres(kind.radius).max(0.25);
+        let (at, ink) = (at.translation + Vec3::Y * 0.05, owner(ug_contract::Keeper(if kind.hero { 4 } else { 0 })));
+        let ring = Ring { at: at - low, r, yaw: 0.0, high: 0.0, ink, worker: kind.worker, hover: false, far: at.distance(from) };
+        marks::ring(&mut floor, &ring);
     }
     for (sheet, mesh, mut spot, mut visible) in &mut sheets {
         let wish = if on { Visibility::Visible } else { Visibility::Hidden };
@@ -136,7 +146,18 @@ pub fn draw(
     }
 }
 
-fn over_head(pen: &mut Pen, game: &Game, who: &Creature, hover: bool, lies: bool, t: f32) {
+struct Near {
+    hover: bool,
+    far: f32,
+    r: f32,
+    lies: bool,
+}
+/// Nearer than this the player looks at single ones, and sees their levels.
+const CLOSE: f32 = 9.0;
+/// Seconds after the last blow for which the health is shown.
+const SMARTS: f32 = 5.0;
+
+fn over_head(pen: &mut Pen, game: &Game, who: &Creature, n: &Near, t: f32) {
     if let Some(p) = who.captive {
         signs::fate(pen, p.fate, f32::from(p.done) / 1000.0);
         if p.fate == Fate::Persuade {
@@ -144,16 +165,31 @@ fn over_head(pen: &mut Pen, game: &Game, who: &Creature, hover: bool, lies: bool
         }
         return;
     }
-    let share = who.body.share() as f32 / 100.0;
-    let healed = who.act == Act::Sleep && share > 0.9;
-    if hover || (share < 0.985 && !healed) {
-        signs::health(pen, if lies { 0.0 } else { share }, owner(who.keeper), if lies { 0.6 } else { 1.0 });
-        if hover || who.driver == Driver::Fight {
-            signs::level(pen, who.level);
+    let hover = n.hover;
+    let half = (0.22 + 0.42 * n.r).min(0.5);
+    if n.lies {
+        // Only my own can still be saved by me.
+        let left = who.body.dies_at.saturating_sub(game.sim.tick) as f32 / ug_contract::secs(40) as f32;
+        if who.driver == Driver::Down && (hover || who.keeper == game.me) {
+            signs::waits(pen, left, half);
         }
-    }
-    if lies {
         return;
+    }
+    let share = who.body.share() as f32 / 100.0;
+    // Bars only for the hurt: long enough to follow a fight, and as long as it is in danger.
+    let ago = game.sim.tick.saturating_sub(who.body.hurt_at) as f32 / ug_contract::HZ as f32;
+    let fresh = if who.body.hurt_at == 0 { 0.0 } else { (1.0 - (ago - SMARTS)).clamp(0.0, 1.0) };
+    let alpha = match () {
+        _ if hover => 1.0,
+        _ if share >= 0.985 || who.act == Act::Sleep => 0.0,
+        _ if share < 0.35 => 0.95,
+        _ => 0.95 * fresh,
+    };
+    if alpha > 0.02 {
+        signs::health(pen, share, owner(who.keeper), half, alpha);
+    }
+    if hover || (n.far < CLOSE && who.act != Act::Sleep) {
+        signs::level(pen, who.level);
     }
     if who.act == Act::Sleep {
         signs::sleeps(pen, t);

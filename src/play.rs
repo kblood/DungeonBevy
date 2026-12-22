@@ -26,6 +26,7 @@ use std::{
     time::{Duration, Instant},
 };
 use ug_contract::{Act, Arrive, Creature, CreatureId, Driver, Foe, HEROES, HZ, KindId, Order, Room, RoomKind, ThingKind, Tile};
+use ug_figures::Muster;
 use ug_sim::player::Player;
 use ug_view::{Eye, Game, Glass, Mode, Rig, Screen, Show, StartGame, TownView, middle, place, tile_at};
 
@@ -60,6 +61,8 @@ enum Look {
     Room(RoomKind),
     /// `town`: the dungeon as the town believes it to be.
     Town,
+    /// `muster:<what>:<part>:<row>`: all kinds in rows, doing the same; see [`ug_figures::Muster`].
+    Muster(usize),
     /// `at:<x>:<y>:<metres>:<yaw>:<pitch>`: a tile.
     At(Tile, f32, f32, f32),
     /// `fx:<page>:<hundredths>`: many effects side by side, so long after they hit; see `ug_effects::Parade`.
@@ -198,6 +201,9 @@ fn fill(game: &mut Game, many: usize) {
     }
 }
 
+/// What the looks at a muster ask for, by number.
+static MUSTERS: std::sync::Mutex<Vec<Muster>> = std::sync::Mutex::new(Vec::new());
+
 fn look_named(s: &str) -> Option<Look> {
     let mut parts = s.trim().split(':');
     let look = match parts.next()? {
@@ -215,6 +221,13 @@ fn look_named(s: &str) -> Option<Look> {
             let kind =
                 RoomKind::BUILT.into_iter().chain([RoomKind::Core, RoomKind::Gate]).find(|k| format!("{k:?}").eq_ignore_ascii_case(name));
             Look::Room(kind?)
+        }
+        "muster" => {
+            let mut musters = MUSTERS.lock().ok()?;
+            let what = parts.next().map(String::from);
+            let mut number = || parts.next().and_then(|p| p.parse::<f32>().ok()).unwrap_or(0.0);
+            musters.push(Muster { what, part: number(), row: number() as usize });
+            Look::Muster(musters.len() - 1)
         }
         "at" => {
             let numbers: Vec<f32> = parts.filter_map(|p| p.parse().ok()).collect();
@@ -432,6 +445,7 @@ fn aim(
     mut rig: ResMut<Rig>,
     mut town: ResMut<TownView>,
     hands: Option<Res<Hands>>,
+    mut muster: ResMut<Muster>,
     mut eye: Query<&mut Transform, With<Eye>>,
     mut parade: ResMut<ug_effects::Parade>,
     mut glass: Query<&mut Camera, With<Glass>>,
@@ -441,7 +455,7 @@ fn aim(
     }
     let look = run.look();
     parade.0 = if let Look::Effects(page, moment) = look { Some((page, moment)) } else { None };
-    if parade.0.is_some() {
+    if parade.0.is_some() || matches!(look, Look::Muster(_)) {
         glass.iter_mut().for_each(|mut c| c.is_active = false);
     }
     let wanted = TownView(look == Look::Town);
@@ -449,6 +463,11 @@ fn aim(
         *town = wanted;
     }
     let nr = run.again();
+    let rows = match look {
+        Look::Muster(i) => MUSTERS.lock().ok().and_then(|m| m.get(i).cloned()).unwrap_or_default(),
+        _ => Muster::default(),
+    };
+    muster.set_if_neq(rows);
     let stand = stand(&mut run, &game, look, nr).or_else(|| stand_base(&game)).unwrap_or(Stand {
         focus: Vec3::ZERO,
         far: 30.0,
@@ -538,6 +557,10 @@ fn stand(run: &mut Run, game: &Game, look: Look, nr: usize) -> Option<Stand> {
             stand_room(room)
         }
         Look::Effects(page, _) => Some(Stand { focus: ug_effects::PLACE, far: ug_effects::far(page), yaw: 0.0, pitch: 0.95 }),
+        Look::Muster(i) => {
+            let (focus, far, yaw, pitch) = MUSTERS.lock().ok()?.get(i)?.stand();
+            Some(Stand { focus, far, yaw, pitch })
+        }
         Look::At(t, far, yaw, pitch) => Some(Stand { focus: middle(t), far, yaw, pitch }),
     }
 }

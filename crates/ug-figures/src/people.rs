@@ -1,9 +1,10 @@
 //! The creatures of the simulation on the screen: who is there, where, which way, how high, and what each does.
 
 use crate::{
-    actor::{Actor, Holder, Skin, enter, passed},
+    actor::{Actor, Holder, enter, passed},
     cast::{Cast, Role},
     choice::{Clip, Gait, Memory, Want, choose},
+    flesh::Skin,
     sight::Sight,
 };
 use bevy::prelude::*;
@@ -49,6 +50,8 @@ pub struct Moves {
     /// Pressed together by a landing, 1 to 0.
     squash: f32,
     memory: Memory,
+    /// What it looks like: frost comes and goes slowly.
+    skin: Skin,
 }
 impl Moves {
     pub fn yaw(&self) -> f32 {
@@ -135,6 +138,7 @@ pub fn census(
                 swings: Vec2::ZERO,
                 squash: 0.0,
                 memory: Memory::default(),
+                skin: Skin::default(),
             },
         ));
         bodies.0.insert(id, e);
@@ -271,7 +275,15 @@ pub fn follow(
             want = Want::round(Clip::Carried, 1.0);
         }
         actor.want = want;
-        actor.skin = skin(who, sim.tick, options.calm);
+        let goal = skin(who, now, options.calm, m.held || pointer.creature == Some(*id) && !pointer.on_panel);
+        let slow = 1.0 - (-5.0 * real).exp();
+        m.skin = Skin {
+            cold: m.skin.cold + (goal.cold - m.skin.cold) * slow,
+            grey: m.skin.grey + (goal.grey - m.skin.grey) * slow,
+            lit: m.skin.lit + (goal.lit - m.skin.lit) * (slow * 2.5).min(1.0),
+            ..goal
+        };
+        actor.skin = m.skin;
 
         // ---- Whether anybody sees it
         let mine = who.captive.map_or(who.keeper, |p| p.of) == game.me;
@@ -322,20 +334,21 @@ fn bearing(who: &c::Creature, m: &Moves, now: f32) -> Transform {
     Transform { translation: hangs, rotation: turn, scale }
 }
 
-fn skin(who: &c::Creature, tick: u32, calm: bool) -> Skin {
-    if let Some(p) = who.captive
-        && p.fate == c::Fate::Wither
-        && p.done >= 200
-    {
-        return Skin::Grey(((p.done - 200) / 270).min(2) as u8);
-    }
-    if !calm && who.body.hurt_at > 0 && tick >= who.body.hurt_at && tick - who.body.hurt_at < 2 {
-        return Skin::Struck;
-    }
-    match () {
-        _ if who.body.has(c::Status::Unseen) => Skin::Faint,
-        _ if who.body.has(c::Status::Slow) => Skin::Cold,
-        _ => Skin::Own,
+fn skin(who: &c::Creature, now: f32, calm: bool, lit: bool) -> Skin {
+    // A short flash, brightest at the blow.
+    let since = (now - who.body.hurt_at as f32) / c::HZ as f32;
+    let flash = if who.body.hurt_at > 0 && since > -0.06 { (1.0 - since.max(0.0) / 0.2).max(0.0) } else { 0.0 };
+    let grey = match who.captive {
+        Some(p) if p.fate == c::Fate::Wither => (f32::from(p.done) / 1000.0 * 1.15).min(1.0),
+        _ => 0.0,
+    };
+    Skin {
+        flash: flash * if calm { 0.35 } else { 1.0 },
+        // The spell and the cold touch slow; mud and ink do too, and look the same.
+        cold: if who.body.has(c::Status::Slow) { 1.0 } else { 0.0 },
+        grey,
+        lit: if lit { 1.0 } else { 0.0 },
+        faint: who.body.has(c::Status::Unseen),
     }
 }
 

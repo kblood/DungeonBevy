@@ -20,8 +20,6 @@ pub fn faint(c: Ink, alpha: f32) -> Ink {
     [c[0], c[1], c[2], alpha]
 }
 
-const SIDES: u32 = 14;
-
 pub struct Ring {
     /// Relative to the middle of the mesh.
     pub at: Vec3,
@@ -32,31 +30,48 @@ pub struct Ring {
     pub ink: Ink,
     pub worker: bool,
     pub hover: bool,
+    /// Metres from the eye.
+    pub far: f32,
 }
 
 pub fn ring(s: &mut Shape, m: &Ring) {
+    // Round near by, simple far away.
+    let sides = if m.far < 14.0 { 28 } else { 18 };
     let rim = |i: u32, r: f32| {
-        let a = i as f32 / SIDES as f32 * TAU + m.yaw;
+        let a = i as f32 / sides as f32 * TAU + m.yaw;
         m.at + Vec3::new(a.sin() * r, 0.0, a.cos() * r)
     };
-    let shadow = m.r * 1.25;
-    let dark = [0.0, 0.0, 0.004, 0.5 / (1.0 + m.high * 1.5)];
-    let none = [0.0, 0.0, 0.004, 0.0];
-    for i in 0..SIDES {
-        fan(s, [m.at, rim(i, shadow), rim(i + 1, shadow)], [dark, none, none]);
+    // Dark under the feet and soft towards the edge, wider and paler the higher it flies.
+    let lift = 1.0 / (1.0 + m.high * 1.5);
+    let shade = |alpha: f32| [0.0, 0.0, 0.004, alpha * lift];
+    let (core, soft) = (m.r * (0.62 + 0.3 * m.high.min(1.5)), m.r * (1.45 + 0.4 * m.high.min(1.5)));
+    let (dark, mid, none) = (shade(0.78), shade(0.60), shade(0.0));
+    for i in 0..sides {
+        fan(s, [m.at, rim(i, core), rim(i + 1, core)], [dark, mid, mid]);
+        band(s, [rim(i, core), rim(i, soft), rim(i + 1, soft), rim(i + 1, core)], [mid, none, none, mid]);
     }
+    // A thin line that is as thin on the screen from anywhere, with a soft inner edge.
     // `ug-control` lays its own turning ring round the one under the mouse; here it only gets brighter.
-    let (r, wide, strength) = if m.worker && !m.hover { (m.r * 1.05, 0.045, 0.45) } else { (m.r * 1.1, 0.06, 0.72) };
+    let thin = (m.far / 18.0).clamp(0.5, 1.9);
+    let (r, wide, strength) = if m.worker && !m.hover { (m.r * 1.05, 0.022 * thin, 0.42) } else { (m.r * 1.12, 0.032 * thin, 0.66) };
     let up = Vec3::Y * 0.012;
     let c = if m.hover { [m.ink[0] + 0.3, m.ink[1] + 0.3, m.ink[2] + 0.3, 0.95] } else { faint(m.ink, strength) };
-    for i in 0..SIDES {
+    let soft = [c[0], c[1], c[2], 0.0];
+    for i in 0..sides {
         band(s, [rim(i, r) + up, rim(i, r + wide) + up, rim(i + 1, r + wide) + up, rim(i + 1, r) + up], [c; 4]);
+        band(s, [rim(i, r - wide * 2.5) + up, rim(i, r) + up, rim(i + 1, r) + up, rim(i + 1, r - wide * 2.5) + up], [
+            soft,
+            faint(c, c[3] * 0.4),
+            faint(c, c[3] * 0.4),
+            soft,
+        ]);
     }
     // A small arrow shows where it looks: from above that is not always plain.
     if !m.worker {
         let (ahead, side) = (Vec3::new(m.yaw.sin(), 0.0, m.yaw.cos()), Vec3::new(m.yaw.cos(), 0.0, -m.yaw.sin()));
         let foot = m.at + up + ahead * (r + wide * 0.5);
-        fan(s, [foot + side * 0.1, foot + ahead * 0.15, foot - side * 0.1], [c; 3]);
+        let big = 0.6 + 0.4 * thin;
+        fan(s, [foot + side * 0.08 * big, foot + ahead * 0.12 * big, foot - side * 0.08 * big], [c; 3]);
     }
 }
 
