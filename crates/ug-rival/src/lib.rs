@@ -30,12 +30,14 @@ pub fn step(w: &mut World, rules: &Rules, _out: &mut Vec<Event>) {
         let Some(mut mind) = state.computer.take() else { continue };
         think(w, rules, me, &mut mind);
         w.keeper(me).computer = Some(mind);
+        // A thought looks at the whole map. One in a tick is enough; whoever is due as well has his in the next one.
+        break;
     }
 }
 
 fn think(w: &mut World, rules: &Rules, me: Keeper, mind: &mut Rival) {
     let first = mind.think_at == 0;
-    // A slow keeper thinks every three seconds, a quick one every second. The odd parts keep two keepers out of the same tick.
+    // A slow keeper thinks every three seconds, a quick one every second.
     mind.think_at = w.tick + HZ + lack(mind) / 25 + u32::from(me.0);
     if first {
         mind.think_at = w.tick + 2 + 7 * u32::from(me.0);

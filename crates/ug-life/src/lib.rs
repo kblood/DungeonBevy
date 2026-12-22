@@ -26,7 +26,9 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
         if usize::from(new.kind.0) >= rules.kinds.len() || usize::from(new.keeper.0) >= OWNERS {
             continue;
         }
-        let id = w.add_creature(rules, new);
+        // The earth may have come down there since it was called.
+        let at = if w.map[new.at].ground.open() { new.at } else { w.map.around(new.at).find(|t| w.map[*t].ground.open()).unwrap_or(new.at) };
+        let id = w.add_creature(rules, Arrive { at, ..new });
         whims::risen(w, rules, id, out);
         if new.keeper != HEROES {
             out.push(Event::Came(id, new.keeper));

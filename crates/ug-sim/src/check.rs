@@ -268,14 +268,13 @@ impl Watch {
             if (c.driver == Driver::Captive) != c.captive.is_some() && !matches!(c.driver, Driver::Hand | Driver::Down) {
                 bad.push(format!("captive: {} has captive {:?}", name(), c.captive));
             }
-            if let Some(Foe::Creature(foe)) = c.fight.foe
-                && c.about()
-                // A blow that has begun falls, also on the place where somebody was a moment ago.
-                && c.fight.blow.is_none()
-                && let Some(f) = w.creatures.get(foe)
-                && (f.captive.is_some() || f.driver == Driver::Hand)
+            let foe = if let Some(Foe::Creature(f)) = c.fight.foe { w.creatures.get(f).map(|x| (f, x)) } else { None };
+            let foe = foe.filter(|(_, f)| c.about() && (f.captive.is_some() || f.driver == Driver::Hand));
+            // A blow that has begun falls, also on the place where somebody was a moment ago; so once is nothing.
+            if self.lasts("foe", id.0, foe.is_some(), 2)
+                && let Some((foe, f)) = foe
             {
-                bad.push(format!("captive: {} fights {}, who is {:?}", name(), foe.0, f.driver));
+                bad.push(format!("foe: {} fights {}, who is {:?}", name(), foe.0, f.driver));
             }
             if (c.about() || c.driver == Driver::Captive)
                 && let Some(spot) = c.spot

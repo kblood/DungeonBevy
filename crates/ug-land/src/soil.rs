@@ -161,6 +161,11 @@ fn turn(w: &mut World, rules: &Rules, at: Tile, ground: Ground, owner: Keeper) {
     if edge && ground.open() || fixed && !matches!(ground, Ground::Land | Ground::Bridge) || (old.ground, old.owner) == (ground, owner) {
         return;
     }
+    // Nobody is walled in alive, whoever came first in this tick. What the hand holds hangs above it.
+    let buries = |c: &Creature| !c.gone && c.driver != Driver::Hand && c.tile() == at;
+    if old.ground.open() && !ground.open() && w.creatures.iter().any(|(_, c)| buries(c)) {
+        return;
+    }
     let base = &rules.base;
     let hard = match ground {
         Ground::Earth | Ground::Gold => base.earth.max(1),
