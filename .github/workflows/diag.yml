@@ -1,0 +1,21 @@
+name: diag
+on: { push: { branches: ["diag/**"] } }
+permissions: { contents: read }
+jobs:
+  six:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: games, save-if: "true" }
+      - run: cargo build --release --locked -p ug-sim --bin match
+      - name: Play
+        run: |
+          mkdir -p out
+          for l in cellar meadow whisper bones neighbours siege; do for g in slow fair good; do for s in 1 2 3 4 5 6 7 8 9 10; do echo "$l $g $s"; done; done; done \
+            | xargs -P 4 -L 1 sh -c 'timeout 200 ./target/release/match --level $0 --grade $1 --seed $2 --minutes 75 --play > out/$0-$1-$2.json 2> out/$0-$1-$2.err || echo "$0 $1 $2 exit $?"'
+          for l in cellar whisper bones siege; do for g in fair good; do ./target/release/match --level $l --grade $g --seed 1 --minutes 75 --play --brief --show > out/story-$l-$g.log 2>&1; done; done
+          cat out/*.err | sort | uniq -c | head -40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: six, path: out }
