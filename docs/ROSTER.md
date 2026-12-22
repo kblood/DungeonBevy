@@ -20,6 +20,12 @@ All names, looks and numbers are our own. Ids are file names: `art/creatures/<id
 | anvilhorn | Anvilhorn | huge ram-horned smith, leather apron, war hammer | smith, siege | hammer swing; hot-iron throw (projectile); anvil drop shockwave (area) | forge |
 | coilmaw | Coilmaw | burrowing segmented worm with a petal mouth, rears up | ambusher | lunge bite; acid spit (projectile); burrow and erupt (area) | dirt floor |
 | chestnapper | Chestnapper | living treasure chest on little legs, tooth lid, long tongue | vault guard | snap; tongue whip; coin spray (cone) | vault |
+| boneguard | Boneguard | bare skeleton soldier, dented pot helmet, chipped round shield, rusty sword, loose jaw | cheap foot soldier, rises from the crypt | sword chop; throws its own skull (projectile, comes back); falls to pieces and joins again (self) | crypt |
+| graveknight | Graveknight | death knight: skull face in a horned black helm, bone-trimmed black plate, torn cape, great flail, coffin lid as shield, sickly green glow | elite fighter, raises the dead | flail swing; coffin bash (stun); raise the dead, green hands from the floor (area) | crypt |
+| gloop | Gloop | slime blob, see-through look with bones and a helmet floating inside, two eyes on top | splits, eats leftovers | pseudopod slap; acid spit (projectile); engulf (single, root) | flooded pool |
+| cinderhound | Cinderhound | hellhound with three heads, each with its own temper, black hide with glowing cracks, burning mane and tail | fast hunter | triple bite; pounce (leap); three-way fire breath (cone) | forge |
+| goblin | Goblin | wiry, green, huge ears and nose, patched leather, crooked knife, sack of stolen things | cheap, quick, comes in gangs, steals | knife flurry; thrown bottle (projectile, poison); gang whistle (rally, area) | den |
+| kobold | Kobold | small rust-red lizard, snout, stub horns, long tail, miner's lamp, toolbelt, spear made from a trap | builds and repairs traps | spear poke; sling shot (projectile); drops a snap trap (area, root) | workshop |
 | hollowregent | The Hollow Regent | towering antlered lord, hollow glowing ribcage, long cloak, floating crown | boss, one per dungeon | claw sweep; void orb (projectile); crown of tendrils (area) | shrine |
 
 ## The heroes' side
