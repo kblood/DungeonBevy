@@ -6,7 +6,7 @@ use ug_contract::TrapKind;
 use ug_shape::shade;
 
 pub fn broke_out(p: &mut Pool, at: Vec3) {
-    throw(p, Form::Splinter, at + Vec3::Y, 16.0, &[IRON, shade(IRON, 1.5)], 4.4, 0.13);
+    throw(p, Form::Splinter, at + Vec3::Y, 16.0, &[IRON, shade(IRON, 1.5)], 4.4, 0.075);
     crumbs(p, at, 12.0, STONE, 3.4, 0.1);
     dust(p, at, 1.5, 18.0, DUST);
     flash(p, at + Vec3::Y, GOLD, 1.5);
@@ -16,8 +16,8 @@ pub fn broke_out(p: &mut Pool, at: Vec3) {
 }
 pub fn door_broken(p: &mut Pool, at: Vec3) {
     let up = at + Vec3::Y * 1.1;
-    throw(p, Form::Splinter, up, 28.0, &[WOOD, shade(WOOD, 1.6), shade(WOOD, 0.6)], 4.2, 0.13);
-    throw(p, Form::Card, up, 7.0, &[shade(WOOD, 1.2), IRON], 3.2, 0.26);
+    throw(p, Form::Splinter, up, 34.0, &[WOOD, shade(WOOD, 1.6), shade(WOOD, 0.6)], 4.2, 0.085);
+    throw(p, Form::Card, up, 7.0, &[shade(WOOD, 1.2), IRON], 3.2, 0.2);
     throw(p, Form::Chunk, up, 6.0, &[IRON], 3.0, 0.07);
     dust(p, at, 1.6, 20.0, DUST);
     sparks(p, up, Vec3::Y, GOLD, 12.0, 4.5);
@@ -144,7 +144,7 @@ pub fn trap(p: &mut Pool, kind: TrapKind, at: Vec3, aim: Vec3) {
         }
         TrapKind::Boulder => {
             // It ends at a wall.
-            crumbs(p, aim + Vec3::Y * 0.8, 34.0, STONE, 4.4, 0.24);
+            crumbs(p, aim + Vec3::Y * 0.8, 34.0, STONE, 4.4, 0.17);
             dust(p, aim, 1.8, 24.0, DUST);
             shock(p, aim, 2.0, DUST);
             p.shake(aim, 0.25);

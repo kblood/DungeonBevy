@@ -14,14 +14,37 @@ pub fn mark(m: &Mark, now: f32, to: &mut Brush) {
     }
     let t = if m.life > 0.0 { (m.age / m.life).clamp(0.0, 1.0) } else { 0.0 };
     let eye = to.eye;
+    // The camera may stand in the middle of a fight: what is about to touch it fades.
+    let near = ((m.at.distance(eye) - m.size.min(4.0) * 0.8) * 0.45).clamp(0.0, 1.0);
+    let faded = Mark { ink: thin(m.ink, m.ink[3] * near), ..*m };
+    let m = if matches!(m.sign, Sign::Number { .. }) || near >= 1.0 { m } else { &faded };
+    if m.ink[3] < 0.004 {
+        return;
+    }
     let c = thin(m.ink, m.ink[3] * (1.0 - t * t));
     let floor = Vec3::new(m.at.x, m.at.y.max(FLOOR), m.at.z);
     let sides = if to.fine { 48 } else { 28 };
     match m.sign {
-        Sign::Ring(thick) => ring(to.on(m.add), floor, m.size * ease(t), thick, sides, c),
+        Sign::Ring(thick) => {
+            let c = thin(m.ink, m.ink[3] * (1.0 - t).powf(1.3));
+            ring(to.on(m.add), floor, m.size * ease(t), thick * (1.0 - 0.5 * t), sides, c);
+        }
+        Sign::Close => {
+            let c = thin(m.ink, m.ink[3] * (t * 1.6).min(1.0) * ((1.0 - t) * 6.0).min(1.0));
+            let r = m.size * (1.0 + 0.3 * (1.0 - ease(t)));
+            ring(to.on(m.add), floor, r, 0.07, sides, c);
+            // Four marks run in from outside.
+            for i in 0..4 {
+                let (out, across) = (ahead(m.turn + i as f32 * PI / 2.0 + 0.8), ahead(m.turn + i as f32 * PI / 2.0 + 0.8 + PI / 2.0));
+                let tip = floor + out * r * 0.93;
+                let foot = floor + out * (r + 0.28);
+                tri(to.on(m.add), [foot - across * 0.1, foot + across * 0.1, tip], [clear(c), clear(c), c]);
+            }
+        }
         Sign::Disc => {
             let r = m.size * (0.7 + 0.3 * ease(t));
-            blob(to.on(m.add), floor, Vec3::X * r, Vec3::Z * r, 20, c, clear(c));
+            let c = if m.add { thin(c, c[3] * 0.75) } else { c };
+            glow(to.on(m.add), floor, Vec3::X * r, Vec3::Z * r, 20, c);
         }
         Sign::Bubble => bubble(m, c, now, to),
         Sign::Column(high) => column(m, high, t, now, to),
@@ -31,8 +54,8 @@ pub fn mark(m: &Mark, now: f32, to: &mut Brush) {
             let head = m.at + way * m.size * ease(t * 1.8);
             let tail = m.at + way * m.size * (t * 1.3 - 0.35).max(0.0);
             let points = [tail, tail.lerp(head, 0.4), tail.lerp(head, 0.8), head];
-            ribbon(to.on(m.add), &points, eye, |u| 0.13 * u.sqrt() * (1.0 - u * 0.5), |u| thin(pale(c, u * 0.7), c[3] * u));
-            let s = 0.34 * (1.0 - t);
+            ribbon(to.on(m.add), &points, eye, |u| 0.075 * u.sqrt() * (1.0 - u * 0.6), |u| thin(pale(c, 0.2 + u * 0.6), c[3] * u * u));
+            let s = 0.2 * (1.0 - t);
             let (right, up) = (to.right * s, to.up * s);
             star(to.on(m.add), head, right, up, pale(c, 0.6));
         }
@@ -63,7 +86,7 @@ pub fn mark(m: &Mark, now: f32, to: &mut Brush) {
                     let a = m.turn + wide * (k as f32 / 6.0 - 1.0);
                     let edge = 1.0 - (k as f32 / 6.0 - 1.0).powi(4);
                     let p = m.at + ahead(a) * r;
-                    [(p - ahead(a) * 0.3 + Vec3::Y * 0.1, clear(c)), (p, thin(c, c[3] * edge)), (p + Vec3::Y * 0.28 * u, clear(c))]
+                    [(p - ahead(a) * 0.22, clear(c)), (p, thin(c, c[3] * edge)), (p + ahead(a) * 0.03 + Vec3::Y * 0.12 * u, clear(c))]
                 });
                 band(to.on(m.add), rows);
             }
@@ -97,7 +120,9 @@ fn circle(to: &mut Brush, add: bool, at: Vec3, a: Vec3, b: Vec3, thick: f32, c: 
 
 /// Almost nothing in the middle, bright at the rim, with a glint that wanders.
 fn bubble(m: &Mark, c: Ink, now: f32, to: &mut Brush) {
-    let (x, y) = (to.right * m.size, to.up * m.size);
+    // One that lasts for a moment runs outwards, one that is held stands still.
+    let size = m.size * if m.life > 0.0 { 0.72 + 0.33 * ease(m.age / m.life) } else { 1.0 };
+    let (x, y) = (to.right * size, to.up * size);
     let breath = 1.0 + 0.03 * (now * 3.0 + m.seed as f32).sin();
     let rows = (0..=26).map(|i| {
         let a = i as f32 / 26.0 * TAU;
@@ -105,15 +130,15 @@ fn bubble(m: &Mark, c: Ink, now: f32, to: &mut Brush) {
         let glint = 1.0 + 1.6 * (a - now * 1.3).cos().max(0.0).powi(6);
         let c = thin(shade(c, glint), c[3]);
         [
-            (m.at + out * 0.3, thin(c, c[3] * 0.05)),
-            (m.at + out * 0.8, thin(c, c[3] * 0.22)),
-            (m.at + out * 0.97, c),
-            (m.at + out * 1.05, clear(c)),
+            (m.at + out * 0.55, clear(c)),
+            (m.at + out * 0.9, thin(c, c[3] * 0.08)),
+            (m.at + out * 0.985, thin(c, c[3] * 0.55)),
+            (m.at + out * 1.015, clear(c)),
         ]
     });
     band(to.on(m.add), rows);
     let spot = m.at + x * -0.42 + y * 0.5;
-    blob(to.on(true), spot, x * 0.16 + y * 0.1, y * 0.07, 7, thin(pale(c, 0.8), c[3] * 0.9), clear(c));
+    blob(to.on(true), spot, x * 0.13 + y * 0.08, y * 0.045, 7, thin(pale(c, 0.8), c[3] * 0.7), clear(c));
 }
 
 fn column(m: &Mark, high: f32, t: f32, now: f32, to: &mut Brush) {
@@ -125,9 +150,9 @@ fn column(m: &Mark, high: f32, t: f32, now: f32, to: &mut Brush) {
         let (p, a) = (m.at + Vec3::Y * grown * u, c[3] * (1.0 - u).powf(1.3));
         [
             (p - side, clear(c)),
-            (p - side * 0.35, thin(c, a * 0.45)),
-            (p, thin(pale(c, 0.5), a)),
-            (p + side * 0.35, thin(c, a * 0.45)),
+            (p - side * 0.35, thin(c, a * 0.35)),
+            (p, thin(pale(c, 0.3), a * 0.8)),
+            (p + side * 0.35, thin(c, a * 0.35)),
             (p + side, clear(c)),
         ]
     });
@@ -141,7 +166,7 @@ fn column(m: &Mark, high: f32, t: f32, now: f32, to: &mut Brush) {
             let a = u * 7.0 + now * 5.0 + arm as f32 * PI;
             *p = m.at + Vec3::new(a.sin(), 0.0, a.cos()) * m.size * (0.85 - 0.3 * u) + Vec3::Y * grown * u * 0.85;
         }
-        ribbon(to.on(m.add), &points, eye, |_| 0.07, |u| thin(pale(c, 0.3), c[3] * (u * PI).sin()));
+        ribbon(to.on(m.add), &points, eye, |_| 0.035, |u| thin(pale(c, 0.3), c[3] * (u * PI).sin()));
     }
 }
 
@@ -153,17 +178,19 @@ fn arc(m: &Mark, [from, sweep, tilt]: [f32; 3], t: f32, c: Ink, to: &mut Brush) 
         return;
     }
     let q = Quat::from_rotation_y(m.turn) * Quat::from_rotation_z(tilt);
-    let steps = if to.fine { 20 } else { 13 };
+    let steps = if to.fine { 26 } else { 18 };
     let rows = (0..=steps).map(|i| {
         let u = i as f32 / steps as f32;
         let a = from + sweep * (tail + (lead - tail) * u);
         let out = q * Vec3::new(a.sin(), 0.0, a.cos()) * m.size;
-        let bright = thin(pale(c, 0.25 + 0.5 * u), c[3] * u * u);
+        // A thin crescent: nothing at the tail, widest shortly before the edge, sharp at the edge itself.
+        let wide = (0.05 + 0.2 * u) * ((1.0 - u) * 7.0 + 0.12).min(1.0);
+        let bright = thin(pale(c, 0.35 + 0.55 * u), c[3] * u * u);
         [
-            (m.at + out * 0.45, clear(c)),
-            (m.at + out * 0.8, thin(c, c[3] * u * 0.4)),
-            (m.at + out * 0.97, bright),
-            (m.at + out * 1.04, clear(c)),
+            (m.at + out * (1.0 - wide), clear(c)),
+            (m.at + out * (1.0 - wide * 0.45), thin(c, c[3] * u * u * 0.3)),
+            (m.at + out * (1.0 - wide * 0.1), bright),
+            (m.at + out * 1.012, clear(c)),
         ]
     });
     band(to.on(m.add), rows);
@@ -219,13 +246,13 @@ fn sun(m: &Mark, floor: Vec3, t: f32, now: f32, to: &mut Brush) {
     let s = to.on(m.add);
     ring(s, floor, r, 0.08, sides, c);
     ring(s, floor, r * 0.62, 0.1, sides, c);
-    blob(s, floor, Vec3::X * r, Vec3::Z * r, 20, thin(c, c[3] * 0.35), clear(c));
+    glow(s, floor, Vec3::X * r, Vec3::Z * r, 20, thin(c, c[3] * 0.3));
     for i in 0..12 {
         let a = i as f32 / 12.0 * TAU + now * 0.5;
         let (out, across) = (ahead(a), ahead(a + PI / 2.0));
         let far = if i % 2 == 0 { 0.95 } else { 0.8 };
         let foot = floor + out * r * 0.64;
-        tri(s, [foot - across * r * 0.07, foot + across * r * 0.07, floor + out * r * far], [c, c, thin(c, c[3] * 0.2)]);
+        tri(s, [foot - across * r * 0.07, foot + across * r * 0.07, floor + out * r * far], [thin(c, c[3] * 0.6), thin(c, c[3] * 0.6), clear(c)]);
     }
 }
 
@@ -241,7 +268,7 @@ fn cracks(m: &Mark, floor: Vec3, t: f32, to: &mut Brush) {
             a += rand.both() * 0.45;
             points[k] = points[k - 1] + ahead(a) * grown * far / 5.0;
         }
-        for (add, wide, c) in [(false, 0.13, [0.01, 0.008, 0.012, 0.85 * fade]), (true, 0.055, thin(m.ink, m.ink[3] * fade * fade))] {
+        for (add, wide, c) in [(false, 0.1, [0.01, 0.008, 0.012, 0.8 * fade]), (true, 0.035, thin(m.ink, m.ink[3] * fade * fade * fade))] {
             let rows = (0..6).map(|k| {
                 let side = (points[k.max(1)] - points[k.max(1) - 1]).cross(Vec3::Y).normalize_or_zero() * wide * (1.0 - k as f32 / 5.5);
                 let up = Vec3::Y * if add { 0.012 } else { 0.0 };

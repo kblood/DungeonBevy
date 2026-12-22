@@ -171,11 +171,12 @@ pub fn number(m: &Mark, value: u32, plus: bool, t: f32, to: &mut Brush) {
         signs[many] = PLUS;
         many += 1;
     }
-    // Pops up large and settles.
-    let dot = m.size * (1.0 + 0.7 * (1.0 - ease(t * 5.0)));
+    // Pops up large and settles. Near the camera it must not cover a figure: there it keeps its size on the screen.
+    let near = (to.eye.distance(m.at) / 20.0).clamp(0.02, 1.3);
+    let dot = m.size * near * (1.0 + 0.5 * (1.0 - ease(t * 6.0)));
     let (x, y) = (to.right * dot, to.up * dot);
     let alpha = ((1.0 - t) * 3.0).min(1.0) * m.ink[3];
-    let start = m.at + Vec3::Y * 0.9 * ease(t) + x * (many as f32 * 2.0 - 0.5);
+    let start = m.at + (Vec3::Y * 0.5 + to.right * 0.35) * ease(t) + x * (many as f32 * 2.0 - 0.5);
     let s = &mut to.ghost;
     for (grow, down, c) in [(0.32, 0.25, [0.0, 0.0, 0.0, 0.75 * alpha]), (0.0, 0.0, thin(m.ink, alpha))] {
         for (k, sign) in signs.iter().take(many).enumerate() {

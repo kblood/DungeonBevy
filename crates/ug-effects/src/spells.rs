@@ -295,6 +295,7 @@ fn meteor(p: &mut Pool, foot: Vec3, wait: f32) {
     for i in 0..7 {
         let late = i as f32 * 0.022;
         p.put(Bit {
+            form: if i == 0 { Form::Soft } else { Form::Flame },
             at: start,
             go: way,
             age: -wait - late,
@@ -307,15 +308,16 @@ fn meteor(p: &mut Pool, foot: Vec3, wait: f32) {
         });
     }
     let hit = -wait - FALL;
-    p.burst(7.0, |k| Bit {
+    p.burst(9.0, |k| Bit {
+        form: Form::Flame,
         at: foot + k.dir() * 0.2 + Vec3::Y * 0.2,
         go: (k.dir() + Vec3::Y) * 1.6,
         drag: 2.0,
         pull: -2.0,
         age: hit,
         life: k.within(0.4, 0.8),
-        size: 0.25,
-        grow: 0.7,
+        size: 0.2,
+        grow: 0.45,
         ink: FIRE,
         end: [0.8, 0.06, 0.01, 0.1],
         spin: k.both() * 3.0,

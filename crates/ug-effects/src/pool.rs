@@ -45,6 +45,8 @@ impl Rand {
 pub enum Form {
     /// Round, with a soft edge: glow, smoke, dust.
     Soft,
+    /// A tongue of fire that points where it goes.
+    Flame,
     /// Drawn out along its way.
     Streak,
     /// Four long points.
@@ -119,6 +121,8 @@ impl Default for Bit {
 pub enum Sign {
     /// Runs outwards over the floor; how thick, as a share of its size.
     Ring(f32),
+    /// Closes in on a place that is about to be hit.
+    Close,
     /// Light on the floor.
     Disc,
     /// Soap bubble round a body.

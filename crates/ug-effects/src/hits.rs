@@ -42,28 +42,28 @@ impl Blow {
 
 /// A tenth of a second before the hit, so that both meet.
 pub fn swing(p: &mut Pool, l: &Look, b: &Blow) {
-    let base = Mark { at: b.chest(), turn: b.turn, ink: thin(hot(l.ink, 1.5), 0.85), life: 0.26, ..Mark::default() };
+    let base = Mark { at: b.chest(), turn: b.turn, ink: thin(hot(l.ink, 1.6), 0.9), life: 0.2, ..Mark::default() };
     let other = if b.nr.is_multiple_of(2) { 1.0 } else { -1.0 };
     let size = l.reach + 0.55;
     match l.way {
-        Way::Smash => p.mark(Mark { sign: Sign::Arc { from: 2.3, sweep: -2.5, tilt: PI / 2.0 }, size, life: 0.3, ..base }),
+        Way::Smash => p.mark(Mark { sign: Sign::Arc { from: 2.3, sweep: -2.5, tilt: PI / 2.0 }, size, life: 0.22, ..base }),
         Way::Stab => p.mark(Mark { sign: Sign::Thrust, size, ..base }),
-        Way::Punch | Way::Touch => p.mark(Mark { sign: Sign::Thrust, size: size * 0.9, life: 0.2, ..base }),
+        Way::Punch | Way::Touch => p.mark(Mark { sign: Sign::Thrust, size: size * 0.9, life: 0.16, ..base }),
         Way::Bite => {
             let at = b.touch(l);
             p.mark(Mark {
                 sign: Sign::Jaws,
                 at,
-                size: 0.35 + b.tall * 0.22,
-                ink: thin(pale(l.ink, 0.6), 1.0),
+                size: 0.3 + b.tall * 0.14,
+                ink: thin(pale(l.ink, 0.75), 0.95),
                 add: false,
-                life: 0.36,
+                life: 0.24,
                 ..base
             });
         }
         Way::Whip => {
             let at = b.feet + Vec3::Y * b.tall * 0.4;
-            p.mark(Mark { sign: Sign::Arc { from: 1.9 * other, sweep: -3.8 * other, tilt: 0.1 }, at, size, life: 0.34, ..base });
+            p.mark(Mark { sign: Sign::Arc { from: 1.9 * other, sweep: -3.8 * other, tilt: 0.1 }, at, size, life: 0.26, ..base });
         }
         Way::Engulf => gather(p, b.touch(l), 8.0, l.ink, 0.9),
         _ => {
@@ -80,31 +80,31 @@ pub fn melee(p: &mut Pool, l: &Look, b: &Blow) {
     let floor = Vec3::new(at.x, 0.0, at.z);
     match l.way {
         Way::Smash => {
-            sparks(p, floor + Vec3::Y * 0.2, Vec3::Y, l.ink, 9.0, 4.0);
-            dust(p, floor, 0.8, 5.0, DUST);
-            crumbs(p, floor, 3.0, STONE, 2.4, 0.06);
-            shock(p, floor, 0.7 + l.radius * 0.6, l.ink);
+            impact(p, at.lerp(floor, 0.4), way * 0.4 + Vec3::NEG_Y * 0.5, l.ink, 1.4);
+            dust(p, floor, 0.7, 4.0, DUST);
+            crumbs(p, floor, 4.0, STONE, 2.4, 0.055);
+            p.mark(Mark { sign: Sign::Ring(0.25), at: floor, size: 0.6 + l.radius * 0.5, ink: thin(hot(l.ink, 1.3), 0.6), life: 0.26, ..Mark::default() });
             p.shake(floor, 0.03);
         }
         Way::Punch => {
-            flash(p, at, l.ink, 0.5);
-            sparks(p, at, way, l.ink, 6.0, 4.0);
-            p.mark(Mark { sign: Sign::Waves(0.7), at, turn: b.turn, size: 1.1, ink: thin(l.ink, 0.6), life: 0.28, ..Mark::default() });
+            impact(p, at, way, l.ink, 1.2);
+            p.mark(Mark { sign: Sign::Waves(0.6), at, turn: b.turn, size: 0.9, ink: thin(l.ink, 0.5), life: 0.2, ..Mark::default() });
         }
         Way::Engulf => {
-            for _ in 0..2 {
-                splash(p, at, l.ink, 9.0, 2.6);
-            }
-            p.mark(Mark { sign: Sign::Bubble, at, size: 0.8, ink: thin(l.ink, 0.6), life: 0.9, add: false, ..Mark::default() });
+            splash(p, at, l.ink, 16.0, 2.8);
+            flash(p, at, l.ink, 0.45);
+            p.mark(Mark { sign: Sign::Bubble, at, size: 0.8, ink: thin(l.ink, 0.6), life: 0.5, add: false, ..Mark::default() });
         }
-        Way::Bite => sparks(p, at, way, pale(l.ink, 0.5), 7.0, 3.0),
+        Way::Bite => impact(p, at, way, pale(l.ink, 0.5), 0.9),
         Way::Touch => {
             mist(p, at - Vec3::Y * 0.5, 0.3, 5.0, thin(l.ink, 0.35), 0.25);
             glitter(p, at, 0.3, 6.0, l.ink);
         }
         _ => {
-            sparks(p, at, way, l.ink, 8.0, 4.2);
-            flash(p, at, l.ink, 0.28);
+            // The streaks go the way of the blade.
+            let across = ahead(b.turn + PI / 2.0) * if b.nr.is_multiple_of(2) { -1.0 } else { 1.0 };
+            let way = if matches!(l.way, Way::Stab) { way } else { way * 0.5 + across };
+            impact(p, at, way.normalize_or(Vec3::Y), l.ink, 1.0);
         }
     }
     touch_of(p, at, l.element, 0.6);
@@ -132,9 +132,9 @@ pub fn splash(p: &mut Pool, at: Vec3, c: Ink, n: f32, speed: f32) {
         at,
         go: (r.dir() + Vec3::Y * 0.8) * speed * r.within(0.4, 1.0),
         pull: 9.0,
-        life: r.within(0.4, 0.8),
-        size: r.within(0.06, 0.13),
-        grow: 0.05,
+        life: r.within(0.3, 0.6),
+        size: r.within(0.03, 0.075),
+        grow: 0.025,
         ink: thin(shade(c, 0.9), 0.95),
         end: thin(shade(c, 0.5), 0.8),
         add: false,
@@ -158,7 +158,7 @@ pub fn jump(p: &mut Pool, l: &Look, b: &Blow) {
             drag: 3.0,
             age: -u * 0.22,
             life: 0.3,
-            size: 0.06,
+            size: 0.03,
             ink: thin(hot(c, 1.5), 0.8),
             end: c,
             ..Bit::default()
@@ -192,17 +192,16 @@ pub fn land(p: &mut Pool, l: &Look, b: &Blow) {
             p.lamp(up, l.ink, 2.2, 7.0, 0.4);
         }
         Way::Kick => {
-            flash(p, up + Vec3::Y * 0.4, l.ink, 0.8);
-            sparks(p, up, ahead(b.turn), l.ink, 12.0, 5.0);
+            impact(p, up + Vec3::Y * 0.4, ahead(b.turn), l.ink, 1.7);
         }
         _ => {}
     }
     if l.way != Way::Kick {
-        p.mark(Mark { sign: Sign::Cracks, at, size: l.radius.max(0.7), ink: thin(hot(l.ink, 1.5), 0.9), life: 1.6, ..Mark::default() });
-        crumbs(p, at, 7.0, STONE, 3.0, 0.08);
+        p.mark(Mark { sign: Sign::Cracks, at, size: l.radius.max(0.7), ink: thin(hot(l.ink, 1.5), 0.9), life: 0.8, ..Mark::default() });
+        crumbs(p, at, 7.0, STONE, 3.0, 0.07);
     }
-    dust(p, at, l.radius.max(0.8), 10.0, DUST);
-    shock(p, at, l.radius.max(0.8) * 1.3, l.ink);
+    dust(p, at, l.radius.max(0.8), 8.0, DUST);
+    shock(p, at, l.radius.max(0.8) * 1.1, l.ink);
     p.shake(at, 0.09);
 }
 
@@ -247,9 +246,9 @@ pub fn own(p: &mut Pool, l: &Look, b: &Blow, id: Option<ug_contract::CreatureId>
                 sign: Sign::Grow(Crop::Shields),
                 at: b.feet,
                 turn: b.turn,
-                size: 1.3,
+                size: 1.15,
                 ink: hot(l.ink, 1.3),
-                life: 1.5,
+                life: 1.1,
                 add: false,
                 ..Mark::default()
             });
@@ -277,10 +276,10 @@ pub fn own(p: &mut Pool, l: &Look, b: &Blow, id: Option<ug_contract::CreatureId>
             p.mark(Mark {
                 sign: Sign::Bubble,
                 at: middle,
-                size: b.tall * 0.7,
-                ink: thin(l.ink, 0.5),
+                size: b.tall * 0.62,
+                ink: thin(l.ink, 0.4),
                 on: id,
-                life: 0.7,
+                life: 0.45,
                 ..Mark::default()
             });
             throw(p, Form::Note, mouth, 3.0, &[hot(l.ink, 1.2)], 0.9, 0.08);

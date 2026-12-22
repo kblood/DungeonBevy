@@ -79,7 +79,7 @@ pub fn stroke(p: &mut Pool, from: Vec3, tile: Vec3, act: Act, gold: bool, own: I
 /// The earth is out: the whole block comes down.
 pub fn dug(p: &mut Pool, at: Vec3) {
     p.burst(26.0, |r| {
-        let size = r.within(0.06, 0.2);
+        let size = r.within(0.04, 0.16);
         let ink = shade(EARTH, r.within(0.7, 1.7));
         Bit {
             form: Form::Chunk,
@@ -333,8 +333,8 @@ pub fn jailed(p: &mut Pool, at: Vec3) {
             go: Vec3::Y * -7.0,
             pull: 12.0,
             life: 0.5,
-            size: 0.17,
-            grow: 0.17,
+            size: 0.13,
+            grow: 0.13,
             ink: IRON,
             end: IRON,
             add: false,

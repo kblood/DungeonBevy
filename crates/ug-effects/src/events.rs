@@ -33,7 +33,7 @@ fn cues(fx: &mut Effects, stage: &Stage, bones: &Bones) {
         let still = |id: CreatureId, slot: Slot| stage.who(id).is_some_and(|c| c.fight.blow.is_some_and(|b| b.slot == slot));
         let (id, slot, nr) = match cue {
             Cue::Swing(id, slot, nr) => (id, slot, nr),
-            Cue::Gather(id, slot) | Cue::Jump(id, slot) => (id, slot, 0),
+            Cue::Gather(id, slot) | Cue::Jump(id, slot) | Cue::Warn(id, slot) => (id, slot, 0),
             Cue::Rise(at) => {
                 h::rises(&mut fx.pool, at);
                 continue;
@@ -54,6 +54,8 @@ fn cues(fx: &mut Effects, stage: &Stage, bones: &Bones) {
         match cue {
             Cue::Swing(..) => hits::swing(&mut fx.pool, look, &blow),
             Cue::Jump(..) => hits::jump(&mut fx.pool, look, &blow),
+            Cue::Warn(..) if look.kind == AttackKind::Melee => glint(&mut fx.pool, blow.from, look.ink),
+            Cue::Warn(..) => areas::before(&mut fx.pool, look, &blow, WARNS),
             _ => gather(&mut fx.pool, blow.from, 12.0, look.ink, 0.8),
         }
     }
@@ -86,7 +88,6 @@ fn event(fx: &mut Effects, stage: &Stage, bones: &Bones, e: &Event, calm: bool) 
                     }
                     let up = at + Vec3::Y * tall(id) * 0.55;
                     hits::touch_of(&mut fx.pool, up, element, 0.35);
-                    sparks(&mut fx.pool, up, Vec3::Y, of_element(element), 2.0, 2.6);
                 }
                 Foe::Thing(id) => {
                     let kind = game.sim.things.get(id).map(|t| t.kind);
@@ -102,7 +103,8 @@ fn event(fx: &mut Effects, stage: &Stage, bones: &Bones, e: &Event, calm: bool) 
             // Only what matters gets a number.
             if harm * 12 >= full || fx.pool.rand.one() < 0.2 {
                 let ink = if mine { hex(0xFF6A4A) } else { hex(0xFFF2D8) };
-                figure(&mut fx.pool, at + Vec3::Y * 1.9, harm, false, ink);
+                let high = if let Foe::Creature(id) = whom { tall(id) * 0.75 } else { 1.6 };
+                figure(&mut fx.pool, at + Vec3::Y * high, harm, false, ink);
             }
         }
         Event::Healed { whom, by } => {
@@ -283,10 +285,18 @@ fn event(fx: &mut Effects, stage: &Stage, bones: &Bones, e: &Event, calm: bool) 
     }
 }
 
+/// So many seconds before it hits, a circle shows where.
+pub const WARNS: f32 = 0.45;
+
 /// Winds up everything that a blow will show.
 fn begin(fx: &mut Effects, stage: &Stage, who: CreatureId, slot: Slot) {
     let Some(look) = stage.who(who).and_then(|c| fx.looks.of(c.kind, slot)) else { return };
     let (first, last) = (look.first(), look.last());
+    match look.kind {
+        AttackKind::Melee => fx.later.push(((first - 0.3).max(0.0), Cue::Warn(who, slot))),
+        AttackKind::Area | AttackKind::Leap => fx.later.push(((first - WARNS).max(0.0), Cue::Warn(who, slot))),
+        _ => {}
+    }
     match look.kind {
         AttackKind::Melee => {
             fx.later.extend(look.times.iter().enumerate().map(|(nr, t)| ((t - 0.1).max(0.0), Cue::Swing(who, slot, nr))));

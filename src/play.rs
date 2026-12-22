@@ -22,7 +22,7 @@ use std::{
 };
 use ug_contract::{Act, Creature, CreatureId, Driver, Foe, HEROES, HZ, Room, RoomKind, ThingKind, Tile};
 use ug_sim::player::Player;
-use ug_view::{Eye, Game, Mode, Rig, Screen, Show, StartGame, TownView, middle, place, tile_at};
+use ug_view::{Eye, Game, Glass, Mode, Rig, Screen, Show, StartGame, TownView, middle, place, tile_at};
 
 pub struct PlayPlugin {
     pub start: StartGame,
@@ -57,6 +57,8 @@ enum Look {
     Town,
     /// `at:<x>:<y>:<metres>:<yaw>:<pitch>`: a tile.
     At(Tile, f32, f32, f32),
+    /// `fx:<page>:<hundredths>`: many effects side by side, so long after they hit; see `ug_effects::Parade`.
+    Effects(u8, i16),
 }
 
 #[derive(Resource)]
@@ -72,6 +74,8 @@ struct Run {
     step: f32,
     coarse: bool,
     taken: u32,
+    /// A picture was asked for in the frame before.
+    shot: bool,
     skip: u32,
     looks: Vec<Look>,
     names: Vec<String>,
@@ -110,6 +114,7 @@ impl Plugin for PlayPlugin {
         if looks.is_empty() {
             looks = looks_of(level);
         }
+        app.init_resource::<ug_effects::Parade>();
         let script = value("--hands");
         let plays = matches!(level, "meadow" | "neighbours") && !args.iter().any(|a| a == "--idle") && script.is_none();
         if let Some(script) = script {
@@ -127,6 +132,7 @@ impl Plugin for PlayPlugin {
                 step: 1.0 / FRAMES,
                 coarse: args.iter().any(|a| a == "--coarse"),
                 taken: 0,
+                shot: false,
                 skip: value("--skip").and_then(|s| s.parse().ok()).unwrap_or(0),
                 looks,
                 names: Vec::new(),
@@ -168,6 +174,11 @@ fn look_named(s: &str) -> Option<Look> {
             let [x, y, far, yaw, pitch] = numbers[..] else { return None };
             Look::At(Tile::new(x as u8, y as u8), far, yaw, pitch)
         }
+        "fx" => {
+            let numbers: Vec<i16> = parts.filter_map(|p| p.parse().ok()).collect();
+            let [page, moment] = numbers[..] else { return None };
+            Look::Effects(page as u8, moment)
+        }
         other => {
             eprintln!("--shots: don't know {other:?}");
             return None;
@@ -205,6 +216,11 @@ fn run(
 ) {
     let run = &mut *run;
     run.frames += 1;
+    // Only now does the camera go on: the picture shows the frame in which it was asked for.
+    if std::mem::take(&mut run.shot) {
+        run.taken += 1;
+        run.whom = None;
+    }
     if run.frames < LOAD {
         // Drawing nothing yet: give the loader threads some real time.
         std::thread::sleep(Duration::from_millis(15));
@@ -259,10 +275,9 @@ fn run(
         && let Some(image) = &screen.image
     {
         let look = run.look();
-        run.taken += 1;
-        (run.busy, run.whom) = (AFTER_SHOT, None);
-        run.names.push(format!("{:02}.png: {look:?} at tick {}", run.taken, game.sim.tick));
-        let file = run.out.join(format!("{:02}.png", run.taken));
+        (run.busy, run.shot) = (AFTER_SHOT, true);
+        run.names.push(format!("{:02}.png: {look:?} at tick {}", run.taken + 1, game.sim.tick));
+        let file = run.out.join(format!("{:02}.png", run.taken + 1));
         commands.spawn(Screenshot::image(image.clone())).observe(save_to_disk(file));
     }
     // Pictures the scripted person took since the last frame: keep drawing until they are saved.
@@ -343,11 +358,17 @@ fn aim(
     mut town: ResMut<TownView>,
     hands: Option<Res<Hands>>,
     mut eye: Query<&mut Transform, With<Eye>>,
+    mut parade: ResMut<ug_effects::Parade>,
+    mut glass: Query<&mut Camera, With<Glass>>,
 ) {
     if *mode == Mode::Title || hands.is_some() {
         return;
     }
     let look = run.look();
+    parade.0 = if let Look::Effects(page, moment) = look { Some((page, moment)) } else { None };
+    if parade.0.is_some() {
+        glass.iter_mut().for_each(|mut c| c.is_active = false);
+    }
     let wanted = TownView(look == Look::Town);
     if *town != wanted {
         *town = wanted;
@@ -441,6 +462,7 @@ fn stand(run: &mut Run, game: &Game, look: Look, nr: usize) -> Option<Stand> {
                 sim.rooms.iter().filter(|(_, r)| r.kind == kind).map(|(_, r)| r).max_by_key(|r| (r.owner == game.me, r.tiles.len()))?;
             stand_room(room)
         }
+        Look::Effects(page, _) => Some(Stand { focus: ug_effects::PLACE, far: ug_effects::far(page), yaw: 0.0, pitch: 0.95 }),
         Look::At(t, far, yaw, pitch) => Some(Stand { focus: middle(t), far, yaw, pitch }),
     }
 }

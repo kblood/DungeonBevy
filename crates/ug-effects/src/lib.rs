@@ -19,6 +19,7 @@ mod hits;
 mod looks;
 mod marks;
 mod paper;
+mod parade;
 mod pool;
 mod shots;
 mod solids;
@@ -34,6 +35,7 @@ use bevy::{
 };
 use draw::Brush;
 use looks::Looks;
+pub use parade::{PLACE, Parade, far};
 use pool::Lamp;
 use shots::Flying;
 use stage::Effects;
@@ -45,7 +47,7 @@ impl Plugin for EffectsPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Effects>().add_systems(Startup, (set_up, shots::load)).add_systems(
             Update,
-            (step, events::hear, shots::fly, follow::follow, ambience::breathe, shine, shake, paint).chain().in_set(Show::Effects),
+            (step, events::hear, shots::fly, follow::follow, ambience::breathe, parade::show, shine, shake, paint).chain().in_set(Show::Effects),
         );
     }
 }
@@ -200,6 +202,7 @@ fn paint(
     mut meshes: ResMut<Assets<Mesh>>,
     mut canvases: Query<(&Canvas, &Mesh3d, &mut Transform), Without<Eye>>,
     mut brush: Local<Brush>,
+    parade: Option<Res<Parade>>,
 ) {
     let brush = &mut *brush;
     brush.empty();
@@ -210,6 +213,9 @@ fn paint(
     brush.fine = options.quality >= 2;
     let fx = &mut *fx;
     let now = fx.pool.now;
+    if let Some((page, _)) = parade.and_then(|p| p.0) {
+        parade::stand(page, &fx.looks, &mut brush.ghost, brush.eye);
+    }
     for m in &fx.pool.marks {
         marks::mark(m, now, brush);
     }

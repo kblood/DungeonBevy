@@ -53,13 +53,16 @@ pub fn grow(m: &Mark, crop: Crop, t: f32, to: &mut Brush) {
         match crop {
             Crop::Ice => {
                 let c = thin(c, 0.8);
-                spike(s, p, p + (Vec3::Y + out * 0.35) * 0.95 * tall * up, 0.17, 5, shade(c, 0.6), thin(pale(c, 0.8), 0.95), eye);
-                spike(s, p + out * 0.12, p + (Vec3::Y * 0.5 + out * 0.6) * tall * up, 0.1, 4, shade(c, 0.6), pale(c, 0.6), eye);
+                spike(s, p, p + (Vec3::Y + out * 0.35) * 0.85 * tall * up, 0.13, 5, shade(c, 0.45), thin(pale(c, 0.85), 0.95), eye);
+                spike(s, p + out * 0.12, p + (Vec3::Y * 0.5 + out * 0.6) * tall * up, 0.07, 4, shade(c, 0.45), pale(c, 0.7), eye);
             }
             Crop::Stone => {
-                let turn = Quat::from_rotation_y(a) * Quat::from_rotation_x(0.35 * tall);
-                let h = 0.55 * tall * up;
-                lump(s, p + Vec3::Y * h * 0.4, Vec3::new(0.22, h * 0.6 + 0.01, 0.16) * tall, turn, c, eye);
+                // Splinters of the floor that are pushed up and outwards, light at their broken ends.
+                let lean = out * 0.5 + ahead(a + 1.6) * (tall - 0.9);
+                let tip = p + (Vec3::Y * 0.75 + lean) * tall * up;
+                spike(s, p - out * 0.05, tip, 0.17 * tall, 4, shade(c, 0.45), shade(c, 1.35), eye);
+                let small = p + ahead(a + 1.6) * 0.26;
+                spike(s, small, small + (Vec3::Y * 0.36 + out * 0.3) * tall * up, 0.09, 3, shade(c, 0.4), shade(c, 1.3), eye);
             }
             Crop::Roots => {
                 let mut foot = p;
@@ -86,26 +89,26 @@ pub fn grow(m: &Mark, crop: Crop, t: f32, to: &mut Brush) {
             Crop::Mushrooms => {
                 let top = p + Vec3::Y * 0.42 * tall * up;
                 spike(s, p, top + Vec3::Y * 0.3, 0.07, 5, [0.55, 0.5, 0.36, 1.0], [0.7, 0.65, 0.5, 1.0], eye);
-                spike(s, top, top + Vec3::Y * 0.2 * up, 0.27 * tall * up, 7, shade(c, 0.55), pale(c, 0.2), eye);
+                spike(s, top, top + Vec3::Y * 0.2 * up, 0.25 * tall * up, 8, shade(c, 0.3), pale(shade(c, 1.2), 0.25), eye);
             }
             Crop::Teeth => {
                 // Two halves that shut over the middle.
                 let shut = ease(t * 5.0) * 1.15;
                 let tip = p + (Vec3::Y * (0.45 + 0.1 * shut) - out * 0.62 * m.size * shut) * ((1.0 - t) * 5.0).min(1.0);
-                spike(s, p, tip, 0.11, 4, c, pale(c, 0.7), eye);
+                spike(s, p, tip, 0.07, 4, shade(c, 0.4), pale(shade(c, 1.3), 0.4), eye);
             }
             Crop::Shields => {
-                let across = ahead(a + PI / 2.0) * 0.36;
-                let (low, high) = (p + Vec3::Y * 0.1, p + Vec3::Y * 1.25 * up);
-                let edge = thin(c, 0.75 * (1.0 - t));
-                let inside = thin(pale(c, 0.3), 0.3 * (1.0 - t));
-                let first = corner(s, low.lerp(high, 0.55), inside);
-                for (x, y) in [(0.0, 0.0), (0.8, 0.3), (1.0, 0.95), (0.0, 1.05), (-1.0, 0.95), (-0.8, 0.3)] {
-                    corner(s, low + across * x + (high - low) * y, edge);
-                }
-                for i in 0..6 {
-                    s.corners.extend([first, first + 1 + i, first + 1 + (i + 1) % 6]);
-                }
+                // Only the rim of each shield can be seen well: who stands behind it must not vanish.
+                let across = ahead(a + PI / 2.0) * 0.29;
+                let (low, high) = (p + Vec3::Y * (0.35 - 0.25 * up), Vec3::Y * 1.0);
+                let edge = thin(pale(c, 0.3), 0.85 * up);
+                let shape = [(0.0, 0.0), (0.75, 0.32), (0.95, 0.95), (0.0, 1.08), (-0.95, 0.95), (-0.75, 0.32), (0.0, 0.0)];
+                let middle = low + high * 0.6;
+                let rows = shape.map(|(x, y)| {
+                    let rim = low + across * x + high * y;
+                    [(rim, clear(c)), (rim.lerp(middle, 0.06), edge), (rim.lerp(middle, 0.17), thin(c, 0.2 * up)), (middle, thin(c, 0.05 * up))]
+                });
+                band(s, rows);
             }
         }
     }

@@ -60,6 +60,70 @@ pub fn blob(s: &mut Shape, at: Vec3, a: Vec3, b: Vec3, sides: u32, inside: Ink, 
         s.corners.extend([middle, middle + 1 + i, middle + 1 + (i + 1) % sides]);
     }
 }
+/// Light that falls off as light does: strong in the middle, wide and faint outside.
+pub fn glow(s: &mut Shape, at: Vec3, a: Vec3, b: Vec3, sides: u32, c: Ink) {
+    let middle = corner(s, at, c);
+    for (far, ink) in [(0.36, thin(c, c[3] * 0.34)), (1.0, clear(c))] {
+        for i in 0..sides {
+            let (sin, cos) = (i as f32 / sides as f32 * TAU).sin_cos();
+            corner(s, at + (a * cos + b * sin) * far, ink);
+        }
+    }
+    sew(s, middle, sides);
+}
+/// A drop with a long tip: `y` is where it points, `bend` where the tip goes.
+fn tongue(s: &mut Shape, at: Vec3, x: Vec3, y: Vec3, bend: Vec3, c: Ink, inside: f32) {
+    const EDGE: [(f32, f32); 9] =
+        [(0.0, -0.75), (0.55, -0.5), (0.72, 0.0), (0.42, 0.75), (0.0, 1.9), (-0.42, 0.75), (-0.72, 0.0), (-0.55, -0.5), (0.0, -0.75)];
+    let middle = corner(s, at, c);
+    let rows = |far: f32| EDGE.map(|(u, v)| at + (x * u + y * v + bend * v.max(0.0).powi(2) * 0.35) * far);
+    for p in rows(0.62) {
+        corner(s, p, thin(c, c[3] * inside));
+    }
+    for p in rows(1.0) {
+        corner(s, p, clear(c));
+    }
+    for i in 0..8 {
+        let (near, far) = (middle + 1 + i, middle + 10 + i);
+        s.corners.extend([middle, near, near + 1, near, far, far + 1, near, far + 1, near + 1]);
+    }
+}
+/// Dust or smoke: uneven at its edge, lighter where the lamps above meet it, darker below.
+fn puff(s: &mut Shape, at: Vec3, [a, b, up]: [Vec3; 3], sides: u32, c: Ink, seed: f32) {
+    let middle = corner(s, at + up * 0.22, thin(shade(c, 1.45), c[3]));
+    let high = up.normalize_or(Vec3::Y);
+    for (far, alpha) in [(0.55, 0.62), (1.0, 0.0)] {
+        for i in 0..sides {
+            let (sin, cos) = (i as f32 / sides as f32 * TAU).sin_cos();
+            let out = (a * cos + b * sin) * (1.0 + 0.2 * (seed + i as f32 * 2.4).sin());
+            let lit = 0.95 + 0.45 * out.normalize_or_zero().dot(high);
+            corner(s, at + out * far, thin(shade(c, lit), c[3] * alpha));
+        }
+    }
+    sew(s, middle, sides);
+}
+/// A middle, and two rings of corners round it.
+fn sew(s: &mut Shape, middle: u32, sides: u32) {
+    let (near, far) = (middle + 1, middle + 1 + sides);
+    for i in 0..sides {
+        let k = (i + 1) % sides;
+        s.corners.extend([middle, near + i, near + k, near + i, far + i, far + k, near + i, far + k, near + k]);
+    }
+}
+/// A broken stone: eight uneven sides, of which about four are seen.
+pub fn rock(s: &mut Shape, at: Vec3, half: Vec3, turn: Quat, c: Ink, eye: Vec3) {
+    let axes = [turn * Vec3::X * half.x, turn * Vec3::Y * half.y, turn * Vec3::Z * half.z];
+    for i in 0..8u32 {
+        let end = |k: usize, short: f32| axes[k] * if (i >> k) & 1 == 0 { 1.0 } else { -short };
+        let (a, b, d) = (end(0, 0.7), end(1, 0.55), end(2, 0.85));
+        let n = (b - a).cross(d - a).normalize_or(Vec3::Y);
+        let n = if n.dot(a + b + d) < 0.0 { -n } else { n };
+        if n.dot(eye - at - a) > 0.0 {
+            let lit = light(n);
+            tri(s, [at + a, at + b, at + d], [lit, lit * 1.12, lit * 0.88].map(|by| thin(shade(c, by), c[3])));
+        }
+    }
+}
 /// Rows of N corners, sewn together one after another.
 pub fn band<const N: usize>(s: &mut Shape, rows: impl IntoIterator<Item = [(Vec3, Ink); N]>) {
     let mut last = None;
@@ -126,10 +190,13 @@ pub fn bit(b: &Bit, to: &mut Brush) {
         return;
     }
     let (right, up, eye, fine) = (to.right, to.up, to.eye, to.fine);
-    let near = b.at.distance_squared(eye) < 0.5;
-    if near {
+    // What is right before the eye would cover the whole picture.
+    let near = b.at.distance(eye);
+    c[3] *= ((near - 0.8) * 0.5).clamp(0.0, 1.0);
+    if c[3] < 0.004 {
         return;
     }
+    let to_eye = (eye - b.at) / near;
     let s = to.on(b.add);
     // Two axes across the view, turned with the bit; and a tumbling turn in space.
     let (sin, cos) = b.turn.sin_cos();
@@ -137,9 +204,23 @@ pub fn bit(b: &Bit, to: &mut Brush) {
     let tumble = || Quat::from_axis_angle((right * 0.6 + Vec3::Y * 0.5 + x * 0.4).normalize_or(Vec3::Y), b.turn);
     let at = b.at;
     match b.form {
+        Form::Soft if size < 0.07 => blob(s, at, x * size, y * size, 6, c, clear(c)),
         Form::Soft => {
-            let sides = if fine || size > 0.4 { 8 } else { 6 };
-            blob(s, at, x * size, y * size, sides, c, clear(c));
+            let sides = if fine || size > 0.4 { 11 } else { 8 };
+            if b.add {
+                glow(s, at, x * size, y * size, sides, c);
+            } else {
+                puff(s, at, [x * size, y * size, up * size], sides, c, b.life * 91.0);
+            }
+        }
+        Form::Flame => {
+            // Its tip runs ahead and wavers; a small bright tongue lies in the large dark one.
+            let flat = b.go - to_eye * b.go.dot(to_eye);
+            let way = (flat + up * 0.6).normalize_or(up);
+            let side = way.cross(to_eye).normalize_or(right);
+            let bend = side * (b.turn * 3.0).sin() * 0.35;
+            tongue(s, at, side * size, way * size, bend * size, c, 0.55);
+            tongue(s, at - way * size * 0.15, side * size * 0.5, way * size * 0.55, bend * size * 0.5, pale(shade(c, 1.5), 0.35), 0.8);
         }
         Form::Streak => {
             let way = b.go.normalize_or(up);
@@ -147,10 +228,10 @@ pub fn bit(b: &Bit, to: &mut Brush) {
             let side = way.cross(eye - at).normalize_or(right) * size;
             let head = at + long * 0.3;
             let first = corner(s, at - long, clear(c));
-            corner(s, at - side, thin(c, c[3] * 0.4));
+            corner(s, at - side, thin(c, c[3] * 0.25));
             corner(s, head, c);
-            corner(s, at + side, thin(c, c[3] * 0.4));
-            corner(s, at, c);
+            corner(s, at + side, thin(c, c[3] * 0.25));
+            corner(s, at, if b.add { pale(c, 0.55) } else { c });
             s.corners.extend([
                 first,
                 first + 1,
@@ -167,7 +248,7 @@ pub fn bit(b: &Bit, to: &mut Brush) {
             ]);
         }
         Form::Star => star(s, at, x * size, y * size, c),
-        Form::Chunk => lump(s, at, Vec3::new(1.0, 0.8, 0.9) * size, tumble(), c, eye),
+        Form::Chunk => rock(s, at, Vec3::new(1.15, 0.85, 1.0) * size, tumble(), c, eye),
         Form::Splinter => lump(s, at, Vec3::new(0.35, 2.6, 0.35) * size, tumble(), c, eye),
         form @ (Form::Card | Form::Feather | Form::Coin | Form::Bone) => {
             let q = tumble();
@@ -228,17 +309,20 @@ pub fn star(s: &mut Shape, at: Vec3, x: Vec3, y: Vec3, c: Ink) {
     let middle = corner(s, at, c);
     for i in 0..8u32 {
         let (sin, cos) = (i as f32 / 8.0 * TAU).sin_cos();
-        let far = if i % 2 == 0 { 1.0 } else { 0.22 };
+        let far = if i % 2 == 0 { 1.0 } else { 0.13 };
         corner(s, at + (x * cos + y * sin) * far, thin(c, if i % 2 == 0 { 0.0 } else { c[3] * 0.5 }));
         s.corners.extend([middle, middle + 1 + i, middle + 1 + (i + 1) % 8]);
     }
 }
 /// On the floor, soft inside, sharp outside. `thick` is a share of the radius.
 pub fn ring(s: &mut Shape, at: Vec3, radius: f32, thick: f32, sides: u32, c: Ink) {
+    // However large it grows, it stays a line with a little light behind it.
+    let wide = (thick * radius).min(0.5);
     let rows = (0..=sides).map(|i| {
         let (sin, cos) = (i as f32 / sides as f32 * TAU).sin_cos();
-        let out = Vec3::new(sin, 0.0, cos) * radius;
-        [(at + out * (1.0 - thick), clear(c)), (at + out * (1.0 - thick * 0.2), c), (at + out, clear(c))]
+        let way = Vec3::new(sin, 0.0, cos);
+        let far = |inwards: f32| at + way * (radius - wide * inwards);
+        [(far(1.0), clear(c)), (far(0.4), thin(c, c[3] * 0.18)), (far(0.11), pale(c, 0.35)), (far(0.0), clear(c))]
     });
     band(s, rows);
 }

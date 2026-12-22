@@ -15,14 +15,14 @@ pub fn area(p: &mut Pool, l: &Look, b: &Blow) {
     let c = l.ink;
     let up = at + Vec3::Y * 0.6;
     let first = b.nr == 0;
-    let floor = Mark { at, size: r, turn: b.turn, ink: thin(hot(c, 1.4), 0.85), life: 1.4, ..Mark::default() };
-    let grow = |crop: Crop, ink| Mark { sign: Sign::Grow(crop), ink, add: false, life: 1.8, ..floor };
+    let floor = Mark { at, size: r, turn: b.turn, ink: thin(hot(c, 1.4), 0.7), life: 0.6, ..Mark::default() };
+    let grow = |crop: Crop, ink| Mark { sign: Sign::Grow(crop), ink, add: false, life: 0.8, ..floor };
     match l.way {
         Way::Anvil => {
-            p.mark(Mark { sign: Sign::Cracks, ink: EMBER, life: 2.4, ..floor });
+            p.mark(Mark { sign: Sign::Cracks, ink: EMBER, life: 1.0, ..floor });
             p.mark(grow(Crop::Stone, STONE));
             sparks(p, up, Vec3::Y, c, 26.0, 6.5);
-            crumbs(p, at, 12.0, STONE, 3.8, 0.1);
+            crumbs(p, at, 12.0, STONE, 3.8, 0.075);
             dust(p, at, r * 0.7, 12.0, DUST);
             shock(p, at, r * 1.15, c);
             flash(p, up, c, 1.6);
@@ -80,15 +80,16 @@ pub fn area(p: &mut Pool, l: &Look, b: &Blow) {
             glitter(p, up, r * 0.6, 6.0, c);
         }
         Way::Erupt => {
-            crumbs(p, at, 24.0, EARTH, 5.0, 0.13);
-            crumbs(p, at, 8.0, STONE, 4.2, 0.11);
-            dust(p, at, r, 18.0, thin(hot(c, 1.2), 0.6));
-            p.mark(grow(Crop::Stone, thin(hot(c, 1.2), 1.0)));
-            p.mark(Mark { sign: Sign::Cracks, ink: thin(c, 0.5), life: 2.4, ..floor });
+            crumbs(p, at, 26.0, EARTH, 4.6, 0.09);
+            crumbs(p, at, 9.0, STONE, 4.2, 0.08);
+            dust(p, at, r, 12.0, DUST);
+            impact(p, up, Vec3::Y, c, 1.5);
+            p.mark(grow(Crop::Stone, EARTH));
+            p.mark(Mark { sign: Sign::Cracks, ink: thin(c, 0.5), life: 1.0, ..floor });
             p.shake(at, 0.13);
         }
         Way::Heal => {
-            p.mark(Mark { sign: Sign::Sun, life: 2.2, ..floor });
+            p.mark(Mark { sign: Sign::Sun, life: 0.9, ..floor });
             column(p, at, r * 0.6, 4.0, c, 1.3);
             p.burst(26.0, |k| rising(k, at, r, Form::Plus, [0.5, 1.9, 0.45, 1.0]));
             glitter(p, up, r * 0.8, 20.0, c);
@@ -104,9 +105,9 @@ pub fn area(p: &mut Pool, l: &Look, b: &Blow) {
                     drag: 3.4,
                     pull: 0.5,
                     age: -0.2 * k.one(),
-                    life: k.within(0.7, 1.7),
-                    size: k.within(0.06, 0.13),
-                    grow: 0.03,
+                    life: k.within(0.4, 0.9),
+                    size: k.within(0.04, 0.09),
+                    grow: 0.02,
                     ink: hot(c, 1.7),
                     end: thin(c, 0.6),
                     spin: k.both() * 5.0,
@@ -133,14 +134,14 @@ pub fn area(p: &mut Pool, l: &Look, b: &Blow) {
             }
             throw(p, Form::Note, mouth, 7.0, &[hot(c, 1.3), hot(c, 0.9)], 1.6, 0.1);
             if l.way == Way::Rally {
-                p.mark(Mark { sign: Sign::Sun, at: b.feet, size: l.radius.max(2.0), life: 1.8, ink: thin(c, 0.5), ..floor });
+                p.mark(Mark { sign: Sign::Sun, at: b.feet, size: l.radius.max(2.0), life: 0.9, ink: thin(c, 0.5), ..floor });
                 column(p, b.feet, 0.7, 5.0, c, 1.0);
                 p.lamp(mouth, c, 1.8, 9.0, 0.8);
             }
         }
         Way::Hands => {
             p.mark(grow(Crop::Hands, thin(hot(c, 1.1), 1.0)));
-            p.mark(Mark { sign: Sign::Disc, ink: thin(c, 0.35), life: 1.8, ..floor });
+            p.mark(Mark { sign: Sign::Disc, ink: thin(c, 0.35), life: 0.8, ..floor });
             mist(p, at, r, 16.0, [0.1, 0.32, 0.06, 0.32], 0.5);
             crumbs(p, at, 10.0, EARTH, 2.4, 0.07);
             p.lamp(up, c, 1.6, 8.0, 1.3);
@@ -151,8 +152,8 @@ pub fn area(p: &mut Pool, l: &Look, b: &Blow) {
                 p.mark(Mark { size: r * part, age: -0.1 * i as f32, ..grow(Crop::Stone, STONE) });
                 p.mark(Mark { sign: Sign::Ring(0.3), size: r * (0.6 + 0.4 * i as f32), age: -0.1 * i as f32, life: 0.5, ..floor });
             }
-            p.mark(Mark { sign: Sign::Cracks, size: r * 1.2, life: 2.6, ..floor });
-            crumbs(p, at, 16.0, STONE, 4.2, 0.12);
+            p.mark(Mark { sign: Sign::Cracks, size: r * 1.2, life: 1.0, ..floor });
+            crumbs(p, at, 18.0, STONE, 4.0, 0.085);
             dust(p, at, r, 18.0, DUST);
             p.shake(at, 0.2);
         }
@@ -160,7 +161,7 @@ pub fn area(p: &mut Pool, l: &Look, b: &Blow) {
         Way::Roots => {
             p.mark(grow(Crop::Roots, thin(hot(c, 0.7), 1.0)));
             if first {
-                p.mark(Mark { sign: Sign::Disc, ink: [0.02, 0.0, 0.05, 0.8], add: false, life: 2.0, ..floor });
+                p.mark(Mark { sign: Sign::Disc, ink: [0.02, 0.0, 0.05, 0.8], add: false, life: 0.8, ..floor });
                 p.mark(Mark { size: r * 0.55, age: -0.1, ..grow(Crop::Roots, thin(hot(c, 0.55), 1.0)) });
             }
             mist(p, at, r, 14.0, [0.06, 0.015, 0.11, 0.5], 0.55);
@@ -184,7 +185,7 @@ pub fn area(p: &mut Pool, l: &Look, b: &Blow) {
         }
         Way::SkySword => {
             p.mark(Mark { sign: Sign::Sword, size: 1.0, life: 1.5, ..floor });
-            p.mark(Mark { sign: Sign::Sun, size: r * 1.1, life: 2.0, ..floor });
+            p.mark(Mark { sign: Sign::Sun, size: r * 1.1, life: 0.8, ..floor });
             column(p, at, 1.1, 9.0, c, 0.9);
             // The bursts wait until the point is in the floor.
             for (i, age) in [-0.42, -0.5, -0.6].into_iter().enumerate() {
@@ -218,7 +219,7 @@ pub fn area(p: &mut Pool, l: &Look, b: &Blow) {
             splash(p, at + Vec3::Y * 0.3, hot(c, 0.8), 30.0, 4.6);
             dust(p, at, r, 12.0, DUST);
             shock(p, at, r * 1.1, c);
-            p.mark(Mark { sign: Sign::Disc, ink: thin(hot(c, 0.25), 0.7), add: false, life: 1.8, ..floor });
+            p.mark(Mark { sign: Sign::Disc, ink: thin(hot(c, 0.25), 0.7), add: false, life: 0.8, ..floor });
             p.shake(at, 0.1);
         }
         Way::Keg => {
@@ -226,12 +227,12 @@ pub fn area(p: &mut Pool, l: &Look, b: &Blow) {
             throw(p, Form::Splinter, up, 10.0, &[WOOD, IRON], 4.5, 0.07);
         }
         Way::Mushrooms => {
-            p.mark(Mark { life: 2.6, ..grow(Crop::Mushrooms, thin(hot(c, 0.75), 1.0)) });
+            p.mark(Mark { life: 1.3, ..grow(Crop::Mushrooms, thin(hot(c, 0.75), 1.0)) });
             p.mark(Mark { sign: Sign::Ring(0.3), life: 0.6, ..floor });
             spores(p, up, Vec3::Y * 0.7, r * 0.7, 26.0, c);
         }
         Way::Web => {
-            p.mark(Mark { sign: Sign::Web, ink: thin(pale(c, 0.6), 0.85), add: false, life: 3.0, ..floor });
+            p.mark(Mark { sign: Sign::Web, ink: thin(pale(c, 0.6), 0.85), add: false, life: 1.6, ..floor });
             glitter(p, at + Vec3::Y * 0.2, r * 0.7, 9.0, c);
         }
         Way::Frost => frost(p, at, r, c),
@@ -249,12 +250,18 @@ pub fn area(p: &mut Pool, l: &Look, b: &Blow) {
             shock(p, at, r * 1.15, c);
             dust(p, at, r * 0.8, 9.0, DUST);
             crumbs(p, at, 6.0, STONE, 2.6, 0.08);
-            p.mark(Mark { sign: Sign::Cracks, ink: thin(c, 0.7), life: 1.6, ..floor });
+            p.mark(Mark { sign: Sign::Cracks, ink: thin(c, 0.7), life: 0.8, ..floor });
             p.shake(at, 0.07);
         }
     }
 }
 
+/// What the player sees shortly before it hits.
+pub fn before(p: &mut Pool, l: &Look, b: &Blow, wait: f32) {
+    if l.way != Way::Whirl && l.radius > 0.6 {
+        warn(p, b.middle(l), l.radius.min(5.0), l.ink, wait);
+    }
+}
 /// Comes up from the floor of a circle.
 pub fn rising(k: &mut Rand, at: Vec3, r: f32, form: Form, c: ug_shape::Ink) -> Bit {
     Bit {
@@ -280,9 +287,9 @@ pub fn spores(p: &mut Pool, at: Vec3, go: Vec3, spread: f32, n: f32, c: ug_shape
             go: go * k.within(0.6, 1.1) + k.dir() * 0.4,
             drag: 1.7,
             pull: 0.15,
-            life: k.within(0.8, 1.9),
-            size: if big { 0.2 } else { 0.05 },
-            grow: if big { 0.55 } else { 0.03 },
+            life: k.within(0.5, 1.2),
+            size: if big { 0.14 } else { 0.035 },
+            grow: if big { 0.42 } else { 0.02 },
             ink: if big { thin(hot(c, 0.45), 0.42) } else { hot(c, 1.6) },
             end: if big { thin(hot(c, 0.25), 0.0) } else { c },
             add: !big,
@@ -293,9 +300,9 @@ pub fn spores(p: &mut Pool, at: Vec3, go: Vec3, spread: f32, n: f32, c: ug_shape
 }
 pub fn frost(p: &mut Pool, at: Vec3, r: f32, c: ug_shape::Ink) {
     let floor = Mark { at, size: r, ink: thin(hot(c, 1.3), 0.8), ..Mark::default() };
-    p.mark(Mark { sign: Sign::Grow(Crop::Ice), size: r * 0.95, ink: thin(hot(c, 0.75), 1.0), add: false, life: 2.0, ..floor });
-    p.mark(Mark { sign: Sign::Grow(Crop::Ice), size: r * 0.5, ink: thin(hot(c, 0.65), 1.0), add: false, age: -0.07, life: 1.8, ..floor });
-    p.mark(Mark { sign: Sign::Disc, ink: [0.3, 0.55, 0.75, 0.55], add: false, life: 2.4, ..floor });
+    p.mark(Mark { sign: Sign::Grow(Crop::Ice), size: r * 0.95, ink: thin(hot(c, 0.75), 1.0), add: false, life: 0.8, ..floor });
+    p.mark(Mark { sign: Sign::Grow(Crop::Ice), size: r * 0.5, ink: thin(hot(c, 0.65), 1.0), add: false, age: -0.07, life: 0.8, ..floor });
+    p.mark(Mark { sign: Sign::Disc, ink: [0.3, 0.55, 0.75, 0.55], add: false, life: 1.0, ..floor });
     shock(p, at, r * 1.15, c);
     glitter(p, at + Vec3::Y * 0.6, r * 0.8, 24.0, c);
     mist(p, at, r, 12.0, [0.35, 0.5, 0.62, 0.25], 0.6);

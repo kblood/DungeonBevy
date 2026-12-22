@@ -26,6 +26,8 @@ pub enum Cue {
     /// Strength runs together in the hand.
     Gather(CreatureId, Slot),
     Jump(CreatureId, Slot),
+    /// A blow is coming: a glint on the weapon, a circle on the floor.
+    Warn(CreatureId, Slot),
     /// Out of the dust of the withered.
     Rise(Vec3),
     Paid(CreatureId),
