@@ -34,7 +34,7 @@ pub fn pool(s: &Site, x: i32, z: i32, out: &mut Parts) {
 
     if !hot {
         let bed = [(0, 0), (0, STEPS), (STEPS, STEPS), (STEPS, 0)].map(|(i, j)| at(i, j, -0.95));
-        out.solid.quad_of(bed, bed.map(|p| s.seen(p, ink(0x16292B), 0.7)));
+        out.solid.quad_of(bed, bed.map(|p| s.seen(p, ink(0x2C5A5C), 0.8)));
     }
     for i in 0..STEPS {
         for j in 0..STEPS {
@@ -47,7 +47,12 @@ pub fn pool(s: &Site, x: i32, z: i32, out: &mut Parts) {
             } else {
                 out.water.quad_of(p, p.map(|p| s.seen(p, water(shore(p)), 1.0)));
                 let p = quad(LEVEL + 0.03);
-                out.glint.quad_of(p, p.map(|p| shade([0.05, 0.13, 0.14, 1.0], s.sight(p) * (1.0 - 0.6 * smooth(0.0, 1.5, shore(p))))));
+                // Ripples everywhere, and foam where it laps at the shore.
+                let light = |p: Vec3| {
+                    let far = shore(p);
+                    mix([0.05, 0.12, 0.13, 1.0], [0.34, 0.42, 0.38, 1.0], (1.0 - smooth(0.0, 0.7, far)) * 0.8)
+                };
+                out.glint.quad_of(p, p.map(|p| shade(light(p), s.sight(p) * (1.0 - 0.4 * smooth(0.0, 1.5, shore(p))))));
             }
         }
     }
@@ -57,8 +62,8 @@ pub fn pool(s: &Site, x: i32, z: i32, out: &mut Parts) {
     }
 }
 fn water(shore: f32) -> Ink {
-    let mut c = mix(ink(0x4FA8A6), ink(0x0E4A63), smooth(0.0, 1.1, shore));
-    c[3] = 0.55 + 0.4 * smooth(0.0, 1.0, shore);
+    let mut c = mix(ink(0x6CC7BE), ink(0x1A6A8C), smooth(0.0, 1.3, shore));
+    c[3] = 0.60 + 0.4 * smooth(0.0, 1.0, shore);
     c
 }
 /// Crusted along the shore, bright in the middle. The material doubles it.

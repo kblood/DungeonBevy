@@ -4,7 +4,7 @@
 use bevy::{
     core_pipeline::tonemapping::{DebandDither, Tonemapping},
     light::{CascadeShadowConfig, CascadeShadowConfigBuilder, DirectionalLightShadowMap, GlobalAmbientLight},
-    post_process::bloom::Bloom,
+    post_process::{bloom::Bloom, effect_stack::Vignette},
     prelude::*,
     render::view::{ColorGrading, ColorGradingGlobal, ColorGradingSection},
 };
@@ -30,13 +30,13 @@ pub enum Sky {
 }
 
 pub fn fill() -> GlobalAmbientLight {
-    GlobalAmbientLight { color: Color::linear_rgb(0.80, 0.84, 1.0), brightness: 0.08 * AIR, ..default() }
+    GlobalAmbientLight { color: Color::linear_rgb(0.80, 0.84, 1.0), brightness: 0.05 * AIR, ..default() }
 }
 pub fn moon(mut commands: Commands) {
     commands.insert_resource(ClearColor(HAZE));
-    let key = Vec3::new(-0.42, 1.35, 0.40);
+    let key = Vec3::new(-0.58, 1.30, 0.34);
     for (sky, color, at) in [
-        (Sky::Key, Color::linear_rgb(1.0, 0.86, 0.66), key),
+        (Sky::Key, Color::linear_rgb(1.0, 0.86, 0.68), key),
         (Sky::Fill, Color::linear_rgb(0.86, 0.90, 1.0), Vec3::Y),
         (Sky::Rim, Color::linear_rgb(0.50, 0.66, 1.0), Vec3::Y),
     ] {
@@ -60,7 +60,7 @@ pub fn sky(
     let height = ((rig.far - 28.0) / 60.0).clamp(0.0, 1.0);
     let title = *mode == Mode::Title;
     // The stage of the title has lamps of its own.
-    let all = if title { 0.35 } else { 1.0 + 0.45 * height };
+    let all = if title { 0.35 } else { 1.0 + 0.55 * height };
     let (near, far) = if rig.eyes.is_some() { (0.1, 30.0) } else { (rig.far * 0.35, rig.far * 1.75 + 8.0) };
     let wider = (far - reach.1).abs() > far * 0.06 || (near - reach.0).abs() > far * 0.06;
     for (sky, mut light, mut at, mut cascade) in &mut lights {
@@ -69,14 +69,14 @@ pub fn sky(
             Transform::from_translation(from).looking_at(Vec3::ZERO, Vec3::Y)
         };
         let strength = match sky {
-            Sky::Key => 0.62,
+            Sky::Key => 0.68,
             Sky::Fill => {
                 *at = back(0.45, 0.62, 1.0);
-                0.30
+                0.15
             }
             Sky::Rim => {
                 *at = back(-0.5, 0.55, -1.0);
-                0.34
+                0.26
             }
         };
         light.illuminance = strength * all * FULL;
@@ -119,9 +119,9 @@ pub fn dress(
         ..Bloom::NATURAL
     };
     let grading = ColorGrading {
-        global: ColorGradingGlobal { exposure: 0.1, temperature: 0.02, post_saturation: 1.10, ..default() },
-        shadows: ColorGradingSection { saturation: 1.05, ..default() },
-        midtones: ColorGradingSection { saturation: 1.05, contrast: 1.04, ..default() },
+        global: ColorGradingGlobal { exposure: 0.1, temperature: 0.02, post_saturation: 1.04, ..default() },
+        shadows: ColorGradingSection::default(),
+        midtones: ColorGradingSection { contrast: 1.05, ..default() },
         highlights: ColorGradingSection::default(),
     };
     for entity in &eye {
@@ -131,14 +131,22 @@ pub fn dress(
             // Keeps the hue of what is painted. The other good curves need tables that this program does not carry.
             Tonemapping::SomewhatBoringDisplayTransform,
             DebandDither::Enabled,
+            // The eye goes to the middle; the corners belong to the dark.
+            Vignette {
+                intensity: if options.quality == 0 { 0.0 } else { 0.5 },
+                radius: 1.1,
+                smoothness: 1.0,
+                color: HAZE,
+                ..default()
+            },
             if options.quality == 0 { Msaa::Off } else { Msaa::Sample4 },
             DistanceFog { color: HAZE, falloff: FogFalloff::Linear { start: 30.0, end: 90.0 }, ..default() },
             // Cool from above, warm from the floor: also what lies in no light has a shape, and metal has something to reflect.
             EnvironmentMapLight::hemispherical_gradient(
                 &mut images,
-                Color::linear_rgb(0.44, 0.47, 0.62),
-                Color::linear_rgb(0.34, 0.32, 0.40),
-                Color::linear_rgb(0.26, 0.19, 0.15),
+                Color::linear_rgb(0.29, 0.33, 0.52),
+                Color::linear_rgb(0.24, 0.24, 0.36),
+                Color::linear_rgb(0.20, 0.15, 0.14),
             ),
         ));
     }

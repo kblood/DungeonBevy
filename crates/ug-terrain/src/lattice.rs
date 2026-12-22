@@ -104,8 +104,8 @@ pub fn point(s: &Site, ix: i32, row: usize, iz: i32) -> Vec3 {
 }
 
 /// Earth from above.
-const TURF: u32 = 0xA8744A;
-const EARTH: [u32; TOP] = [0x6B4632, 0x9C6239, 0xB87B46, 0x8E5B39, 0xCB9150];
+const TURF: u32 = 0x986B4B;
+const EARTH: [u32; TOP] = [0x634634, 0x91623F, 0xAC774B, 0x83583D, 0xBF8D59];
 /// Ochre layers give a seam away before one sees the nuggets.
 const ORE: [u32; TOP] = [0x6B4632, 0xC48A32, 0xB0713F, 0xD6A03C, 0xCB9150];
 const ROCK: [u32; TOP] = [0x474B5D, 0x5D6379, 0x6D758E, 0x595F76, 0x818AA4];

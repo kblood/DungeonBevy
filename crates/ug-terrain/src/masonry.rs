@@ -146,11 +146,11 @@ fn top(s: &Site, x: i32, z: i32, trim: Ink, out: &mut Parts) {
             let slab = hash(a.div_euclid(2), 640, b.div_euclid(2));
             let c = shade(ink(0x6F6A6B), 0.75 + 0.5 * slab);
             let p = [(a, b), (a, b + 1), (a + 1, b + 1), (a + 1, b)].map(|(a, b)| Vec3::new(a as f32 * step, WALL, b as f32 * step));
-            out.solid.quad_of(p, p.map(|p| s.seen(p, c, top_shade(s, p) * 1.1)));
+            out.solid.quad_of(p, p.map(|p| s.seen(p, c, top_shade(s, p) * 0.92)));
         }
     }
     let middle = Vec3::new(x as f32 + 0.5, 0.0, z as f32 + 0.5) * TILE + Vec3::Y * (WALL + 0.02);
     let r = 0.2;
     let p = [Vec3::new(0.0, 0.0, -r), Vec3::new(-r, 0.0, 0.0), Vec3::new(0.0, 0.0, r), Vec3::new(r, 0.0, 0.0)].map(|v| middle + v);
-    out.solid.quad(p, s.seen(middle, trim, 0.6));
+    out.solid.quad(p, s.seen(middle, trim, 0.42));
 }

@@ -10,7 +10,7 @@ const POOL: [usize; 3] = [10, 20, 27];
 /// So many of them are only fading out.
 const SPARE: usize = 3;
 /// Lumens of a torch at the usual exposure of the camera, and of the keeper's lantern.
-const TORCH: f32 = 72_000.0;
+const TORCH: f32 = 105_000.0;
 const LANTERN: f32 = 60_000.0;
 /// Spells and explosions are over this: they cannot wait for their light.
 const STRONG: f32 = 2.0;
@@ -69,7 +69,7 @@ pub fn beat(game: Res<Game>, time: Res<Time>, mut hearts: Query<(&Heart, &mut Gl
         *glow = Glow {
             colour: Color::linear_rgb(1.0, 0.46 + 0.08 * beat, 0.17 + 0.05 * beat),
             reach: 12.0,
-            power: 1.5 + 0.9 * beat,
+            power: 2.0 + 1.0 * beat,
             flicker: 0.08,
         };
         at.translation = middle(tile) + Vec3::Y * 2.6;

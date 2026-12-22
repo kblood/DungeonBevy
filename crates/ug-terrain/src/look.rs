@@ -134,7 +134,7 @@ impl Site {
     /// Shade of a floor: dark along walls and in corners, so that depth reads without shadows.
     pub fn floor_shade(&self, p: Vec3) -> f32 {
         let d = self.far(p, |s| s.solid());
-        0.56 + 0.44 * smooth(-0.15, 1.1, d)
+        0.60 + 0.40 * smooth(-0.15, 1.0, d)
     }
     /// A colour on the ground or a wall as it is seen there.
     pub fn seen(&self, p: Vec3, c: Ink, by: f32) -> Ink {

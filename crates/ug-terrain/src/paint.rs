@@ -121,7 +121,7 @@ pub fn burn(
         let way = (eye.translation - place.translation()).normalize_or(Vec3::Y);
         at.translation = halo.home + Vec3::Y * 0.22 + way * 0.45;
         at.rotation = eye.rotation;
-        at.scale = Vec3::splat((0.95 + 1.3 * far) * (1.0 + 0.07 * wave(halo.seed, 9.1, 15.7)));
+        at.scale = Vec3::splat((1.25 + 1.2 * far) * (1.0 + 0.07 * wave(halo.seed, 9.1, 15.7)));
     }
 }
 

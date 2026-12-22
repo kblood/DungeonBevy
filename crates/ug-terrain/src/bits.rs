@@ -73,7 +73,7 @@ pub fn torch(out: &mut Parts, at: Vec3, n: Vec3, seen: bool) {
         out.lamps.push(LampAt {
             at: cup + n * 0.75 + Vec3::Y * 0.3,
             ink: ink(0xFFBE78),
-            reach: 8.5,
+            reach: 9.0,
             power: 1.25,
             flicker: 0.45,
             flame: Some(cup + Vec3::Y * 0.06),
@@ -110,7 +110,7 @@ pub fn flame() -> Shape {
 /// Light in the air round a flame: a disc that looks along +z, bright in the middle, nothing at its rim. To be added to the picture.
 pub fn halo() -> Shape {
     let mut out = Shape::default();
-    let rings: [(f32, f32); 5] = [(0.0, 0.62), (0.16, 0.34), (0.36, 0.13), (0.65, 0.035), (1.0, 0.0)];
+    let rings: [(f32, f32); 5] = [(0.0, 0.70), (0.14, 0.40), (0.34, 0.17), (0.65, 0.05), (1.0, 0.0)];
     let sides = 20;
     let at = |r: f32, i: usize| {
         let a = i as f32 / sides as f32 * std::f32::consts::TAU;

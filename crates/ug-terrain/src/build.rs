@@ -49,7 +49,7 @@ pub fn chunk(s: &Site, inside: impl Fn(i32, i32) -> bool) -> Parts {
 /// small pick on each tile.
 pub fn marks(s: &Site) -> Shape {
     let mut out = Shape::default();
-    let (skin, rim, sign) = ([1.0, 0.66, 0.26, 0.15], [1.0, 0.80, 0.42, 0.95], [1.0, 0.90, 0.66, 0.80]);
+    let (skin, rim, sign) = ([1.0, 0.60, 0.20, 0.13], [1.0, 0.68, 0.24, 0.90], [1.0, 0.84, 0.52, 0.75]);
     let faint = |by: f32| [rim[0], rim[1] * 0.9, rim[2] * 0.8, by];
     for z in s.z..s.z + CHUNK {
         for x in s.x..s.x + CHUNK {
@@ -77,13 +77,13 @@ pub fn marks(s: &Site) -> Shape {
                 let net = |k: i32, m: i32| (sx + side.along.0 * k - side.to.0 * m, sz + side.along.1 * k - side.to.1 * m);
                 let on = |k: i32, m: i32| {
                     let (a, b) = net(k, m);
-                    top(a, b) + Vec3::Y * 0.02
+                    top(a, b) + Vec3::Y * 0.05
                 };
                 for k in 0..STEPS {
                     let (a, b, c, d) = (on(k, 0), on(k + 1, 0), on(k + 1, 1), on(k, 1));
-                    let (e, f) = (b.lerp(c, 0.15), a.lerp(d, 0.15));
+                    let (e, f) = (b.lerp(c, 0.10), a.lerp(d, 0.10));
                     out.quad([a, b, e, f], rim);
-                    out.quad_of([f, e, c, d], [faint(0.42), faint(0.42), faint(0.0), faint(0.0)]);
+                    out.quad_of([f, e, c, d], [faint(0.30), faint(0.30), faint(0.0), faint(0.0)]);
                 }
                 if beside.solid() {
                     continue;
