@@ -94,7 +94,7 @@ fn spring(w: &mut World, rules: &Rules, trap: &Ready, out: &mut Vec<Event>) {
         let Some((foe, there)) = nearest(w, rules, trap, reach) else { return };
         let mut cloud = |status, power| {
             let until = w.tick + CLOUD_LASTS;
-            w.add_thing(ThingKind::Cloud { from, status, power, radius: wide, until }, trap.at, trap.owner);
+            w.add_thing(ThingKind::Cloud { from, status, power, radius: wide, until, by: None }, trap.at, trap.owner);
         };
         match trap.kind {
             TrapKind::Gong => ring(w, rules, trap, wide, out),

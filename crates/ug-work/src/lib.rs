@@ -10,6 +10,7 @@
 mod choose;
 mod drag;
 mod gold;
+mod help;
 #[cfg(test)]
 mod tests;
 mod toil;
@@ -30,6 +31,7 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     let ids = w.creatures.ids();
     for &id in &ids {
         off_duty(w, rules, id);
+        help::ends(w, rules, id);
     }
     let mut board = Board::new(w);
     // Another one begins each tick, so that nobody waits long for a search.
@@ -38,6 +40,7 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
         if w.creatures.get(id).is_some_and(|c| c.driver == Driver::Work && !c.gone) {
             on_duty(w, rules, &mut board, id, out);
         }
+        help::begins(w, rules, &mut board, id);
     }
 }
 
@@ -45,7 +48,13 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
 fn off_duty(w: &mut World, rules: &Rules, id: CreatureId) {
     let tick = w.tick;
     let Some(c) = w.creatures.get_mut(id) else { return };
-    if c.driver == Driver::Work || !rules.kind(c.kind).worker {
+    if c.driver == Driver::Work {
+        return;
+    }
+    if !rules.kind(c.kind).worker {
+        if c.work.task.is_some() {
+            c.work = Work { avoid: std::mem::take(&mut c.work.avoid), ..Work::default() };
+        }
         return;
     }
     c.work.drags = None;
@@ -107,6 +116,9 @@ fn on_duty(w: &mut World, rules: &Rules, board: &mut Board, id: CreatureId, out:
         }
     }
     if w.creatures.get(id).is_some_and(|c| c.work.task.is_none()) && !think(w, rules, board, id, out) {
+        if help::over(w, rules, id) {
+            return;
+        }
         idle(w, id);
         return;
     }

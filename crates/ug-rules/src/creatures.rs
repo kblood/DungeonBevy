@@ -175,10 +175,10 @@ pub fn kinds() -> Vec<KindRow> {
             a("Stab combo", Melee, p, None, 110, 0, 55, 13, &[30, 50], 90, 1),
             a("Thrown knife", Projectile, p, None, 700, 0, 90, 30, &[45], 85, 1),
             a("Smoke bomb", Area, E::None, Some((Blind, 40)), 0, 260, 0, 150, &[50], 110, 1)]), &[Steals, Disarms]),
-        can(k("powderbeard", 150, 13, 20, 55, 40, 6, 20, 45, 70, 0, 90, None, 0, [
+        can(KindRow { dig: 8, ..k("powderbeard", 150, 13, 20, 55, 40, 6, 20, 45, 70, 0, 90, None, 0, [
             a("Pickaxe swing", Melee, p, None, 110, 0, 100, 17, &[59], 110, 1),
             a("Thrown bomb", Projectile, E::Fire, Some((Burn, 20)), 600, 100, 110, 55, &[75], 130, 1),
-            a("Powder keg", Area, E::Fire, Some((Push, 1)), 62, 240, 240, 220, &[180], 280, 2)]), &[Tunnels]),
+            a("Powder keg", Area, E::Fire, Some((Push, 1)), 62, 240, 240, 220, &[180], 280, 2)]) }, &[Tunnels]),
         can(k("bellfist", 130, 13, 5, 124, 35, 8, 15, 50, 110, 20, 0, None, 0, [
             a("Three-beat combo", Melee, p, None, 120, 0, 40, 14, &[28, 48, 80], 110, 1),
             a("Flying kick", Leap, p, Some((Push, 1)), 350, 60, 120, 60, &[55], 110, 1),

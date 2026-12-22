@@ -1,0 +1,11 @@
+name: diag
+on: { push: { branches: ["diag/**"] } }
+permissions: { contents: read }
+jobs:
+  everybody:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: rules, save-if: "false" }
+      - run: cargo test --locked -p ug-sim --test everybody --no-fail-fast -- --nocapture --test-threads=1

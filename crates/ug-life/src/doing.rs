@@ -7,6 +7,9 @@ use crate::{
 };
 use ug_contract::*;
 
+/// Hundredths of what they learn under the eyes of one who leads.
+const DRILLED: u32 = 150;
+
 /// It is where it wanted to be.
 pub fn stay(w: &mut World, rules: &Rules, id: CreatureId, second: bool, out: &mut Vec<Event>) {
     let tick = w.tick;
@@ -102,13 +105,14 @@ fn work(w: &mut World, rules: &Rules, id: CreatureId, plan: Plan, worth: u16, ou
             if c.level >= rules.base.train_cap || !w.keeper(keeper).spend(rules.base.train_cost.into()) {
                 return false;
             }
+            let drilled = led(w, rules, id, keeper);
             let Some(c) = w.creatures.get_mut(id) else { return false };
             let mood = match c.life.mood {
                 750.. => 110,
                 400.. => 100,
                 _ => 80,
             };
-            let xp = u32::from(rules.base.train_xp) * u32::from(kind.train) * u32::from(worth) / 1024 * mood / 10_000;
+            let xp = u32::from(rules.base.train_xp) * u32::from(kind.train) * u32::from(worth) / 1024 * mood / 10_000 * if drilled { DRILLED } else { 100 } / 100;
             mood::learn(rules, id, c, xp.max(1) as u16, out);
         }
         Plan::Pray => {
@@ -123,6 +127,21 @@ fn work(w: &mut World, rules: &Rules, id: CreatureId, plan: Plan, worth: u16, ou
         _ => {}
     }
     true
+}
+
+/// Whether somebody who leads stands in the same yard and looks on, or trains there as well.
+fn led(w: &World, rules: &Rules, id: CreatureId, keeper: Keeper) -> bool {
+    let room = |c: &Creature| w.map[c.tile()].room;
+    let Some(yard) = w.creatures.get(id).and_then(room) else { return false };
+    w.creatures.iter().any(|(other, c)| {
+        other != id
+            && c.keeper == keeper
+            && c.driver == Driver::Life
+            && c.life.there
+            && matches!(c.life.plan, Plan::Train | Plan::Guard)
+            && room(c) == Some(yard)
+            && rules.kind(c.kind).has(Trick::Leads)
+    })
 }
 
 fn eat(w: &mut World, id: CreatureId, over: bool) {

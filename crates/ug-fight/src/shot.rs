@@ -78,11 +78,13 @@ pub fn send(w: &mut World, me: &Fighter, blow: &Blow, load: &Load, target: Pos, 
     };
     let far = me.at.dist(target);
     let ticks = (far / speed).min(12);
-    let stray = far / 13;
+    // Whoever aims at what stands still hits it, and does not shoot over it.
+    let still = matches!(blow.foe, Some(Foe::Thing(_)));
+    let stray = if still { 0 } else { far / 13 };
     let mut dice = w.dice(Stream::Fight, me.id.0);
     let mut to =
         Pos { x: target.x + went.x * ticks + dice.between(-stray, stray), y: target.y + went.y * ticks + dice.between(-stray, stray) };
-    if !homing && load.radius == 0 && far > 0 {
+    if !homing && !still && load.radius == 0 && far > 0 {
         let (dx, dy) = (to.x - me.at.x, to.y - me.at.y);
         to = Pos { x: to.x + dx * (BEYOND / 8) / (far / 8 + 1), y: to.y + dy * (BEYOND / 8) / (far / 8 + 1) };
     }
@@ -192,7 +194,7 @@ fn one(w: &mut World, rules: &Rules, field: &Field, id: ThingId, out: &mut Vec<E
         for (foe, share) in round {
             strike_one(w, by, owner, foe, &load, share, from);
         }
-        leave_cloud(w, owner, from, &load, load.radius, place);
+        leave_cloud(w, owner, by, from, &load, load.radius, place);
     }
     if !any && let Some(by) = by {
         out.push(Event::Missed(by));
@@ -206,7 +208,7 @@ fn settle_shot(w: &mut World, id: ThingId, was: Pos, at: Pos, kind: ThingKind, g
 }
 
 /// Poison, fire and webs stay on the floor for a while.
-pub fn leave_cloud(w: &mut World, owner: Keeper, from: Source, load: &Load, radius: i32, at: Pos) {
+pub fn leave_cloud(w: &mut World, owner: Keeper, by: Option<CreatureId>, from: Source, load: &Load, radius: i32, at: Pos) {
     if radius < ONE / 5 || !matches!(from, Source::Attack(..)) || !see_through(&w.map, at.tile()) {
         return;
     }
@@ -217,13 +219,13 @@ pub fn leave_cloud(w: &mut World, owner: Keeper, from: Source, load: &Load, radi
         _ => return,
     };
     let until = w.tick + CLOUD;
-    w.add_thing(ThingKind::Cloud { from, status, power, radius: radius.max(ONE / 2), until }, at, owner);
+    w.add_thing(ThingKind::Cloud { from, status, power, radius: radius.max(ONE / 2), until, by }, at, owner);
 }
 pub fn clouds(w: &mut World, field: &Field) {
     let all: Vec<(ThingId, Thing)> =
         w.things.iter().filter(|(_, t)| !t.gone && matches!(t.kind, ThingKind::Cloud { .. })).map(|(id, t)| (id, t.clone())).collect();
     for (id, t) in all {
-        let ThingKind::Cloud { status, power, radius, until, .. } = t.kind else { continue };
+        let ThingKind::Cloud { status, power, radius, until, by, .. } = t.kind else { continue };
         if until <= w.tick {
             if let Some(t) = w.things.get_mut(id) {
                 t.gone = true;
@@ -232,7 +234,7 @@ pub fn clouds(w: &mut World, field: &Field) {
             let inside: Vec<CreatureId> =
                 field.foes_at(w, t.owner, t.at, radius + ONE).filter(|f| f.at.dist(t.at) <= radius + f.radius).map(|f| f.id).collect();
             for whom in inside {
-                w.asks.afflict.push(Afflict { whom, status, ticks: 25, power, by: None });
+                w.asks.afflict.push(Afflict { whom, status, ticks: 25, power, by });
             }
         }
     }

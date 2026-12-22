@@ -14,6 +14,8 @@ const CASTER: i32 = 5 * ONE;
 const NOT_WORTH: i32 = 3 * ONE;
 const PROTECT: i32 = 5 * ONE / 2;
 const CORE_LAST: i32 = 5 * ONE / 2;
+/// Who knows about traps goes for those of others so far away, when nobody who moves is nearer.
+const TRAPS: i32 = 6 * ONE;
 /// The dead hear a graveknight from so far.
 pub const WAKES: i32 = 4 * ONE;
 
@@ -82,6 +84,15 @@ pub fn foe(w: &World, rules: &Rules, field: &Field, me: &Fighter, far: i32) -> O
         let d = me.at.dist(p.at) - me.radius - p.radius;
         if d < far && shuns != Some(Foe::Thing(id)) {
             best.push((d + CORE_LAST, Foe::Thing(id), p.at));
+        }
+    }
+    // The town's own have an errand for this, in `ug-invade`.
+    if kind.has(Trick::Disarms) && me.keeper < HEROES {
+        for (id, t) in w.things.iter().filter(|(_, t)| !t.gone && matches!(t.kind, ThingKind::Trap { .. }) && me.keeper.hates(t.owner)) {
+            let d = me.at.dist(t.at);
+            if d < far.min(TRAPS) && shuns != Some(Foe::Thing(id)) {
+                best.push((d + CORE_LAST, Foe::Thing(id), t.at));
+            }
         }
     }
     best.sort_by_key(|b| b.0);

@@ -138,9 +138,9 @@ pub enum Trick {
     Steals,
     /// Builds and repairs traps in the forge at double speed (craft).
     Tinkers,
-    /// Digs its own way, also through fortified walls (invade).
+    /// Digs its own way, also through fortified walls (invade). Its keg breaks them (fight). At home it helps with what is marked (work).
     Tunnels,
-    /// Traps don't see it, and it takes them apart (craft, invade).
+    /// Traps don't see it, and it takes them apart (craft, invade; for a keeper: fight).
     Disarms,
     BreaksDoors,
     PassesDoors,
@@ -148,7 +148,7 @@ pub enum Trick {
     HuntsCasters,
     /// Stands watch in vaults (life).
     GuardsVault,
-    /// Leads a party (invade).
+    /// Leads a party (invade). Those who train beside it learn more (life).
     Leads,
     /// Friends near never run (fight).
     Heartens,

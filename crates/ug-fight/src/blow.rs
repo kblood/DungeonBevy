@@ -15,6 +15,8 @@ const SLACK: i32 = ONE / 3;
 /// Hundredths of the harm for those who stand beside the one that was meant.
 const BESIDE: i32 = 50;
 const RAISES: usize = 3;
+/// Walls one keg brings down at most.
+const BREACH: usize = 2;
 
 pub fn begin(w: &mut World, rules: &Rules, me: &Fighter, slot: Slot, foe: Option<Foe>, aim: Pos, out: &mut Vec<Event>) {
     let tick = w.tick;
@@ -199,7 +201,10 @@ fn land(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, blow: &Blow, 
             let radius = row.radius.max(ONE / 3) + if row.kind == AttackKind::Leap { me.radius } else { 0 };
             whom.extend(round(w, middle, radius).into_iter().map(|f| (f, 100)));
             whom.extend(thing_near(middle, radius).map(|f| (f, 100)));
-            shot::leave_cloud(w, me.keeper, from, &load, row.radius, middle);
+            shot::leave_cloud(w, me.keeper, Some(me.id), from, &load, row.radius, middle);
+            if special && rules.kind(me.kind).has(Trick::Tunnels) {
+                breach(w, me.keeper, middle, row.radius);
+            }
         }
         AttackKind::Projectile => {
             let target = blow.foe.and_then(|f| field.place(w, f)).map_or(blow.aim, |p| p.at);
@@ -226,6 +231,18 @@ fn land(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, blow: &Blow, 
     if done.is_empty() && matches!(row.kind, AttackKind::Melee | AttackKind::Beam | AttackKind::Leap) {
         out.push(Event::Missed(me.id));
     }
+}
+/// A keg brings down the strong walls of others that stand beside it. Its own side's walls and bare earth stay.
+fn breach(w: &mut World, by: Keeper, at: Pos, radius: i32) {
+    let mut walls: Vec<(i32, Tile)> = w
+        .map
+        .around(at.tile())
+        .filter(|t| w.map[*t].ground == Ground::Wall && by.hates(w.map[*t].owner))
+        .map(|t| (at.dist(t.middle()), t))
+        .filter(|(far, _)| *far <= radius.max(ONE) + ONE / 4)
+        .collect();
+    walls.sort_unstable();
+    w.asks.land.extend(walls.into_iter().take(BREACH).map(|(_, at)| LandAsk::Dig { at, by, points: u16::MAX }));
 }
 fn ahead_of(at: Pos, look: Pos, point: Pos) -> bool {
     i64::from(look.x) * i64::from(point.x - at.x) + i64::from(look.y) * i64::from(point.y - at.y) >= 0

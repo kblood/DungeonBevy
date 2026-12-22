@@ -10,7 +10,7 @@ const STEADY: u32 = secs(4);
 /// Ticks a push lasts in the air.
 const PUSHED: u8 = 5;
 const DOOR_ARMOUR: i32 = 20;
-/// So many times the harm to a door by one who has no patience with doors.
+/// So many times the harm to a door by one who has no patience with doors, and to a trap by one who knows how it was put together.
 const BREAKER: i32 = 3;
 const SAME_NEWS: u32 = secs(30);
 
@@ -184,9 +184,14 @@ fn thing(w: &mut World, rules: &Rules, id: ThingId, h: &Hurt, luck: i32, out: &m
     if h.harm <= 0 || h.element == Element::None || h.keeper == t.owner {
         return None;
     }
-    let breaks = h.by.and_then(|b| w.creatures.get(b)).is_some_and(|c| rules.kind(c.kind).has(Trick::BreaksDoors));
+    let can = |trick| h.by.and_then(|b| w.creatures.get(b)).is_some_and(|c| rules.kind(c.kind).has(trick));
+    let (breaks, disarms) = (can(Trick::BreaksDoors), can(Trick::Disarms));
     let t = w.things.get_mut(id).filter(|t| !t.gone)?;
-    let strong = if breaks && matches!(t.kind, ThingKind::Door { .. }) { BREAKER } else { 1 };
+    let strong = match t.kind {
+        ThingKind::Door { .. } if breaks => BREAKER,
+        ThingKind::Trap { .. } if disarms => BREAKER,
+        _ => 1,
+    };
     let harm = (h.harm * strong * luck / 100 * 100 / (100 + DOOR_ARMOUR)).max(1);
     let (at, owner) = (t.at, t.owner);
     let mut back = None;

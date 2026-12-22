@@ -170,8 +170,8 @@ pub(crate) const WORDS: Words = &[
     ("kind.oathguard", "Oathguard", "Edsridder"),
     (
         "kind.oathguard.about",
-        "Full plate and a tower shield. Goes first and says so.",
-        "Fuld rustning og tårnskjold. Går forrest og siger det højt.",
+        "Full plate and a tower shield. Goes first and says so. Recruits learn more beside him.",
+        "Fuld rustning og tårnskjold. Går forrest og siger det højt. Rekrutter lærer mere ved siden af ham.",
     ),
     ("kind.stormreaver", "Stormreaver", "Stormøkse"),
     ("kind.stormreaver.about", "Two axes and no patience with doors.", "To økser og ingen tålmodighed med døre."),
@@ -196,7 +196,7 @@ pub(crate) const WORDS: Words = &[
         "Skiller fælder ad og tager guld med. Går lige efter skatkammeret.",
     ),
     ("kind.powderbeard", "Powderbeard", "Krudtskæg"),
-    ("kind.powderbeard.about", "Does not look for the door. Makes one.", "Leder ikke efter døren. Laver selv en."),
+    ("kind.powderbeard.about", "Does not look for the door. Makes one. In your service he helps your diggers.", "Leder ikke efter døren. Laver selv en. Hos dig hjælper han dine gravere."),
     ("kind.bellfist", "Bellfist", "Klokkenæve"),
     (
         "kind.bellfist.about",

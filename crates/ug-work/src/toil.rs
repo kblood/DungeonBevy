@@ -12,6 +12,7 @@ const STALLED: u16 = 5 * HZ as u16;
 /// After that a digger looks round for something more urgent, and others give up what should long be finished.
 const LONG_WORK: u32 = secs(45);
 const SHORT_WORK: u32 = secs(30);
+const POWDER: u32 = 10;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum End {
@@ -146,6 +147,10 @@ fn work(w: &mut World, rules: &Rules, id: CreatureId, task: Task, goal: Goal, ou
     let mut points = rules.grown(c.kind, i32::from(row.dig), c.level).max(0) as u32;
     if scolded {
         points = (points * 3 + tick % 2) / 2;
+    }
+    if row.has(Trick::Tunnels) && w.map[at].ground == Ground::Wall && w.map[at].owner != by {
+        // He uses powder, where others only scratch.
+        points *= POWDER;
     }
     let points = points.min(1000) as u16;
     let stroke = (tick + id.0).is_multiple_of(if scolded { STROKE_SCOLDED } else { STROKE });
