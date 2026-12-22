@@ -101,29 +101,30 @@ fn earth_in_the_way_is_dug_and_walls_only_with_powder() {
     assert_eq!(dig::tunnel(&w.map, who, from, to, true), Some(Tile::new(2, 1)));
 }
 
-/// The whole game with nobody at the lantern: a wave finds or digs its way in, and nobody stands about for ever.
+/// The whole game with nobody at the lantern: the first wave finds only walls and goes home, the second brings powder.
 #[test]
-fn a_whole_raid_comes_to_an_end() {
+fn whole_raids_come_to_an_end() {
     let rules = ug_rules::rules();
     let mut w = ug_level::start("meadow", 5, &rules);
     w.town.next_wave = 40;
+    let (mut sizes, mut out) = (0, 0);
     let mut events = Vec::new();
-    while w.tick < secs(600) && w.over.is_none() && (w.town.wave < 2 || !w.town.parties.is_empty()) {
-        if w.tick == 60 {
-            w.town.next_wave = u32::MAX;
+    while w.tick < secs(900) && w.over.is_none() && (w.town.wave < 3 || !w.town.parties.is_empty()) {
+        match w.town.wave {
+            2 => w.town.next_wave = secs(100),
+            3 => w.town.next_wave = u32::MAX,
+            _ => {}
         }
-        events.extend(ug_sim::step(&mut w, &rules));
-        if w.tick.is_multiple_of(secs(15)) {
-            for p in &w.town.parties {
-                println!("{}s {:?} aim {:?} dig {:?} failed {}", w.tick / HZ, p.mood, p.aim, p.dig, p.failed);
-                for c in p.members.iter().filter_map(|id| w.creatures.get(*id)) {
-                    let id = &rules.kind(c.kind).id;
-                    println!("   {id} {:?} {:?} {:?} {:?} {:?} {}%", c.tile(), c.driver, c.act, c.walk.goal, c.walk.state, c.body.share());
-                }
+        for e in ug_sim::step(&mut w, &rules) {
+            match e {
+                Event::WaveComes { size, .. } => sizes += u16::from(size),
+                Event::Escaped(..) => out += 1,
+                _ => {}
             }
+            events.push(e);
         }
     }
-    println!("end {}s over {:?} town {} {} {} {}", w.tick / HZ, w.over, w.town.knowledge, w.town.bounty, w.town.escaped, w.town.slain);
     assert!(w.over.is_some() || w.town.parties.is_empty());
-    assert!(events.iter().any(|e| matches!(e, Event::Escaped(..) | Event::Downed(..) | Event::CoreHit(_))));
+    assert!(out == w.town.escaped && out <= sizes);
+    assert!(events.iter().any(|e| matches!(e, Event::Downed(..) | Event::CoreHit(_))));
 }

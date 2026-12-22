@@ -169,12 +169,10 @@ impl Maker<'_, '_, '_> {
     }
     /// The first piece carries the place; the others hang on it.
     fn spawn(&mut self, models: &mut HashMap<Model, Vec<Piece>>, root: Entity, item: Item) {
-        if !models.contains_key(&item.model) {
-            models.insert(item.model, pieces(item.model, self.meshes));
-        }
+        let pieces = models.entry(item.model).or_insert_with(|| pieces(item.model, self.meshes));
         let home = Transform { translation: item.at, rotation: Quat::from_rotation_y(item.yaw), scale: Vec3::splat(item.size) };
         let mut first = None;
-        for piece in models.get(&item.model).into_iter().flatten() {
+        for piece in pieces.iter() {
             let (place, parent) = first.map_or((home, root), |first| (Transform::IDENTITY, first));
             let looks = (Mesh3d(piece.mesh.clone()), MeshMaterial3d(self.paint(piece.paint)), Visibility::Inherited);
             let mut new = self.commands.spawn((looks, place, ChildOf(parent)));

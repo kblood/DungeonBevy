@@ -5,19 +5,22 @@ use std::{cmp::Reverse, collections::BTreeMap, collections::BinaryHeap};
 use ug_contract::*;
 
 /// What it wants, in this order.
-const WISHES: [(RoomKind, u8, u8); 14] = [
+const WISHES: [(RoomKind, u8, u8); 17] = [
     (RoomKind::Den, 3, 3),
     (RoomKind::Larder, 3, 3),
     (RoomKind::Vault, 3, 3),
-    (RoomKind::DrillYard, 3, 3),
     (RoomKind::Study, 3, 3),
+    (RoomKind::DrillYard, 3, 3),
     (RoomKind::Cells, 3, 3),
     (RoomKind::Forge, 3, 3),
     (RoomKind::Den, 3, 3),
+    (RoomKind::Larder, 3, 3),
     (RoomKind::Parlour, 3, 3),
     (RoomKind::GuardPost, 2, 3),
     (RoomKind::Pool, 3, 3),
+    (RoomKind::Den, 3, 3),
     (RoomKind::Vault, 3, 3),
+    (RoomKind::DrillYard, 3, 3),
     (RoomKind::WebNest, 3, 3),
     (RoomKind::Crypt, 4, 3),
 ];
@@ -107,6 +110,9 @@ impl Player {
                 if gold >= price {
                     gold -= price;
                     out.push(Order::Build { room: s.kind, from: s.from, to: s.to });
+                } else {
+                    // Saves for this one, or cheaper rooms would always come first.
+                    gold = 0;
                 }
             } else if tiles.iter().any(|t| wants_mark(w, me, *t)) {
                 out.push(Order::Mark { from: s.from, to: s.to, on: true });
@@ -207,7 +213,8 @@ impl Player {
             .map(|(id, c)| (c.tile().far(core), id, c.tile()))
             .collect();
         foes.sort();
-        let first = foes.first().map(|f| f.2);
+        // Not to the other end of the land: they come by themselves.
+        let first = foes.first().filter(|f| f.0 < 180).map(|f| f.2);
         let moved = match (self.flag, first) {
             (Some(a), Some(b)) => a.far(b) > 40,
             (None, None) => false,
@@ -272,7 +279,7 @@ impl Player {
                 self.holds = true;
             }
         }
-        if w.tick / HZ % 60 == 30 && w.rooms_of(self.me, RoomKind::Forge).next().is_some() && self.placed.len() < 7 {
+        if w.tick / HZ % 60 == 30 && w.rooms_of(self.me, RoomKind::Forge).next().is_some() && self.placed.len() < 10 {
             let blueprint = |t: &Thing| t.owner == self.me && matches!(t.kind, ThingKind::Blueprint { .. });
             if w.things.iter().any(|(_, t)| blueprint(t)) {
                 return;
@@ -284,15 +291,15 @@ impl Player {
             if state.stock.gold < rules.device(what).cost + 300 {
                 return;
             }
-            if let Some(at) = self.narrow(w, core) {
+            if let Some(at) = self.narrow(w, core, matches!(what, Device::Door(_))) {
                 self.placed.insert(at, w.tick);
                 out.push(Order::Place { what, at });
             }
         }
     }
 
-    /// A corridor tile of ours on the way of the heroes.
-    fn narrow(&self, w: &World, core: Tile) -> Option<Tile> {
+    /// A tile of ours on the way of the heroes, not beside another device; for a door it must fill a corridor.
+    fn narrow(&self, w: &World, core: Tile, door: bool) -> Option<Tile> {
         let gate = || w.rooms_of(self.me, RoomKind::Gate).next().and_then(|(_, r)| middle(r));
         let start = w.town.entrance.or_else(gate)?;
         let who = Traveller { keeper: self.me, fireproof: false, breaks: true };
@@ -302,12 +309,9 @@ impl Player {
             let shut = |dx: i32, dy: i32| w.map.at(i32::from(t.x) + dx, i32::from(t.y) + dy).is_none_or(|t| !w.map[t].ground.open());
             let cell = &w.map[*t];
             let corridor = (shut(1, 0) && shut(-1, 0)) || (shut(0, 1) && shut(0, -1));
-            corridor
-                && cell.ground == Ground::Land
-                && cell.owner == self.me
-                && cell.room.is_none()
-                && !busy.contains(t)
-                && !self.placed.contains_key(t)
+            let apart = self.placed.keys().all(|p| p.far(*t) > 20) && t.far(core) > 50;
+            let ours = cell.ground == Ground::Land && cell.owner == self.me && cell.room.is_none();
+            (corridor || !door) && apart && ours && !busy.contains(t)
         })
     }
 }

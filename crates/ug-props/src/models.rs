@@ -1,7 +1,7 @@
 //! Every model there is, by name. Built when it is first needed, once.
 
 use crate::kit::Parts;
-use crate::{cosy, floors, gear, gold, grim, heart, learned, stern};
+use crate::{cosy, floors, gear, gold, grim, heart, learned, stern, yard};
 use ug_contract::{Device, DoorKind, RoomKind, TrapKind};
 
 /// Numbers are variants, unless something else is said.
@@ -107,8 +107,8 @@ impl Model {
             Stores(nr) => cosy::stores(nr),
             Pot => cosy::pot(),
             Meal(nr) => cosy::meal(nr),
-            Dummy(nr) => cosy::dummy(nr),
-            Rack(nr) => cosy::rack(nr),
+            Dummy(nr) => yard::dummy(nr),
+            Rack(nr) => yard::rack(nr),
             Desk(nr) => learned::desk(nr),
             Books(nr) => learned::books(nr),
             Shelf(nr) => learned::shelf(nr),

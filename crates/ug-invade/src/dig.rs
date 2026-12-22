@@ -21,7 +21,13 @@ pub fn tunnel(map: &Map, who: Traveller, from: Tile, to: Tile, walls: bool) -> O
     }
     let who = Traveller { breaks: true, ..who };
     let way = search(&dream, who, from, 100_000, |t| t.far(to), |t, _| t == to)?;
-    way.tiles.into_iter().find(|t| !map[*t].ground.open())
+    let solid = |t: Tile| !map[t].ground.open();
+    way.tiles.windows(2).find_map(|step| {
+        let (a, b) = (step[0], step[1]);
+        let corners = [Tile::new(a.x, b.y), Tile::new(b.x, a.y)];
+        // A step across needs one of its corners first, or nobody could stand beside the tile.
+        if !a.touches(b) && corners.iter().all(|t| solid(*t)) { Some(corners[0]) } else { Some(b).filter(|t| solid(*t)) }
+    })
 }
 
 /// Points of a way that touches none of the known traps, the first one last; empty when there is none.

@@ -217,7 +217,7 @@ fn paint(
         draw::bit(b, brush);
     }
     // Where the paper can be read: high in the picture and to the right, clear of the panels.
-    let far = (rig.far * 0.6).clamp(2.0, 6.0);
+    let far = if rig.eyes.is_some() { 0.8 } else { (rig.far * 0.6).clamp(2.0, 6.0) };
     for (nr, p) in fx.papers.iter().enumerate() {
         let aside = 0.24 - 0.34 * nr as f32;
         let before = brush.eye + (brush.ahead + brush.up * 0.14 + brush.right * aside) * far;

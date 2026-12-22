@@ -35,8 +35,8 @@ pub fn step(w: &mut World, rules: &Rules, _out: &mut Vec<Event>) {
 
 fn think(w: &mut World, rules: &Rules, me: Keeper, mind: &mut Rival) {
     let first = mind.think_at == 0;
-    // A slow keeper thinks every two seconds, a quick one every second. The odd parts keep two keepers out of the same tick.
-    mind.think_at = w.tick + HZ + lack(mind) / 50 + u32::from(me.0);
+    // A slow keeper thinks every three seconds, a quick one every second. The odd parts keep two keepers out of the same tick.
+    mind.think_at = w.tick + HZ + lack(mind) / 25 + u32::from(me.0);
     if first {
         mind.think_at = w.tick + 2 + 7 * u32::from(me.0);
         return;

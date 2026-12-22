@@ -2,7 +2,7 @@
 
 use bevy::math::Vec3;
 use std::f32::consts::TAU;
-use ug_contract::{CreatureId, Foe};
+use ug_contract::CreatureId;
 use ug_shape::Ink;
 
 /// Chance for the picture only; the simulation has its own.
@@ -192,24 +192,10 @@ pub struct Mark {
     pub seed: u32,
     /// Moves with it.
     pub on: Option<CreatureId>,
-    /// The other end of a beam.
-    pub foe: Option<Foe>,
 }
 impl Default for Mark {
     fn default() -> Self {
-        Mark {
-            sign: Sign::Disc,
-            at: Vec3::ZERO,
-            turn: 0.0,
-            size: 1.0,
-            ink: [1.0; 4],
-            age: 0.0,
-            life: 0.4,
-            add: true,
-            seed: 1,
-            on: None,
-            foe: None,
-        }
+        Mark { sign: Sign::Disc, at: Vec3::ZERO, turn: 0.0, size: 1.0, ink: [1.0; 4], age: 0.0, life: 0.4, add: true, seed: 1, on: None }
     }
 }
 

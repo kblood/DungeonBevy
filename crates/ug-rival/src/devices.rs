@@ -32,6 +32,8 @@ pub fn place(w: &mut World, rules: &Rules, mind: &mut Rival, v: &mut View) {
         Manner::Smith => (2, 3),
         Manner::Committee => (3, 5),
     };
+    // Who swims in gold puts some of it into the corridors.
+    let most_traps = most_traps + (v.purse / 2000).min(6) as usize;
     if waiting > 1 {
         return;
     }
@@ -69,12 +71,13 @@ pub fn place(w: &mut World, rules: &Rules, mind: &mut Rival, v: &mut View) {
 fn spot(w: &World, v: &View, door: bool, used: &[Tile]) -> Option<Tile> {
     let entrance = w.town.entrance.filter(|t| w.map[*t].seen.has(v.me));
     let me = Traveller { keeper: v.me, fireproof: false, breaks: true };
-    let free = |t: &Tile| w.map[*t].latch == Latch::None && used.iter().all(|u| u.far(*t) > if door { 40 } else { 20 });
+    let free = |t: &Tile| w.map[*t].latch == Latch::None && used.iter().all(|u| u.far(*t) > if door { 60 } else { 28 });
     for end in [entrance, v.foe_core, v.my_gate, v.gate].into_iter().flatten().filter(|t| joined(w, v, *t, true)) {
         let Some(way) = way_to(&w.map, &w.links, me, v.core, end) else { continue };
-        let mut fit = way.tiles.iter().copied().skip(4).filter(|t| narrow(w, v, *t) && free(t));
-        // The door near home, traps in front of it: nobody stands in them who only walks about at home.
-        if let Some(t) = if door { fit.next() } else { fit.nth(1) } {
+        // The door near home, traps farther out: nobody stands in them who only walks about at home.
+        let floor = |t: &Tile| w.map[*t].owner == v.me && w.map[*t].ground == Ground::Land && w.map[*t].room.is_none();
+        let fit = |t: &Tile| free(t) && if door { narrow(w, v, *t) } else { floor(t) };
+        if let Some(t) = way.tiles.iter().copied().skip(if door { 4 } else { 7 }).find(fit) {
             return Some(t);
         }
     }

@@ -45,7 +45,6 @@ pub struct Flight {
     pub start: Vec3,
     pub first: Vec3,
     pub age: f32,
-    pub at: Vec3,
     pub entity: Option<Entity>,
     /// A trap's stone rolls instead of flying.
     pub rolls: bool,

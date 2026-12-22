@@ -34,7 +34,7 @@ fn a_duel_ends_with_one_down_who_is_gone_later() {
     put(&mut w, &rules, "ironhusk", 3, ME, 5, 7);
     let weak = put(&mut w, &rules, "goblin", 1, FOE, 9, 7);
     let (mut downed, mut died) = (0, 0);
-    run(&mut w, &rules, secs(60), |w, out| {
+    run(&mut w, &rules, rules.base.down + secs(30), |w, out| {
         downed += out.iter().filter(|e| matches!(e, Event::Downed(id, _) if *id == weak)).count();
         for e in out {
             if matches!(e, Event::Died { .. }) {
@@ -95,7 +95,8 @@ fn a_melee_crowd_stands_round_its_foe() {
     }
     run(&mut w, &rules, secs(9), |_, _| {});
     let at = w.creatures.get(big).unwrap().tile();
-    let mut places: Vec<Tile> = w.creatures.iter().filter(|(_, c)| c.keeper == ME && c.driver == Driver::Fight).map(|(_, c)| c.tile()).collect();
+    let mut places: Vec<Tile> =
+        w.creatures.iter().filter(|(_, c)| c.keeper == ME && c.driver == Driver::Fight).map(|(_, c)| c.tile()).collect();
     let all = places.len();
     places.sort();
     places.dedup();
@@ -142,11 +143,12 @@ fn a_door_in_the_way_is_broken_and_a_player_strikes_where_he_looks() {
     w.creatures.get_mut(foe).unwrap().give(Driver::Hand);
     w.begin();
     w.creatures.get_mut(foe).unwrap().give(Driver::Raid);
-    w.begin();
-    let mut out = Vec::new();
-    assert!(strike(&mut w, &rules, me, Slot::A, &mut out) && !strike(&mut w, &rules, me, Slot::A, &mut out));
+    let magic = &mut w.keeper(ME).magic;
+    (magic.eyes, magic.steer.strike) = (Some(me), Some(Slot::A));
     let mut hits = 0;
-    run(&mut w, &rules, 30, |_, out| hits += out.iter().filter(|e| matches!(e, Event::Hit { whom: Foe::Creature(f), .. } if *f == foe)).count());
+    run(&mut w, &rules, 30, |_, out| {
+        hits += out.iter().filter(|e| matches!(e, Event::Hit { whom: Foe::Creature(f), .. } if *f == foe)).count()
+    });
     assert!(hits >= 1);
 }
 

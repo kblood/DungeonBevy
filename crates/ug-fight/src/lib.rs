@@ -22,6 +22,7 @@ use ug_contract::*;
 pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     settle::time(w, rules);
     down::step(w, rules, out);
+    wishes(w, rules, out);
     // Everybody decides on the same picture of the field, so the order of the table gives no advantage.
     let field = Field::of(w, rules);
     for me in &field.rows {
@@ -36,6 +37,18 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     shot::clouds(w, &field);
     settle::settle(w, rules, out);
     moves::throw(w);
+}
+
+/// What players want to strike with while they look through a creature's eyes; `ug-magic` keeps the wish for as long as the key is held.
+fn wishes(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
+    for nr in 0..w.keepers.len() {
+        let magic = &w.keepers[nr].magic;
+        if let (Some(id), Some(slot)) = (magic.eyes, magic.steer.strike)
+            && w.creatures.get(id).is_some_and(|c| c.driver == Driver::Player)
+        {
+            strike(w, rules, id, slot, out);
+        }
+    }
 }
 
 /// A blow in the direction `walk.look`, for a creature the player looks through. Says whether it began: not while another one lasts,

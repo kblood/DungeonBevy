@@ -2,6 +2,7 @@
 //! `cargo match --level neighbours --seed 1 --games 10 --minutes 40 [--two] [--play] [--brief] [--times] [--show] [--assets <dir>]`.
 //! `--two` lets the computer play the player's side as well, `--play` the scripted person of `ug_sim::player`. Prints one JSON line for
 //! each game; `--brief` a line for each minute and what is broken instead; `--times` what each system costs.
+//! `--most <n>` is how many creatures a keeper can have.
 //! `--map <minute>` draws the dungeon every so many minutes. The program fails when a rule of `ug_sim::check` was broken.
 //!
 //! Owner: lane `match`.
@@ -17,7 +18,8 @@ fn main() -> ExitCode {
     let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
     let number = |name: &str, otherwise: u64| value(name).and_then(|v| v.parse().ok()).unwrap_or(otherwise);
     let flag = |name: &str| args.iter().any(|a| a == name);
-    let (rules, _) = ug_rules::load(Path::new(value("--assets").map_or("assets", String::as_str)));
+    let (mut rules, _) = ug_rules::load(Path::new(value("--assets").map_or("assets", String::as_str)));
+    rules.base.most_creatures = number("--most", rules.base.most_creatures.into()) as u16;
     let level = value("--level").map_or("neighbours", String::as_str);
     let ticks = number("--minutes", 40) as u32 * 60 * HZ;
     let brief = flag("--brief");
@@ -178,10 +180,16 @@ fn minute(w: &World, rules: &Rules) {
                 _ => {}
             }
         }
+        let (mut drafts, mut doors, mut traps) = (0, 0, 0);
+        for (_, t) in w.things.iter().filter(|(_, t)| t.owner == me) {
+            drafts += u32::from(matches!(t.kind, ThingKind::Blueprint { .. }));
+            doors += u32::from(matches!(t.kind, ThingKind::Door { .. }));
+            traps += u32::from(matches!(t.kind, ThingKind::Trap { .. }));
+        }
         let rooms = w.rooms.iter().filter(|(_, r)| r.owner == me).count();
         let core = k.core.and_then(|c| w.things.get(c)).map_or(0, |t| if let ThingKind::Core { health } = t.kind { health } else { 0 });
         print!(
-            " | k{nr}: gold {}/{} tiles {} rooms {rooms} mana {} workers {workers} ({lazy} idle) others {many} mood {} plans {plans:?} fighting {fights} captives {captives} down {downed} meals {} beds free {} core {core}",
+            " | k{nr}: gold {}/{} tiles {} rooms {rooms} doors {doors} traps {traps} drafts {drafts} mana {} workers {workers} ({lazy} idle) others {many} mood {} plans {plans:?} fighting {fights} captives {captives} down {downed} meals {} beds free {} core {core}",
             k.stock.gold,
             k.stock.room_for_gold,
             k.stock.territory,

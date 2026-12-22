@@ -78,7 +78,8 @@ pub fn send(w: &mut World, me: &Fighter, blow: &Blow, load: &Load, target: Pos, 
     let ticks = (far / speed).min(12);
     let stray = far / 13;
     let mut dice = w.dice(Stream::Fight, me.id.0);
-    let mut to = Pos { x: target.x + went.x * ticks + dice.between(-stray, stray), y: target.y + went.y * ticks + dice.between(-stray, stray) };
+    let mut to =
+        Pos { x: target.x + went.x * ticks + dice.between(-stray, stray), y: target.y + went.y * ticks + dice.between(-stray, stray) };
     if !homing && load.radius == 0 && far > 0 {
         let (dx, dy) = (to.x - me.at.x, to.y - me.at.y);
         to = Pos { x: to.x + dx * (BEYOND / 8) / (far / 8 + 1), y: to.y + dy * (BEYOND / 8) / (far / 8 + 1) };
@@ -166,7 +167,8 @@ fn one(w: &mut World, rules: &Rules, field: &Field, id: ThingId, out: &mut Vec<E
         return settle_shot(w, id, at, next, ThingKind::Shot { from, by, to, target, speed }, ends);
     }
     let door = blocked.and_then(|p| door_at(w, p.tile())).filter(|d| owner.hates(d.1)).map(|d| Foe::Thing(d.0));
-    let thing = target.filter(|f| ends && matches!(f, Foe::Thing(_)) && field.place(w, *f).is_some_and(|p| p.at.dist(next) <= p.radius + ONE / 2));
+    let thing =
+        target.filter(|f| ends && matches!(f, Foe::Thing(_)) && field.place(w, *f).is_some_and(|p| p.at.dist(next) <= p.radius + ONE / 2));
     let first = hits.first().map(|h| h.1).or(door).or(thing);
     if first.is_none() && !ends {
         return settle_shot(w, id, at, next, ThingKind::Shot { from, by, to, target, speed }, false);

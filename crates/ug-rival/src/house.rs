@@ -7,8 +7,8 @@ use crate::{
 };
 use ug_contract::{RoomKind::*, *};
 
-/// So long a site may take to be dug and claimed; twice as long when only the money is missing.
-const SITE: u32 = secs(200);
+/// So long a site may lie without one more tile dug or claimed; twice as long when only the money is missing.
+const SITE: u32 = secs(120);
 
 struct Count {
     area: u32,
@@ -39,6 +39,20 @@ fn count(w: &World, me: Keeper, kind: RoomKind, from: Tile, to: Tile) -> Count {
     }
     c
 }
+/// Tick of the last progress on a site.
+fn progress(mind: &mut Rival, from: Tile, left: u32, tick: u32) -> u32 {
+    match mind.left.iter_mut().find(|l| l.0 == from) {
+        Some(l) if left < l.1 => {
+            (l.1, l.2) = (left, tick);
+            tick
+        }
+        Some(l) => l.2,
+        None => {
+            mind.left.push((from, left, tick));
+            tick
+        }
+    }
+}
 fn vital(kind: RoomKind) -> bool {
     matches!(kind, Vault | Den | Larder)
 }
@@ -47,9 +61,11 @@ fn vital(kind: RoomKind) -> bool {
 pub fn tend(w: &mut World, rules: &Rules, mind: &mut Rival, v: &mut View) {
     let reserve = v.reserve(w);
     let projects = std::mem::take(&mut mind.projects);
+    mind.left.retain(|l| projects.iter().any(|p| p.1 == l.0));
     for project in projects {
-        let (kind, from, to, since) = project;
-        let (c, age) = (count(w, v.me, kind, from, to), w.tick.saturating_sub(since));
+        let (kind, from, to, _) = project;
+        let c = count(w, v.me, kind, from, to);
+        let age = w.tick.saturating_sub(progress(mind, from, c.solid * 2 + c.path, w.tick));
         let left = c.solid + c.path + c.free;
         if c.built > 0 && (left == 0 || c.built * 4 >= c.area * 3) {
             note(mind, w.tick, format!("{kind:?} stands, {} tiles", c.built));
@@ -150,7 +166,7 @@ fn wish(w: &World, rules: &Rules, mind: &Rival, v: &View) -> Option<(RoomKind, u
     if stock.meals < 2 && !digging(Larder) && have(Larder) < (heads * 3 / 2 + 9).min(36) {
         return Some((Larder, 9, "the larder is empty"));
     }
-    if stock.gold * 10 > stock.room_for_gold * 8 && !digging(Vault) && have(Vault) < 60 {
+    if stock.gold * 10 > stock.room_for_gold * 8 && !digging(Vault) && have(Vault) < if mind.manner == Manner::Miser { 60 } else { 36 } {
         return Some((Vault, 9, "the vault is full"));
     }
     let next: &[(RoomKind, u16)] = match mind.manner {
@@ -167,7 +183,7 @@ fn wish(w: &World, rules: &Rules, mind: &Rival, v: &View) -> Option<(RoomKind, u
     }
     // Then what draws the strongest creatures for the least money.
     let lacks = |want: &(RoomKind, u16)| u32::from(want.1).saturating_sub(have(want.0));
-    rules
+    let company = rules
         .kinds
         .iter()
         .enumerate()
@@ -178,7 +194,11 @@ fn wish(w: &World, rules: &Rules, mind: &Rival, v: &View) -> Option<(RoomKind, u
             Some((rules.strength(KindId(i as u8), 1) * u32::from(k.common) / (1 + cost / 100), want.0, lacks(want)))
         })
         .max_by_key(|n| (n.0, n.2))
-        .map(|(_, kind, tiles)| (kind, tiles.max(6) as u16, "draws strong company"))
+        .map(|(_, kind, tiles)| (kind, tiles.max(6) as u16, "draws strong company"));
+    // Rich, and nothing left to wish for: more of what makes them better.
+    let more = [(Study, 18), (DrillYard, 25), (Forge, 16), (Shrine, 16), (Study, 27), (DrillYard, 40)];
+    let more = more.into_iter().find(|(k, n)| known(*k) && have(*k) + 3 < *n && v.purse > v.reserve(w) + 1500);
+    company.or(more.map(|(k, _)| (k, 9, "there is money left")))
 }
 
 /// Calls workers, and sells a room when there is nobody left and no money to call one.
@@ -196,7 +216,7 @@ pub fn hire(w: &mut World, rules: &Rules, mind: &mut Rival, v: &mut View) {
         return;
     }
     let land = w.state(v.me).stock.territory;
-    let wanted = 5 + (land / 50).min(5) + u32::from(mind.manner == Manner::Miser);
+    let wanted = 4 + u32::from(mind.skill) / 300 + (land / 50).min(4) + u32::from(mind.manner == Manner::Miser);
     let keep = match v.workers {
         0..3 => 0,
         // The first rooms come first.
@@ -249,7 +269,7 @@ const COMMITTEE: [Goods; 8] = [
 
 pub fn study(w: &mut World, rules: &Rules, mind: &mut Rival, v: &View) {
     let state = w.state(v.me);
-    if state.craft.topic.is_some_and(|t| !state.knows(t)) || w.rooms_of(v.me, Study).next().is_none() {
+    if w.rooms_of(v.me, Study).next().is_none() {
         return;
     }
     let first: &[Goods] = match mind.manner {
@@ -261,7 +281,8 @@ pub fn study(w: &mut World, rules: &Rules, mind: &mut Rival, v: &View) {
     let all = rooms.chain(SpellKind::ALL.map(Goods::Spell)).chain(Device::ALL.map(Goods::Device));
     let next = first.iter().copied().find(|g| !state.knows(*g));
     let next = next.or_else(|| all.filter(|g| !state.knows(*g) && rules.study(*g) > 0).min_by_key(|g| (rules.study(*g), *g)));
-    if let Some(what) = next {
+    // The study goes on by itself with something else when a topic is done; its points are kept.
+    if let Some(what) = next.filter(|n| state.craft.topic != Some(*n)) {
         note(mind, w.tick, format!("studies {what:?}"));
         w.send(v.me, Order::Study { what });
     }

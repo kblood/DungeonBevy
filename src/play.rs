@@ -2,7 +2,8 @@
 //! Each picture looks at something worth seeing. More arguments than main.rs knows of:
 //! `--shots whole,fight,room:den,at:24:20:18:0.3:0.9` what to look at in turn (see [`Look`]; without it by level),
 //! `--skip <seconds>` plays so long without drawing first, `--idle` nobody gives orders (else a scripted person plays keeper 0
-//! on the levels that need one).
+//! on the levels that need one), `--coarse` long steps between two pictures and small ones only just before each: for computers
+//! without a graphics card.
 //!
 //! Owner: lane `match`.
 
@@ -62,6 +63,11 @@ struct Run {
     seconds: f32,
     every: f32,
     frames: u32,
+    /// Seconds of game time drawn so far.
+    clock: f32,
+    /// How long this frame is, and whether it may be longer than a thirtieth of a second.
+    step: f32,
+    coarse: bool,
     taken: u32,
     skip: u32,
     looks: Vec<Look>,
@@ -73,8 +79,14 @@ struct Run {
     times: Vec<f32>,
     last: Option<Instant>,
     busy: u32,
+    /// Frames since the time was up.
+    ending: u32,
 }
 const FRAMES: f32 = 30.0;
+/// With `--coarse`: one frame far from a picture, one near it, and how near that is. In seconds.
+const LONG: f32 = 0.15;
+const SHORT: f32 = 0.1;
+const NEAR: f32 = 1.0;
 /// Frames for loading models before the game starts, and for the last pictures to be written.
 const LOAD: u32 = 90;
 const LAST: u32 = 30;
@@ -100,6 +112,9 @@ impl Plugin for PlayPlugin {
                 seconds: self.seconds,
                 every: self.every.max(0.2),
                 frames: 0,
+                clock: 0.0,
+                step: 1.0 / FRAMES,
+                coarse: args.iter().any(|a| a == "--coarse"),
                 taken: 0,
                 skip: value("--skip").and_then(|s| s.parse().ok()).unwrap_or(0),
                 looks,
@@ -109,6 +124,7 @@ impl Plugin for PlayPlugin {
                 times: Vec::new(),
                 last: None,
                 busy: 0,
+                ending: 0,
             })
             .add_systems(Update, run.before(Show::Sim))
             // After ug-control, which keeps the camera within what a player may do.
@@ -166,6 +182,7 @@ fn run(
     mut commands: Commands,
     screen: Res<Screen>,
     mut game: ResMut<Game>,
+    mut time: ResMut<TimeUpdateStrategy>,
     mode: Res<Mode>,
     adapter: Option<Res<RenderAdapterInfo>>,
     mut start: MessageWriter<StartGame>,
@@ -206,8 +223,10 @@ fn run(
     }
     run.busy = run.busy.saturating_sub(1);
 
-    let due = since as f32 / FRAMES >= (run.taken + 1) as f32 * run.every;
-    let over = since as f32 / FRAMES > run.seconds;
+    run.clock += run.step;
+    let next = (run.taken + 1) as f32 * run.every;
+    let due = run.clock + 0.001 >= next;
+    let over = run.clock > run.seconds + 0.001;
     if due
         && !over
         && let Some(image) = &screen.image
@@ -219,7 +238,13 @@ fn run(
         let file = run.out.join(format!("{:02}.png", run.taken));
         commands.spawn(Screenshot::image(image.clone())).observe(save_to_disk(file));
     }
-    if since as f32 > run.seconds * FRAMES + LAST as f32 {
+    if run.coarse {
+        let left = if due { run.every } else { next - run.clock };
+        run.step = if left > NEAR + LONG { LONG } else { SHORT };
+        *time = TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(run.step));
+    }
+    run.ending += u32::from(over);
+    if run.ending > LAST {
         let sim = &game.sim;
         run.times.sort_by(f32::total_cmp);
         let at = |hundredths: usize| run.times.get((run.times.len() * hundredths / 100).min(run.times.len().saturating_sub(1))).copied();

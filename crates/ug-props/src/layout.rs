@@ -17,6 +17,8 @@ pub fn lamp_warm() -> Ink {
 struct Plan<'a> {
     map: &'a Map,
     room: &'a Room,
+    /// Where the large pieces stand, sorted.
+    large: Vec<Tile>,
     out: Vec<Item>,
 }
 impl Plan<'_> {
@@ -38,7 +40,7 @@ impl Plan<'_> {
         self.room.spots.binary_search(&t).is_ok()
     }
     fn is_fitting(&self, t: Tile) -> bool {
-        self.room.fittings.binary_search(&t).is_ok()
+        self.large.binary_search(&t).is_ok()
     }
     /// Towards the place of whoever works at it; else into the room.
     fn front(&self, t: Tile) -> f32 {
@@ -74,7 +76,8 @@ pub fn brazier(at: Vec3, nr: u8, size: f32) -> [Item; 2] {
 
 /// All of a room but what changes often: see [`crate::small`]. `rich` leaves the small things out at 0.
 pub fn furnish(map: &Map, room: &Room, me: Keeper, rich: u8) -> Vec<Item> {
-    let mut p = Plan { map, room, out: Vec::new() };
+    let large = large(room);
+    let mut p = Plan { map, room, large: large.clone(), out: Vec::new() };
     let owner = room.owner.0;
     let seen = |t: &&Tile| map[**t].seen.has(me);
     let kind = room.kind;
@@ -86,10 +89,10 @@ pub fn furnish(map: &Map, room: &Room, me: Keeper, rich: u8) -> Vec<Item> {
         };
         p.put(Item::new(Model::Floor(kind, pick(*t, 2, 3)), middle(*t), f32::from(quarter) * std::f32::consts::FRAC_PI_2));
     }
-    for (nr, t) in room.fittings.iter().enumerate().filter(|(_, t)| map[**t].seen.has(me)) {
+    for (nr, t) in large.iter().enumerate().filter(|(_, t)| map[**t].seen.has(me)) {
         fitting(&mut p, *t, nr);
     }
-    let few = room.fittings.len() < 2;
+    let few = large.len() < 2;
     let mut free = 0;
     for t in room.tiles.iter().filter(seen) {
         if p.is_fitting(*t) {
@@ -108,6 +111,32 @@ pub fn furnish(map: &Map, room: &Room, me: Keeper, rich: u8) -> Vec<Item> {
         bars(&mut p, me);
     }
     p.out
+}
+
+/// The room's own fittings. Some rooms come without: then a larder still wants its pot and a guard post its table, and in a crypt
+/// one rests in a coffin.
+fn large(room: &Room) -> Vec<Tile> {
+    let mut all = room.fittings.clone();
+    match room.kind {
+        RoomKind::Crypt => all.extend(&room.spots),
+        RoomKind::Larder | RoomKind::GuardPost if all.is_empty() => {
+            let around = |t: &Tile| room.tiles.iter().filter(|o| o.x.abs_diff(t.x).max(o.y.abs_diff(t.y)) == 1).count();
+            for least in [8, 3, 0] {
+                for t in room.tiles.iter().filter(|t| around(t) >= least) {
+                    if all.iter().all(|o| o.x.abs_diff(t.x).max(o.y.abs_diff(t.y)) >= 2) {
+                        all.push(*t);
+                    }
+                }
+                if !all.is_empty() {
+                    break;
+                }
+            }
+        }
+        _ => {}
+    }
+    all.sort();
+    all.dedup();
+    all
 }
 
 /// The large pieces.

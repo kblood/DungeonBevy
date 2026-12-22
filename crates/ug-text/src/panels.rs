@@ -120,6 +120,11 @@ pub(crate) const WORDS: Words = &[
     ("hud.tasks", "To do", "At gøre"),
     ("hud.close", "Click to put it away", "Klik for at lægge den væk"),
     ("hud.look", "Click to look there. Right click puts it away.", "Klik for at kigge dér. Højreklik fjerner den."),
+    (
+        "hud.eyes",
+        "You walk in its shoes. Mouse: look and strike. Space: its best trick. E: back to yourself.",
+        "Du går i dets sko. Musen: se dig om og slå. Mellemrum: dets bedste kneb. E: tilbage til dig selv.",
+    ),
     ("hud.paused", "Time stands still", "Tiden står stille"),
     ("card.level", "Level {n}", "Trin {n}"),
     ("card.level.about", "Fighting and training give experience.", "Kamp og øvelse giver erfaring."),

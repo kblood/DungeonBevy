@@ -3,7 +3,7 @@
 use crate::{
     errands::{has_rival, joined},
     field::carve,
-    note, reaction,
+    lack, note, reaction,
     view::{View, strength},
 };
 use ug_contract::*;
@@ -89,9 +89,12 @@ fn consider(w: &mut World, mind: &mut Rival, v: &View) {
     // Who has seen nobody there does not think that nobody is there: some fighters for each three minutes.
     let one = v.force / (v.fighters.len() as u32).max(1);
     let guess = mind.foe.max(one * (2 + (w.tick / secs(180)).min(8)));
+    // A weak keeper takes the others for weaker or stronger than they are, for some minutes at a time.
+    let wrong = Dice::at(w.seed, w.tick / secs(120), Stream::Rival, v.me.0.into()).between(0, lack(mind) as i32 * 3 / 4) as u32;
+    let guess = guess * (1200 - wrong) / 1200;
     // After four minutes of peace it becomes bolder from minute to minute.
     let waited = w.tick.saturating_sub(mind.last_attack) / secs(60);
-    let ratio = 100 * ratio / (100 + 8 * waited.saturating_sub(4).min(12));
+    let ratio = 100 * ratio / (100 + 8 * waited.saturating_sub(4).min(8));
     let ready = v.force * 100 >= guess * ratio;
     if v.fighters.len() < least || v.force * 100 < guess * ratio * 7 / 10 {
         return;
@@ -159,6 +162,14 @@ fn march(w: &mut World, rules: &Rules, mind: &mut Rival, v: &View) {
     if let Some(door) = way[here..=next].iter().position(strange) {
         next = (here + door).saturating_sub(1);
     }
+    // The flag only stands where somebody has been or can look to.
+    while next > here && !w.map[way[next]].seen.has(v.me) {
+        next -= 1;
+    }
     let at = way[next];
+    if !w.map[at].seen.has(v.me) {
+        mind.next_flag = w.tick + secs(5);
+        return;
+    }
     flag(w, mind, v, Some(at), secs(14));
 }

@@ -12,6 +12,8 @@ pub struct Rival {
     pub attacks_until: u32,
     /// Rooms being dug: kind, corners, since when.
     pub projects: Vec<(RoomKind, Tile, Tile, u32)>,
+    /// First corners of the projects, how many tiles were still to be done at best, and since when.
+    pub left: Vec<(Tile, u32, u32)>,
     /// Last decisions with their score, for the debug view and the match program. At most 20.
     pub diary: Vec<(u32, String)>,
 

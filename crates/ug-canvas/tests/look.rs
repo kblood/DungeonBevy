@@ -230,7 +230,7 @@ fn the_boards_fit_a_small_screen() {
         name: name.into(),
         count: if i < 9 { i as u32 * 3 } else { 0 },
         doing: [i as u32, 1, 2, 12],
-        refused: Some(i % 5 == 0),
+        refused: Some(i.is_multiple_of(5)),
         find: Some(1),
         refuse: Some(2),
         tip: tip(),
