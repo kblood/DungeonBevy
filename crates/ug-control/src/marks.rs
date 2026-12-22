@@ -139,6 +139,8 @@ fn square(t: Tile, by: f32) -> ([f32; 2], [f32; 2]) {
     ([x[0] + by, x[1] - by], [z[0] + by, z[1] - by])
 }
 const FLOOR: f32 = 0.05;
+/// The tops of the blocks are lumpy; this clears the lumps.
+const TOP: f32 = WALL + 0.28;
 
 fn sketch(game: &Game, key: &Key) -> Sketch {
     let mut out = Sketch::default();
@@ -148,7 +150,7 @@ fn sketch(game: &Game, key: &Key) -> Sketch {
         let (a, b) = (key.from, key.to);
         (a.y.min(b.y)..=a.y.max(b.y)).flat_map(move |y| (a.x.min(b.x)..=a.x.max(b.x)).map(move |x| Tile::new(x, y)))
     };
-    let on_floor = |t: Tile| FLOOR + if solid(game, t) { WALL } else { 0.0 };
+    let on_floor = |t: Tile| if solid(game, t) { TOP } else { FLOOR };
     match key.tool {
         Tool::Hand if key.task.is_none() || key.from == key.to && !solid(game, key.to) => {
             let t = key.to;
@@ -180,8 +182,7 @@ fn sketch(game: &Game, key: &Key) -> Sketch {
                 count += 1;
             }
             if key.from != key.to {
-                let y = if solid(game, key.from) { WALL } else { 0.0 };
-                outlines::frame(s, x, z, y + FLOOR + 0.03, 0.1, alpha(c, 0.95));
+                outlines::frame(s, x, z, on_floor(key.from) + 0.03, 0.1, alpha(c, 0.95));
                 out.text = count.to_string();
                 out.bad = count == 0;
             }
@@ -274,9 +275,9 @@ fn sketch(game: &Game, key: &Key) -> Sketch {
 /// A block under the hand: its top, and those sides that can be seen. `edge` says whether a neighbour does not belong to it.
 fn block(game: &Game, s: &mut Shape, t: Tile, edge: impl Fn(Tile) -> bool, c: Ink, a: f32) {
     let (x, z) = square(t, 0.0);
-    outlines::plate(s, x, z, WALL + FLOOR, alpha(c, a));
+    outlines::plate(s, x, z, TOP, alpha(c, a));
     let (x, z) = square(t, 0.05);
-    outlines::frame(s, x, z, WALL + FLOOR + 0.01, 0.06, alpha(c, 0.7));
+    outlines::frame(s, x, z, TOP + 0.01, 0.06, alpha(c, 0.7));
     let open = [(0, -1), (1, 0), (0, 1), (-1, 0)]
         .map(|(dx, dy)| game.map().at(i32::from(t.x) + dx, i32::from(t.y) + dy).is_some_and(|o| edge(o) && !solid(game, o)));
     outlines::skirt(s, middle(t), open, alpha(c, a + 0.12));

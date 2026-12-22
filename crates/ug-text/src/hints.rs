@@ -106,8 +106,8 @@ pub(crate) const WORDS: Words = &[
     ),
     (
         "hint.breach",
-        "Your diggers have broken through into the other keeper's halls. Say hello, with clubs.",
-        "Dine gravere er brudt igennem til den andens gange. Gå ind og hils på, med køller.",
+        "Somebody is knocking down the last wall between you and them. Say hello, with clubs.",
+        "Nogen slår den sidste væg ned mellem jer. Gå hen og hils på, med køller.",
     ),
     (
         "hint.find.gold",

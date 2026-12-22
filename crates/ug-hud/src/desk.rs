@@ -154,10 +154,11 @@ pub(crate) fn show(
     if desk.rest.0 != tile {
         desk.rest = (tile, now);
     }
-    let tip = if let Some(said) = &desk.log.refused {
-        Some(Tip { warn: said.text.clone(), ..Tip::default() })
-    } else if let Some((key, true)) = pointer.say.filter(|_| *mode == Mode::Play) {
+    // What holds under the mouse now is more use than the answer to a click elsewhere.
+    let tip = if let Some((key, true)) = pointer.say.filter(|_| *mode == Mode::Play) {
         Some(Tip { warn: ug_text::text(lang, key), ..Tip::default() })
+    } else if let Some(said) = &desk.log.refused {
+        Some(Tip { warn: said.text.clone(), ..Tip::default() })
     } else if let (Some((pane, hit)), since) = desk.over {
         let hit = panes.all.get(pane).filter(|p| p.seen()).and_then(|p| p.sheet.hits.get(hit));
         hit.filter(|h| now - since > TIP && !h.tip.is_empty()).map(|h| h.tip.clone())

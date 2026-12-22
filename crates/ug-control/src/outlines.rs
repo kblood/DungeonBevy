@@ -41,12 +41,13 @@ pub fn corners(s: &mut Shape, x: [f32; 2], z: [f32; 2], y: f32, wide: f32, long:
 }
 /// The four sides of a block; bright at the top, fading downwards. `open` says at which sides one sees them: north, east, south, west.
 pub fn skirt(s: &mut Shape, middle: Vec3, open: [bool; 4], c: Ink) {
-    let h = TILE * 0.5 + 0.03;
+    // Clear of the lumps in the wall.
+    let h = TILE * 0.5 + 0.21;
     for (nr, _) in open.into_iter().enumerate().filter(|(_, o)| *o) {
         let turn = Quat::from_rotation_y(-(nr as f32) * std::f32::consts::FRAC_PI_2);
         let at = |x: f32, y: f32| middle + turn * Vec3::new(x, y, -h);
         let (top, foot) = (alpha(c, c[3] * 1.3), alpha(c, 0.0));
-        s.quad_of([at(h, 0.02), at(-h, 0.02), at(-h, WALL), at(h, WALL)], [foot, foot, top, top]);
+        s.quad_of([at(h, 0.02), at(-h, 0.02), at(-h, WALL + 0.26), at(h, WALL + 0.26)], [foot, foot, top, top]);
     }
 }
 /// A ring on the floor from radius to radius, each with its colour.
