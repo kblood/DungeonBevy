@@ -2,6 +2,17 @@
 
 Newest round first. `cargo match --level <l> --seed <n> --play --brief` shows the same. Lane match writes here; the lane named fixes it.
 
+## Round 4 (17:15): some 1200 games of all levels, half of them with nonsense orders
+`--fuzz` sends random orders in heaps, `--twin` plays each game twice and saves and loads the second one every minute, `--worst <n>` tells what
+took so long in the longest ticks. Nothing panics, a loaded game goes on exactly like the one that was saved, and of rounds 1 to 3
+the spots, the double `Escaped`, the cells and the gold are mended or did not come back. The ticks of 2 to 3 ms were the machine doing something else:
+timed twice, the longest is about 0.7 ms.
+
+| Lane | Seed, tick | What | Probable cause |
+|---|---|---|---|
+| fight | showcase 1237 `--two --fuzz`, 7613 | One of ours stands 4 s in a fight, going for a friend with `NoWay` | `close_in` or `heal` in `ug-fight/src/mind.rs` chooses the same one again |
+| invade | arena 1126 `--fuzz`, 2900 | A hero has no way to the middle for 25 s | Only in the arena, where he has no home to go to |
+
 ## Round 3 (16:10): the build of main
 | Lane | Seed, tick | What | Probable cause |
 |---|---|---|---|
