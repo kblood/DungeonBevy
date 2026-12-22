@@ -22,6 +22,8 @@ pub struct Watch {
     purses: u64,
     no_way: BTreeMap<CreatureId, u32>,
     still: BTreeMap<CreatureId, (Pos, u32)>,
+    /// How each one who is out went.
+    ends: BTreeMap<CreatureId, &'static str>,
 }
 
 /// What one creature has been doing lately.
@@ -34,6 +36,12 @@ struct Mind {
     /// Where it last stood for good, and since when.
     at: Pos,
     since: u32,
+    /// Where it was a tick ago, and since when its feet go without getting on.
+    last: Pos,
+    treads: u32,
+    /// Its driver a tick ago, and when it last struck, was struck or got on in a fight.
+    driver: Option<Driver>,
+    fought: u32,
 }
 
 impl Watch {
@@ -82,6 +90,19 @@ impl Watch {
             }
         }
         self.gold = Some(now);
+        for e in events {
+            let (what, id) = match *e {
+                Event::Escaped(id, _) => ("Escaped", id),
+                // A hero who escapes leaves as well.
+                Event::Left(id, _) if !self.ends.contains_key(&id) => ("Left", id),
+                Event::Died { who, .. } => ("Died", who),
+                Event::Withered { who, .. } => ("Withered", who),
+                _ => continue,
+            };
+            if let Some(first) = self.ends.insert(id, what) {
+                self.found.push(format!("twice: tick {}: {} is out by {what}, but was already by {first}", w.tick, id.0));
+            }
+        }
         for (id, c) in w.creatures.iter() {
             let new = !self.minds.contains_key(&id);
             let mind = self.minds.entry(id).or_default();
@@ -91,6 +112,26 @@ impl Watch {
             if c.captive.is_none() || c.act == Act::Eat || new {
                 mind.fed = w.tick;
             }
+            let kind = rules.kind(c.kind);
+            let name = || format!("{} {} of {} at {},{} ({:?}, {:?}, {:?})", kind.id, id.0, c.keeper.0, c.tile().x, c.tile().y, c.driver, c.act, c.life.plan);
+            let step = mind.last.dist(c.walk.at);
+            let own = c.fight.thrown.is_some() || c.walk.was == c.walk.at || kind.has(Trick::Blinks);
+            if !new && mind.driver == Some(c.driver) && c.about() && step > ONE && !own {
+                self.found.push(format!("jumps: tick {}: {} goes {step} parts at once", w.tick, name()));
+            }
+            let held = [Status::Root, Status::Stun, Status::Away].iter().any(|s| c.body.has(*s));
+            if c.act != Act::Go || step > 2 || held {
+                mind.treads = w.tick;
+            } else if w.tick == mind.treads + secs(4) {
+                self.found.push(format!("treads: tick {}: {} walks on the spot, goal {:?} {:?} task {:?}", w.tick, name(), c.walk.goal, c.walk.state, c.work.task));
+            }
+            if c.driver != Driver::Fight || c.fight.blow.is_some() || step > 2 || held {
+                mind.fought = w.tick;
+            } else if w.tick == mind.fought + secs(12) {
+                let foe = if let Some(Foe::Creature(f)) = c.fight.foe { w.creatures.get(f).map(|f| (rules.kind(f.kind).id.clone(), f.tile(), f.driver)) } else { None };
+                self.found.push(format!("gapes: tick {}: {} stands in a fight for 12 s, {:?} {foe:?}, flees until {}", w.tick, name(), c.fight.foe, c.fight.flees_until));
+            }
+            (mind.last, mind.driver) = (c.walk.at, Some(c.driver));
             if mind.at.dist(c.walk.at) > ONE || c.driver != Driver::Raid {
                 (mind.at, mind.since) = (c.walk.at, w.tick);
             }
