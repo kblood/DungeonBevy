@@ -293,11 +293,18 @@ fn act(w: &mut World, rules: &Rules, row: usize, what: Then, out: &mut Vec<Event
         Then::Win(k) => end(w, k, out),
         Then::Raid { who, after } => {
             let (nr, tick) = (w.town.wave.max(1), w.tick);
+            let easy = w.story.difficulty == Difficulty::Easy;
+            let who: Vec<(String, u8)> = who.into_iter().map(|(id, l)| (id, if easy { milder(l) } else { l })).collect();
             raid(w, rules, nr, &who);
             w.town.next_wave = tick + after;
         }
         Then::Show { at, radius } => w.asks.land.push(LandAsk::See { at, radius, by: ME }),
     }
+}
+
+/// The level of a hero whom a level has named, in an easy game: the town's own waves are smaller there, but these are counted out.
+pub fn milder(level: u8) -> u8 {
+    (level * 2).div_ceil(3)
 }
 
 /// This wave shall be these; the first of them is the captain on whom it hangs.
