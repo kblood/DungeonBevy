@@ -10,7 +10,7 @@ pub(crate) const WORDS: Words = &[
     ("film.coin", "Entry is free. Souvenirs are not.", "Entréen er gratis. Souvenirs koster."),
     ("film.form", "One hero. Slightly used.", "Én helt. Let brugt."),
     ("film.stayed", "This one stayed.", "Den her blev."),
-    ("film.home", "Mind who gets home.", "Hold øje med, hvem der slipper hjem."),
+    ("film.home", "Mind who gets home.", "Pas på, hvem der slipper hjem."),
     ("film.skip", "Any key: skip", "Tryk på en tast: spring over"),
     ("film.sign.1", "NO HEROES", "HELTE?"),
     ("film.sign.2", "THANK YOU", "NEJ TAK"),

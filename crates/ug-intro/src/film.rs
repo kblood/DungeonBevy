@@ -38,7 +38,7 @@ pub fn shots() -> Vec<Shot> {
         // The hill, the moon, the door; two small people.
         shot(0.0, Hill, [(-3.6, 1.1, 18.6), (-2.6, 1.3, 15.4)], [(0.7, 2.9, 0.0), (0.4, 2.3, 0.0)], [0.76, 0.68]),
         // Over her shoulder: the map.
-        shot(5.2, Hill, [(0.95, 2.2, 5.45), (0.82, 2.12, 5.3)], [(0.02, 1.4, 4.4), (0.05, 1.4, 4.4)], [0.68, 0.6]),
+        shot(5.2, Hill, [(0.98, 2.2, 5.4), (0.84, 2.1, 5.25)], [(0.12, 1.42, 4.4), (0.14, 1.42, 4.4)], [0.7, 0.6]),
         // The sign says it all. The door opens by itself.
         shot(7.7, Hill, [(-0.45, 1.25, 6.3), (-0.65, 1.4, 5.6)], [(-0.75, 1.35, 0.4), (-0.62, 1.4, 0.0)], [0.68, 0.66]),
         // Before her, down the corridor.
@@ -302,7 +302,7 @@ impl Thing {
             Torch if t < 50.9 => Some(Where::At(LYING, v(55.0, 90.0, 0.0), 1.0)),
             Flame if t < 27.0 => hero("hand_l", HAND + FLAME, still, 0.55 * lick(t, 0)),
             Flame if t < OUT => Some(Where::At(LYING + v(0.34, 0.02, 0.24), still, 0.6 * lick(t, 0) * (1.0 - 0.85 * smooth((t - 42.8) / 1.2)))),
-            Map if (3.0..7.7).contains(&t) => hero("hand_r", v(0.08, 0.06, 0.1), v(180.0, 38.0, 4.0), 1.0),
+            Map if (3.0..7.7).contains(&t) => hero("hand_r", v(-0.02, 0.12, 0.14), v(202.0, -42.0, 4.0), 1.25),
             Map if (42.5..46.35).contains(&t) => {
                 let flat = if t < 44.8 { v(t * 130.0, -90.0 + 34.0 * (t * 5.2).cos(), 0.0) } else { v(200.0, -88.0, 0.0) };
                 Some(Where::At(sheet(t), flat, 1.05))
