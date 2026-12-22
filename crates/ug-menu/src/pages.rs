@@ -98,14 +98,19 @@ fn back(s: &mut Paper, b: &Book, a: Area) {
     }
 }
 
+/// Where the name of the game stands on the start screen, and how wide: the film ends with it in the same place.
+pub fn logo_place(w: i32, h: i32) -> (i32, i32, i32) {
+    ((w / 22).max(16) - 1, (h / 15).max(8), (w * 48 / 100).min(h * 95 / 100).clamp(180, 520))
+}
+
 fn title(s: &mut Paper, logo: &mut Logo, b: &Book) {
     let l = b.choices.lang();
     let (w, h) = (s.canvas.width as i32, s.canvas.height as i32);
     curtain(&mut s.canvas, w * 58 / 100);
-    let left = (w / 22).max(16);
-    let top = (h / 15).max(8);
+    let (x, top, wide) = logo_place(w, h);
+    let left = x + 1;
     // The name stays as it is in both languages; in Danish what it means stands below.
-    logo.draw(&mut s.canvas, left - 1, top, (w * 48 / 100).min(h * 95 / 100).clamp(180, 520));
+    logo.draw(&mut s.canvas, x, top, wide);
     let mut y = top + logo.high + 8;
     if l == Lang::Danish {
         s.canvas.edged(left + 2, y, &word(l, "title"), 1, skin::GOLD);
@@ -128,6 +133,7 @@ fn title(s: &mut Paper, logo: &mut Logo, b: &Book) {
     list.extend([
         (Act::Go(Page::Help), "help", "ui.hint"),
         (Act::Go(Page::Options), "options", "room.Forge"),
+        (Act::Film, "film", "ui.play"),
         (Act::Quit, "quit", "door.Wood"),
     ]);
     let (wide, foot) = (208, 26);

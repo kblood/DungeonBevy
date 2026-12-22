@@ -14,6 +14,9 @@ mod sketch;
 mod sparks;
 mod words;
 
+pub use logo::Logo;
+pub use pages::logo_place;
+
 use bevy::{
     asset::RenderAssetUsages,
     ecs::system::SystemParam,
@@ -23,11 +26,12 @@ use bevy::{
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
 use book::{Act, Book, Choices, Name, Opt, Page, Report, Slot, clock};
-use logo::Logo;
 use sketch::Sketch;
 use ug_canvas::Sheet;
 use ug_contract::{Difficulty, Driver, HEROES, HZ, Order};
-use ug_view::{Folder, Game, LoadGame, Mode, Mouse, Notice, Options, Pointer, QuitToTitle, Ring, SaveGame, Screen, Show, StartGame};
+use ug_view::{
+    Film, Folder, Game, LoadGame, Mode, Mouse, Notice, Options, PlayFilm, Pointer, QuitToTitle, Ring, SaveGame, Screen, Show, StartGame,
+};
 
 pub struct MenuPlugin;
 impl Plugin for MenuPlugin {
@@ -255,6 +259,7 @@ struct Hands<'w, 's> {
     buttons: Res<'w, ButtonInput<MouseButton>>,
     keys: Res<'w, ButtonInput<KeyCode>>,
     typed: MessageReader<'w, 's, KeyboardInput>,
+    film: Res<'w, Film>,
 }
 #[derive(SystemParam)]
 struct Wishes<'w> {
@@ -264,6 +269,7 @@ struct Wishes<'w> {
     quit: MessageWriter<'w, QuitToTitle>,
     exit: MessageWriter<'w, AppExit>,
     ring: MessageWriter<'w, Ring>,
+    film: MessageWriter<'w, PlayFilm>,
 }
 
 /// Mouse and keys while a page is open; the world gets neither.
@@ -278,7 +284,7 @@ fn push(
 ) {
     let menu = &mut *menu;
     let page = menu.book.page;
-    if page == Page::None {
+    if page == Page::None || hands.film.0 {
         hands.typed.clear();
         menu.mouse = hands.mouse.0;
         return;
@@ -451,6 +457,9 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
             }
             wishes.quit.write(QuitToTitle);
         }
+        Act::Film => {
+            wishes.film.write(PlayFilm);
+        }
         Act::Quit => {
             wishes.exit.write(AppExit::Success);
         }
@@ -462,7 +471,7 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
 }
 
 /// Whole dots of the screen for each of ours, so that letters stay sharp: 640 by 360 of them or more.
-fn dot_of(size: UVec2, wanted: u8) -> u32 {
+pub fn dot_of(size: UVec2, wanted: u8) -> u32 {
     let fits = |w: u32, h: u32| (size.x / w).min(size.y / h).max(1);
     if wanted == 0 { fits(640, 360) } else { u32::from(wanted).min(fits(480, 270)) }
 }
@@ -470,12 +479,13 @@ fn dot_of(size: UVec2, wanted: u8) -> u32 {
 fn draw(
     mut menu: ResMut<Menu>,
     screen: Res<Screen>,
+    film: Res<Film>,
     mut images: ResMut<Assets<Image>>,
     mut paper: Query<(&mut Sprite, &mut Transform, &mut Visibility), With<Paper>>,
 ) {
     let menu = &mut *menu;
     let Ok((mut sprite, mut at, mut seen)) = paper.single_mut() else { return };
-    let open = menu.book.page != Page::None;
+    let open = menu.book.page != Page::None && !film.0;
     seen.set_if_neq(if open { Visibility::Visible } else { Visibility::Hidden });
     if !open {
         return;

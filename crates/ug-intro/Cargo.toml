@@ -1,0 +1,24 @@
+[package]
+name = "ug-intro"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+bevy.workspace = true
+ug-canvas.workspace = true
+ug-contract.workspace = true
+ug-effects.workspace = true
+ug-figures.workspace = true
+ug-menu.workspace = true
+ug-props.workspace = true
+ug-shape.workspace = true
+ug-sound.workspace = true
+ug-text.workspace = true
+ug-view.workspace = true
+
+[lints]
+workspace = true

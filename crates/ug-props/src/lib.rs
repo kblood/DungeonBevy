@@ -26,6 +26,10 @@ mod stern;
 mod things;
 mod yard;
 
+/// For the film, which sets up scenes of its own with our furniture.
+pub use kit::Parts;
+pub use models::Model;
+
 use bevy::prelude::*;
 use ug_view::Show;
 

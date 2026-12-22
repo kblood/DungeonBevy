@@ -44,6 +44,12 @@ enum Paint {
     /// Eyes and flames, with the material of the model.
     Glow(Handle<StandardMaterial>),
 }
+impl Actor {
+    /// The bones are there, or it is a stand-in that has none.
+    pub fn there(&self, cast: &Cast) -> bool {
+        self.player.is_some() || cast.part(self.kind).is_none_or(|p| matches!(p.role, Role::Missing))
+    }
+}
 /// On the child with the model: whose it is.
 #[derive(Component)]
 pub struct Holder(pub Entity);

@@ -60,6 +60,8 @@ pub enum Act {
     Resume,
     GiveUp,
     Leave,
+    /// The film once more.
+    Film,
     Quit,
     Again,
     /// The level that this win has opened.

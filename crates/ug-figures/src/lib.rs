@@ -24,9 +24,13 @@ mod signs;
 mod states;
 mod title;
 
+pub use actor::{Actor, enter};
+pub use cast::{Cast, Role};
+pub use choice::{Clip, Gait, Pace, Want};
+
 use bevy::prelude::*;
 pub use muster::Muster;
-use ug_view::{Mode, Show};
+use ug_view::{Film, Mode, Show};
 
 pub struct FiguresPlugin;
 impl Plugin for FiguresPlugin {
@@ -58,6 +62,6 @@ impl Plugin for FiguresPlugin {
     }
 }
 
-fn on_title(mode: Res<Mode>) -> bool {
-    *mode == Mode::Title
+fn on_title(mode: Res<Mode>, film: Res<Film>) -> bool {
+    *mode == Mode::Title && !film.0
 }

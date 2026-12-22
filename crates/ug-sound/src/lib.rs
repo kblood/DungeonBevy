@@ -14,7 +14,8 @@ mod score;
 mod tape;
 mod voices;
 
-use bank::Cue;
+pub use bank::Cue;
+pub use voices::Throat;
 use bevy::{
     audio::{AudioPlugin, SpatialScale, Volume},
     prelude::*,
@@ -28,9 +29,18 @@ use std::{
 use ug_contract::{Driver, Event, Fate, Latch, RoomKind, ThingId, ThingKind};
 use ug_view::{Eye, Game, Mode, Options, Rig, Ring, Screen, Show, place};
 
+/// A sound of the film: heard everywhere, loudness from 0 to 1.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct Noise {
+    pub cue: Cue,
+    pub loud: f32,
+    pub pitch: f32,
+}
+
 pub struct SoundPlugin;
 impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
+        app.add_message::<Noise>();
         // Runs that play by themselves never touch the sound device.
         if app.world().get_resource::<Screen>().is_none_or(|s| s.automatic) {
             if let Some(tape) = tape::Tape::wanted() {
@@ -161,6 +171,7 @@ fn listen(
     eye: Query<&GlobalTransform, With<Eye>>,
     sounding: Query<&Sounding>,
     mut rings: MessageReader<Ring>,
+    mut noises: MessageReader<Noise>,
     mut tape: Option<ResMut<tape::Tape>>,
 ) {
     let mind = &mut *mind;
@@ -180,6 +191,9 @@ fn listen(
             Ring::Refused => (Cue::Refused, 0.45),
         };
         ear.play(cue, None, loud, 1.0);
+    }
+    for n in noises.read() {
+        ear.play(n.cue, None, n.loud, n.pitch);
     }
     if *mode != Mode::Title {
         game.events.iter().for_each(|e| ear.hear(e));

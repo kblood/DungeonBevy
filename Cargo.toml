@@ -51,6 +51,7 @@ ug-control = { path = "crates/ug-control" }
 ug-hud = { path = "crates/ug-hud" }
 ug-sound = { path = "crates/ug-sound" }
 ug-menu = { path = "crates/ug-menu" }
+ug-intro = { path = "crates/ug-intro" }
 
 [workspace.lints.clippy]
 # Bevy systems take what they need as arguments, and `chunks_exact(4)` reads better than `as_chunks::<4>().0`.
@@ -93,6 +94,7 @@ ug-control.workspace = true
 ug-hud.workspace = true
 ug-sound.workspace = true
 ug-menu.workspace = true
+ug-intro.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 

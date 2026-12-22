@@ -1,7 +1,7 @@
 //! Embers that rise over the start screen: a few small squares of light, nothing to work out for anybody.
 
 use bevy::prelude::*;
-use ug_view::{Mode, Options, Screen};
+use ug_view::{Film, Mode, Options, Screen};
 
 const COUNT: u32 = 46;
 
@@ -17,12 +17,13 @@ fn luck(nr: u32, about: u32) -> f32 {
 pub(crate) fn rise(
     mut commands: Commands,
     mode: Res<Mode>,
+    film: Res<Film>,
     options: Res<Options>,
     screen: Res<Screen>,
     time: Res<Time<Real>>,
     mut embers: Query<(Entity, &Ember, &mut Transform, &mut Sprite)>,
 ) {
-    if *mode != Mode::Title || options.calm {
+    if *mode != Mode::Title || film.0 || options.calm {
         for (e, ..) in &embers {
             commands.entity(e).despawn();
         }

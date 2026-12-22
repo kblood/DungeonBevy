@@ -15,6 +15,7 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("help", "How to play", "Sådan spiller du"),
     ("options", "Options", "Indstillinger"),
     ("quit", "Quit", "Afslut"),
+    ("film", "Intro", "Intro"),
     ("back", "Back", "Tilbage"),
     ("other-language", "Dansk", "English"),
     ("choose", "Where will you dig?", "Hvor vil du grave?"),

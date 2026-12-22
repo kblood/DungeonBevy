@@ -5,7 +5,8 @@
 //! on the levels that need one), `--coarse` long steps between two pictures and small ones only just before each: for computers
 //! without a graphics card. `--crowd <n>` fills the dungeon up to so many creatures and lets them dig all round. `--times` takes no
 //! pictures but the time of every system ([`crate::times`]); `--every` is then how long the camera stays at one look.
-//! `--title` stays on the start screen; `--hands "<script>"` lets scripted hands play with mouse and keys (see `hands.rs`), which
+//! `--title` stays on the start screen; `--intro [--from <seconds>]` plays the film before it.
+//! `--hands "<script>"` lets scripted hands play with mouse and keys (see `hands.rs`), which
 //! also take pictures of their own and move the camera.
 //!
 //! The HUD is on the pictures; not with `--bare`, nor where a look begins with `clean:`, as in `clean:fight`.
@@ -175,7 +176,7 @@ impl Plugin for PlayPlugin {
                 busy: 0,
                 seen: 0,
                 ending: 0,
-                title: args.iter().any(|a| a == "--title"),
+                title: args.iter().any(|a| a == "--title" || a == "--intro"),
             })
             .add_systems(Update, run.before(Show::Sim))
             // After ug-control, which keeps the camera within what a player may do.

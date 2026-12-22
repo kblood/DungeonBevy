@@ -9,7 +9,7 @@ use crate::{
 };
 use bevy::prelude::*;
 use std::f32::consts::TAU;
-use ug_view::{Eye, Game, Mode, Options, Paints, Rig};
+use ug_view::{Eye, Film, Game, Mode, Options, Paints, Rig};
 
 /// Far behind the camera of the dungeon, in the dark.
 const PLACE: Vec3 = Vec3::new(0.0, 0.0, -200.0);
@@ -45,6 +45,7 @@ pub fn camera(time: Res<Time>, options: Res<Options>, mut rig: ResMut<Rig>, mut 
 pub fn stage(
     mut commands: Commands,
     mode: Res<Mode>,
+    film: Res<Film>,
     game: Res<Game>,
     cast: Res<Cast>,
     paints: Res<Paints>,
@@ -53,7 +54,7 @@ pub fn stage(
     stages: Query<Entity, With<Stage>>,
     walkers: Query<(Entity, &Walker)>,
 ) {
-    if *mode != Mode::Title {
+    if *mode != Mode::Title || film.0 {
         for e in stages.iter().chain(walkers.iter().map(|w| w.0)) {
             commands.entity(e).despawn();
         }
@@ -119,12 +120,13 @@ fn lights(s: &mut ChildSpawnerCommands, quality: u8) {
 
 pub fn parade(
     mode: Res<Mode>,
+    film: Res<Film>,
     time: Res<Time>,
     cast: Res<Cast>,
     mut began: Local<Option<f32>>,
     mut walkers: Query<(&Walker, &mut Actor, &mut Transform)>,
 ) {
-    if *mode != Mode::Title {
+    if *mode != Mode::Title || film.0 {
         *began = None;
         return;
     }

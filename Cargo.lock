@@ -2122,6 +2122,7 @@ dependencies = [
  "ug-effects",
  "ug-figures",
  "ug-hud",
+ "ug-intro",
  "ug-level",
  "ug-menu",
  "ug-props",
@@ -4438,6 +4439,23 @@ dependencies = [
  "ug-magic",
  "ug-rooms",
  "ug-rules",
+ "ug-text",
+ "ug-view",
+]
+
+[[package]]
+name = "ug-intro"
+version = "0.1.0"
+dependencies = [
+ "bevy",
+ "ug-canvas",
+ "ug-contract",
+ "ug-effects",
+ "ug-figures",
+ "ug-menu",
+ "ug-props",
+ "ug-shape",
+ "ug-sound",
  "ug-text",
  "ug-view",
 ]

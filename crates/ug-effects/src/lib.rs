@@ -12,6 +12,7 @@ mod basics;
 mod breath;
 mod draw;
 mod events;
+mod film;
 mod flying;
 mod follow;
 mod happenings;
@@ -35,6 +36,7 @@ use bevy::{
 };
 use draw::Brush;
 use looks::Looks;
+pub use film::{Kind, Puff};
 pub use parade::{PLACE, Parade, far};
 use pool::Lamp;
 use shots::Flying;
@@ -45,9 +47,9 @@ use ug_view::{Eye, Game, Glow, Mode, Options, Rig, Show};
 pub struct EffectsPlugin;
 impl Plugin for EffectsPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<Effects>().add_systems(Startup, (set_up, shots::load)).add_systems(
+        app.init_resource::<Effects>().add_message::<Puff>().add_systems(Startup, (set_up, shots::load)).add_systems(
             Update,
-            (step, events::hear, shots::fly, follow::follow, ambience::breathe, parade::show, shine, shake, paint).chain().in_set(Show::Effects),
+            (step, film::show, events::hear, shots::fly, follow::follow, ambience::breathe, parade::show, shine, shake, paint).chain().in_set(Show::Effects),
         );
     }
 }

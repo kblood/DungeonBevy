@@ -41,6 +41,7 @@ pub fn add_game(app: &mut App, assets: &Path) {
     times::add(app, ug_hud::HudPlugin);
     times::add(app, ug_menu::MenuPlugin);
     times::add(app, ug_sound::SoundPlugin);
+    times::add(app, ug_intro::IntroPlugin);
     if !app.is_plugin_added::<AudioPlugin>() {
         app.init_asset::<AudioSource>();
     }

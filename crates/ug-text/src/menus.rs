@@ -5,6 +5,15 @@ use crate::Words;
 pub(crate) const WORDS: Words = &[
     ("title", "Let One Go", "Lad én slippe væk"),
     ("title.sub", "A dungeon of your own, and neighbours who talk about it", "Din egen underverden og naboer, der snakker om den"),
+    // The film before the start screen. The sign has two boards.
+    ("film.hero", "Every year they send a hero.", "Hvert år sender de en helt."),
+    ("film.coin", "Entry is free. Souvenirs are not.", "Entréen er gratis. Souvenirs koster."),
+    ("film.form", "One hero. Slightly used.", "Én helt. Let brugt."),
+    ("film.stayed", "This one stayed.", "Den her blev."),
+    ("film.home", "Mind who gets home.", "Hold øje med, hvem der slipper hjem."),
+    ("film.skip", "Any key: skip", "Tryk på en tast: spring over"),
+    ("film.sign.1", "NO HEROES", "HELTE?"),
+    ("film.sign.2", "THANK YOU", "NEJ TAK"),
     ("menu.start", "New game", "Nyt spil"),
     ("menu.continue", "Continue", "Fortsæt"),
     ("menu.load", "Load game", "Hent spil"),

@@ -164,6 +164,13 @@ impl Default for Options {
     }
 }
 
+/// The film before the start screen. While it is on, menu and parade wait, and nobody else takes keys. `ug-intro` writes it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Film(pub bool);
+/// Show the film (again): the start screen asks.
+#[derive(Message, Clone, Copy, Debug)]
+pub struct PlayFilm;
+
 /// Sounds that no [`ug_contract::Event`] stands for. `ug-sound` plays them.
 #[derive(Message, Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Ring {
@@ -211,6 +218,8 @@ impl Plugin for ViewPlugin {
             .init_resource::<Rig>()
             .init_resource::<TownView>()
             .init_resource::<Bodies>()
+            .init_resource::<Film>()
+            .add_message::<PlayFilm>()
             .add_message::<StartGame>()
             .add_message::<SaveGame>()
             .add_message::<LoadGame>()
