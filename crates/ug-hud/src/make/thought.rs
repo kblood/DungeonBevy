@@ -67,7 +67,8 @@ impl Make<'_> {
         let w = &self.game.sim;
         let party = w.town.parties.iter().find(|p| p.members.contains(&id));
         let key = match party {
-            _ if c.raid.gold > 0 => "think.raid.rich",
+            // More than the purse he came with.
+            _ if u32::from(c.raid.gold) > 100 + self.game.rules.kind(c.kind).pay / 2 => "think.raid.rich",
             _ if c.raid.going_home => "think.raid.home",
             _ if c.raid.vault.is_some() => "think.raid.gold",
             Some(p) => match p.mood {

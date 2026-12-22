@@ -167,10 +167,12 @@ fn wish(w: &World, rules: &Rules, mind: &Rival, v: &View) -> Option<(RoomKind, u
         Manner::Smith => &[(DrillYard, 9), (Cells, 9), (Vault, 9), (Forge, 9), (Larder, 18), (DrillYard, 18), (GuardPost, 6), (Study, 18)],
         Manner::Committee => &[(Cells, 9), (DrillYard, 9), (Vault, 9), (Parlour, 9), (Forge, 9), (Larder, 18), (GuardPost, 6), (Study, 18)],
     };
+    // How large a household it can keep in order:.
+    let beds = 9 + u32::from(mind.skill) / 40;
     let missing = |(kind, tiles): &(RoomKind, u32)| known(*kind) && have(*kind) * 4 < tiles * 3;
     let listed = next.iter().position(missing);
     // Two rooms of the list, then beds for more: a full den without a yard and cells is only a full den.
-    if stock.beds_free < 3 && !digging(Den) && (heads >= 6 && listed.is_none_or(|nr| nr >= 2)) && have(Den) < (heads + 9).min(36) {
+    if stock.beds_free < 3 && !digging(Den) && (heads >= 6 && listed.is_none_or(|nr| nr >= 2)) && have(Den) < (heads + 9).min(beds) {
         return Some((Den, 9, "nearly every bed is taken"));
     }
     if stock.meals < 2 && heads > 8 && !digging(Larder) && have(Larder) < (heads * 3 / 2 + 9).min(36) {

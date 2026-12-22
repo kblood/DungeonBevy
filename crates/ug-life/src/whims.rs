@@ -549,7 +549,7 @@ pub fn alarm(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
         }
         come.sort_unstable();
         for (new, _, id, worth) in come {
-            if new && ours * 10 >= foes * 14 {
+            if new && ours * 10 >= foes * 26 {
                 break;
             }
             if new {
