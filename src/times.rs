@@ -299,12 +299,13 @@ fn stage(world: &mut World) -> String {
         world.resource::<Assets<StandardMaterial>>().len(),
     ];
     let (mut pieces, mut seen, mut skinned, mut skinned_seen, mut pairs) = (0, 0, 0, 0, HashSet::new());
-    let mut all = world.query::<(&ViewVisibility, &Mesh3d, &MeshMaterial3d<StandardMaterial>, Has<SkinnedMesh>)>();
+    let mut all = world.query::<(&ViewVisibility, &Mesh3d, Option<&MeshMaterial3d<StandardMaterial>>, Has<SkinnedMesh>)>();
     for (visible, mesh, material, bones) in all.iter(world) {
         (pieces, skinned) = (pieces + 1, skinned + usize::from(bones));
         if visible.get() {
             (seen, skinned_seen) = (seen + 1, skinned_seen + usize::from(bones));
-            pairs.insert((mesh.0.id(), material.0.id()));
+            // Bodies have a material of their own kind; two for all of them.
+            pairs.insert((mesh.0.id(), material.map(|m| m.0.id())));
         }
     }
     let (mut lights, mut shadows) = (0, 0);
