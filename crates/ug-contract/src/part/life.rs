@@ -26,6 +26,27 @@ pub struct Life {
     pub missed: u8,
     /// What the hand asked for, and until when.
     pub asked: Option<(Plan, u32)>,
+
+    // ---- the rest is only for ug-life itself
+    /// Where the plan takes it, and whether it has arrived.
+    pub place: Option<Tile>,
+    pub there: bool,
+    /// The plan is done then; counts from the arrival.
+    pub until: u32,
+    /// The meal it has chosen; nobody else takes it.
+    pub meal: Option<ThingId>,
+    /// The plan before this one: a change is pleasant.
+    pub last: Plan,
+    /// Plans that came to nothing lately, not again before then.
+    pub barred: Vec<(Plan, u32)>,
+    /// The hand let go of it and it has not looked yet where it is.
+    pub dropped: bool,
+    /// Room the hand asked for.
+    pub asked_room: Option<RoomId>,
+    /// Has won, and cheers if it gets to it before then.
+    pub joy: u32,
+    /// Furious since then; 0 for not.
+    pub angry_since: u32,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Plan {

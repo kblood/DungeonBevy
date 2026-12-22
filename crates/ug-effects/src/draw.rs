@@ -1,0 +1,244 @@
+//! From bits to triangles that face the camera. There are no textures: softness is a corner without alpha.
+
+use crate::pool::*;
+use bevy::math::{Quat, Vec3};
+use std::f32::consts::TAU;
+use ug_shape::{Ink, Shape, shade};
+
+/// Two buffers that become the two meshes, and the camera they are drawn for.
+#[derive(Debug, Default)]
+pub struct Brush {
+    pub ghost: Shape,
+    pub spark: Shape,
+    pub eye: Vec3,
+    pub right: Vec3,
+    pub up: Vec3,
+    pub ahead: Vec3,
+    /// More corners on round things.
+    pub fine: bool,
+}
+impl Brush {
+    pub fn on(&mut self, add: bool) -> &mut Shape {
+        if add { &mut self.spark } else { &mut self.ghost }
+    }
+    pub fn empty(&mut self) {
+        for s in [&mut self.ghost, &mut self.spark] {
+            s.places.clear();
+            s.normals.clear();
+            s.colours.clear();
+            s.corners.clear();
+        }
+    }
+}
+
+pub fn corner(s: &mut Shape, p: Vec3, c: Ink) -> u32 {
+    let nr = s.places.len() as u32;
+    s.places.push(p.to_array());
+    s.normals.push([0.0, 1.0, 0.0]);
+    s.colours.push(c);
+    nr
+}
+pub fn tri(s: &mut Shape, p: [Vec3; 3], c: [Ink; 3]) {
+    for (p, c) in p.into_iter().zip(c) {
+        let nr = corner(s, p, c);
+        s.corners.push(nr);
+    }
+}
+pub fn face(s: &mut Shape, p: [Vec3; 4], c: [Ink; 4]) {
+    let first = s.places.len() as u32;
+    for (p, c) in p.into_iter().zip(c) {
+        corner(s, p, c);
+    }
+    s.corners.extend([first, first + 1, first + 2, first, first + 2, first + 3]);
+}
+/// An ellipse with half axes `a` and `b`: one colour in the middle, another at the rim.
+pub fn blob(s: &mut Shape, at: Vec3, a: Vec3, b: Vec3, sides: u32, inside: Ink, rim: Ink) {
+    let middle = corner(s, at, inside);
+    for i in 0..sides {
+        let (sin, cos) = (i as f32 / sides as f32 * TAU).sin_cos();
+        corner(s, at + a * cos + b * sin, rim);
+        s.corners.extend([middle, middle + 1 + i, middle + 1 + (i + 1) % sides]);
+    }
+}
+/// Rows of N corners, sewn together one after another.
+pub fn band<const N: usize>(s: &mut Shape, rows: impl IntoIterator<Item = [(Vec3, Ink); N]>) {
+    let mut last = None;
+    for row in rows {
+        let first = s.places.len() as u32;
+        for (p, c) in row {
+            corner(s, p, c);
+        }
+        if let Some(l) = last {
+            for i in 0..N as u32 - 1 {
+                s.corners.extend([l + i, first + i, first + i + 1, l + i, first + i + 1, l + i + 1]);
+            }
+        }
+        last = Some(first);
+    }
+}
+/// A line with soft edges that turns its flat side to the eye. `width` and `ink` get 0 at the beginning and 1 at the end.
+pub fn ribbon(s: &mut Shape, points: &[Vec3], eye: Vec3, width: impl Fn(f32) -> f32, ink: impl Fn(f32) -> Ink) {
+    let last = points.len().saturating_sub(1);
+    if last == 0 {
+        return;
+    }
+    let rows = (0..=last).map(|i| {
+        let (p, t) = (points[i], i as f32 / last as f32);
+        let along = points[(i + 1).min(last)] - points[i.saturating_sub(1)];
+        let side = along.cross(eye - p).normalize_or_zero() * width(t);
+        let c = ink(t);
+        [(p - side, clear(c)), (p, c), (p + side, clear(c))]
+    });
+    band(s, rows);
+}
+/// A small box: only the three sides that the eye sees, each with its own light.
+pub fn lump(s: &mut Shape, at: Vec3, half: Vec3, turn: Quat, c: Ink, eye: Vec3) {
+    for axis in [Vec3::X, Vec3::Y, Vec3::Z] {
+        let n = turn * axis;
+        let n = if n.dot(eye - at) < 0.0 { -n } else { n };
+        let (u, v) = (Vec3::new(axis.z, axis.x, axis.y), Vec3::new(axis.y, axis.z, axis.x));
+        let (a, b) = (turn * (u * half), turn * (v * half));
+        let middle = at + n * axis.dot(half);
+        let lit = thin(shade(c, light(n)), c[3]);
+        face(s, [middle - a - b, middle + a - b, middle + a + b, middle - a + b], [lit; 4]);
+    }
+}
+/// How bright a side is: lamps hang above, a little to the west.
+pub fn light(n: Vec3) -> f32 {
+    0.68 + 0.42 * n.dot(Vec3::new(-0.36, 0.86, 0.36))
+}
+
+pub fn bit(b: &Bit, to: &mut Brush) {
+    if b.age < 0.0 {
+        return;
+    }
+    let t = (b.age / b.life.max(0.001)).clamp(0.0, 1.0);
+    let size = b.size + (b.grow - b.size) * t;
+    let mut c = mix(b.ink, b.end, t);
+    c[3] *= match b.form {
+        // Drawn for one frame, by somebody who draws it again in the next.
+        _ if b.life <= 0.0 => 1.0,
+        Form::Soft => (t * 8.0 + 0.25).min(1.0) * (1.0 - t * t),
+        form if form.is_solid() => ((1.0 - t) * 4.0).min(1.0),
+        _ => 1.0 - t * t,
+    };
+    if c[3] < 0.004 || size < 0.002 {
+        return;
+    }
+    let (right, up, eye, fine) = (to.right, to.up, to.eye, to.fine);
+    let near = b.at.distance_squared(eye) < 0.5;
+    if near {
+        return;
+    }
+    let s = to.on(b.add);
+    // Two axes across the view, turned with the bit; and a tumbling turn in space.
+    let (sin, cos) = b.turn.sin_cos();
+    let (x, y) = (right * cos + up * sin, up * cos - right * sin);
+    let tumble = || Quat::from_axis_angle((right * 0.6 + Vec3::Y * 0.5 + x * 0.4).normalize_or(Vec3::Y), b.turn);
+    let at = b.at;
+    match b.form {
+        Form::Soft => {
+            let sides = if fine || size > 0.4 { 8 } else { 6 };
+            blob(s, at, x * size, y * size, sides, c, clear(c));
+        }
+        Form::Streak => {
+            let way = b.go.normalize_or(up);
+            let long = way * (size * 1.5 + b.go.length() * 0.05).min(size * 9.0);
+            let side = way.cross(eye - at).normalize_or(right) * size;
+            let head = at + long * 0.3;
+            let first = corner(s, at - long, clear(c));
+            corner(s, at - side, thin(c, c[3] * 0.4));
+            corner(s, head, c);
+            corner(s, at + side, thin(c, c[3] * 0.4));
+            corner(s, at, c);
+            s.corners.extend([
+                first,
+                first + 1,
+                first + 4,
+                first + 1,
+                first + 2,
+                first + 4,
+                first + 2,
+                first + 3,
+                first + 4,
+                first + 3,
+                first,
+                first + 4,
+            ]);
+        }
+        Form::Star => star(s, at, x * size, y * size, c),
+        Form::Chunk => lump(s, at, Vec3::new(1.0, 0.8, 0.9) * size, tumble(), c, eye),
+        Form::Splinter => lump(s, at, Vec3::new(0.35, 2.6, 0.35) * size, tumble(), c, eye),
+        form @ (Form::Card | Form::Feather | Form::Coin | Form::Bone) => {
+            let q = tumble();
+            let (a, b, n) = (q * Vec3::X * size, q * Vec3::Y * size, q * Vec3::Z);
+            plate(s, form, at, [a, b], c, n.dot((eye - at).normalize_or_zero()).abs());
+        }
+        Form::Note => {
+            blob(s, at, x * size, y * size * 0.75, 6, c, c);
+            let foot = at + x * size * 0.85;
+            let (w, h) = (x * size * 0.18, y * size * 3.2);
+            face(s, [foot - w, foot + w, foot + w + h, foot - w + h], [c; 4]);
+            face(s, [foot + h, foot + h - y * size * 0.9, foot + h * 0.62 + x * size * 1.2, foot + h * 0.8 + x * size * 1.2], [c; 4]);
+        }
+        Form::Zed => {
+            let (x, y, w) = (x * size, y * size, y * size * 0.3);
+            face(s, [at - x + y, at + x + y, at + x + y - w, at - x + y - w], [c; 4]);
+            face(s, [at + x + y, at + x + y - w, at - x - y, at - x - y + w], [c; 4]);
+            face(s, [at - x - y, at + x - y, at + x - y + w, at - x - y + w], [c; 4]);
+        }
+        Form::Plus => {
+            let (x, y) = (right * size, up * size);
+            for (a, b) in [(x, y * 0.32), (x * 0.32, y)] {
+                face(s, [at - a - b, at + a - b, at + a + b, at - a + b], [c; 4]);
+            }
+        }
+        Form::Ripple => ring(s, at, size, 0.35, 12, c),
+    }
+}
+
+/// Flat things that tumble. `flat` is 1 when the eye looks straight at them: metal flashes then.
+fn plate(s: &mut Shape, form: Form, at: Vec3, [a, b]: [Vec3; 2], c: Ink, flat: f32) {
+    match form {
+        Form::Card => {
+            let c = thin(shade(c, 0.6 + 0.4 * flat), c[3]);
+            face(s, [at - a * 0.75 - b, at + a * 0.75 - b, at + a * 0.75 + b, at - a * 0.75 + b], [c; 4]);
+        }
+        Form::Feather => {
+            let (dark, tip) = (thin(shade(c, 0.45), c[3]), thin(shade(c, 1.6), c[3]));
+            let (a, b) = (a * 0.38, b * 1.7);
+            tri(s, [at - b, at - a, at + b], [dark, dark, tip]);
+            tri(s, [at - b, at + b, at + a], [tip, tip, c]);
+        }
+        Form::Coin => {
+            let c = thin(shade(c, 0.55 + 2.2 * flat.powi(6)), c[3]);
+            blob(s, at, a, b, 6, c, thin(shade(c, 0.7), c[3]));
+        }
+        _ => {
+            let w = a * 0.3;
+            face(s, [at - w - b, at + w - b, at + w + b, at - w + b], [c; 4]);
+            for end in [at - b, at + b] {
+                blob(s, end, a * 0.65, b * 0.35, 5, c, thin(shade(c, 0.8), c[3]));
+            }
+        }
+    }
+}
+/// Four long points with a bright middle.
+pub fn star(s: &mut Shape, at: Vec3, x: Vec3, y: Vec3, c: Ink) {
+    let middle = corner(s, at, c);
+    for i in 0..8u32 {
+        let (sin, cos) = (i as f32 / 8.0 * TAU).sin_cos();
+        let far = if i % 2 == 0 { 1.0 } else { 0.22 };
+        corner(s, at + (x * cos + y * sin) * far, thin(c, if i % 2 == 0 { 0.0 } else { c[3] * 0.5 }));
+        s.corners.extend([middle, middle + 1 + i, middle + 1 + (i + 1) % 8]);
+    }
+}
+/// On the floor, soft inside, sharp outside. `thick` is a share of the radius.
+pub fn ring(s: &mut Shape, at: Vec3, radius: f32, thick: f32, sides: u32, c: Ink) {
+    let rows = (0..=sides).map(|i| {
+        let (sin, cos) = (i as f32 / sides as f32 * TAU).sin_cos();
+        let out = Vec3::new(sin, 0.0, cos) * radius;
+        [(at + out * (1.0 - thick), clear(c)), (at + out * (1.0 - thick * 0.2), c), (at + out, clear(c))]
+    });
+    band(s, rows);
+}

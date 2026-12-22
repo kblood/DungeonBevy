@@ -18,6 +18,23 @@ pub struct Magic {
     pub steer: Steer,
     /// Spell to the tick it can be cast again.
     pub ready: BTreeMap<SpellKind, u32>,
+    /// Let go of, but not on the floor yet. Their driver is still [`crate::Driver::Hand`], and `walk.at` is where they will land.
+    pub falling: Vec<Falling>,
+    /// Those in `hand`, and the tick at which each complains next.
+    pub held: Vec<(CreatureId, u32)>,
+    /// Tick of the last [`Steer`] that wanted a blow, and whether it was only a tap: then the wish ends with that tick.
+    pub struck_at: u32,
+    pub tapped: bool,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Falling {
+    pub who: CreatureId,
+    /// Tick at which it touches the floor; it was let go [`Falling::TIME`] before.
+    pub lands: u32,
+}
+impl Falling {
+    /// Ticks from the hand to the floor.
+    pub const TIME: u32 = 12;
 }
 /// Directions of length 0 to 1024 in map axes.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]

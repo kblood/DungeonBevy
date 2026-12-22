@@ -3,6 +3,7 @@
 use ug_contract::*;
 
 pub fn fill(r: &mut Rules) {
+    // One study with two clerks makes about one point a second: all of it takes half an hour, the cells are known before the second wave.
     let room = |cost, study, per_tile| RoomRow { cost, study, per_tile };
     r.rooms = [
         (RoomKind::Core, room(0, 0, 0)),
@@ -12,14 +13,14 @@ pub fn fill(r: &mut Rules) {
         (RoomKind::Larder, room(80, 0, 1000)),
         (RoomKind::DrillYard, room(120, 0, 1000)),
         (RoomKind::Study, room(150, 0, 1000)),
-        (RoomKind::Forge, room(150, 90, 1000)),
-        (RoomKind::GuardPost, room(70, 120, 1000)),
-        (RoomKind::Pool, room(90, 100, 1000)),
-        (RoomKind::WebNest, room(90, 140, 1000)),
-        (RoomKind::Cells, room(140, 100, 1000)),
-        (RoomKind::Crypt, room(200, 280, 1000)),
-        (RoomKind::Shrine, room(260, 320, 1000)),
-        (RoomKind::Parlour, room(220, 180, 1000)),
+        (RoomKind::Forge, room(150, 40, 1000)),
+        (RoomKind::GuardPost, room(70, 50, 1000)),
+        (RoomKind::Pool, room(90, 45, 1000)),
+        (RoomKind::WebNest, room(90, 60, 1000)),
+        (RoomKind::Cells, room(140, 30, 1000)),
+        (RoomKind::Crypt, room(200, 120, 1000)),
+        (RoomKind::Shrine, room(260, 130, 1000)),
+        (RoomKind::Parlour, room(220, 60, 1000)),
     ]
     .into();
 
@@ -30,17 +31,17 @@ pub fn fill(r: &mut Rules) {
         (SpellKind::Possess, spell(30, 0, 1, 0, 0, 0)),
         // Hundredths of the full health.
         (SpellKind::Mend, spell(60, 0, 2, 40, 0, 0)),
-        (SpellKind::Reveal, spell(50, 100, 5, 0, 6, 0)),
-        (SpellKind::Spark, spell(80, 150, 2, 45, 0, 0)),
+        (SpellKind::Reveal, spell(50, 40, 5, 0, 6, 0)),
+        (SpellKind::Spark, spell(80, 50, 2, 45, 0, 0)),
         // Hundredths of the usual speed.
-        (SpellKind::Hurry, spell(40, 160, 2, 150, 0, 30)),
+        (SpellKind::Hurry, spell(40, 60, 2, 150, 0, 30)),
         // Harm it takes.
-        (SpellKind::Ward, spell(60, 200, 2, 80, 0, 30)),
+        (SpellKind::Ward, spell(60, 75, 2, 80, 0, 30)),
         // Hundredths of the usual speed.
-        (SpellKind::Frost, spell(100, 220, 10, 50, 2, 6)),
-        (SpellKind::Dread, spell(120, 260, 20, 0, 3, 5)),
-        (SpellKind::Firestorm, spell(200, 340, 15, 60, 2, 3)),
-        (SpellKind::CaveIn, spell(200, 300, 15, 0, 1, 0)),
+        (SpellKind::Frost, spell(100, 90, 10, 50, 2, 6)),
+        (SpellKind::Dread, spell(120, 100, 20, 0, 3, 5)),
+        (SpellKind::Firestorm, spell(200, 130, 15, 60, 2, 3)),
+        (SpellKind::CaveIn, spell(200, 110, 15, 0, 1, 0)),
     ]
     .into();
 
@@ -57,18 +58,18 @@ pub fn fill(r: &mut Rules) {
     // A door is known as soon as the forge is; the forge itself has to be studied.
     r.doors = [
         (DoorKind::Wood, device(120, 40, 0, 300, 0, 0, 0, 0)),
-        (DoorKind::Iron, device(300, 90, 160, 1100, 0, 0, 0, 0)),
+        (DoorKind::Iron, device(300, 90, 60, 1100, 0, 0, 0, 0)),
         // Strikes back at whoever hits it.
-        (DoorKind::Rune, device(500, 150, 300, 900, 12, 0, 0, 0)),
+        (DoorKind::Rune, device(500, 150, 120, 900, 12, 0, 0, 0)),
     ]
     .into();
     r.traps = [
         (TrapKind::Gong, device(80, 30, 0, 100, 0, 255, 200, 10)),
-        (TrapKind::Dart, device(200, 60, 140, 100, 25, 12, 15, 4)),
-        (TrapKind::Snap, device(120, 40, 120, 80, 20, 4, 60, 0)),
-        (TrapKind::Gas, device(260, 80, 200, 100, 8, 6, 100, 1)),
-        (TrapKind::Frost, device(260, 80, 220, 100, 6, 6, 100, 1)),
-        (TrapKind::Boulder, device(500, 120, 260, 200, 150, 1, 20, 0)),
+        (TrapKind::Dart, device(200, 60, 45, 100, 25, 12, 15, 4)),
+        (TrapKind::Snap, device(120, 40, 40, 80, 20, 4, 60, 0)),
+        (TrapKind::Gas, device(260, 80, 80, 100, 8, 6, 100, 1)),
+        (TrapKind::Frost, device(260, 80, 90, 100, 6, 6, 100, 1)),
+        (TrapKind::Boulder, device(500, 120, 100, 200, 150, 1, 20, 0)),
     ]
     .into();
 

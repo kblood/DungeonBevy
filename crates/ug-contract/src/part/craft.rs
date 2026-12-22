@@ -9,16 +9,32 @@ pub struct Craft {
     pub knows: BTreeSet<Goods>,
     /// What the study works on.
     pub topic: Option<Goods>,
-    /// Points done, kept when the topic changes.
+    /// Points done, kept when the topic changes. The key is [`Goods::key`].
     pub points: BTreeMap<String, u32>,
-    /// Blueprint the forge works on now.
+    /// What the forge works on now: a blueprint, or a standing trap that wants shots. `None`: nothing to do at the anvil.
     pub job: Option<ThingId>,
+    /// Parts of a point of study and of forge work not yet counted.
+    pub study_rest: u32,
+    pub forge_rest: u32,
+    /// Tick from which a trap or gong may call "under attack" again.
+    pub alarm_at: u32,
+}
+impl Craft {
+    pub fn done(&self, what: Goods) -> u32 {
+        self.points.get(&what.key()).copied().unwrap_or(0)
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Goods {
     Room(RoomKind),
     Spell(SpellKind),
     Device(Device),
+}
+impl Goods {
+    /// Name in [`Craft::points`]: a save in JSON wants text for keys.
+    pub fn key(self) -> String {
+        format!("{self:?}")
+    }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum DoorKind {

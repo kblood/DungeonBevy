@@ -1,12 +1,18 @@
-//! A whole game without a picture: `cargo match --level neighbours --seed 1 --games 10 --minutes 40 [--two] [--show] [--assets <dir>]`.
-//! `--two` lets the computer play the player's side as well. Prints one JSON line for each game.
+//! A whole game without a picture:
+//! `cargo match --level neighbours --seed 1 --games 10 --minutes 40 [--two] [--play] [--brief] [--times] [--show] [--assets <dir>]`.
+//! `--two` lets the computer play the player's side as well, `--play` the scripted person of `ug_sim::player`. Prints one JSON line for
+//! each game; `--brief` a line for each minute and what is broken instead; `--times` what each system costs.
+//! `--map <minute>` draws the dungeon every so many minutes. The program fails when a rule of `ug_sim::check` was broken.
 //!
 //! Owner: lane `match`.
 
-use std::{collections::BTreeMap, path::Path, time::Instant};
+use std::{collections::BTreeMap, path::Path, process::ExitCode, time::Instant};
 use ug_contract::*;
+use ug_sim::{check, player::Player};
 
-fn main() {
+const ME: Keeper = Keeper(0);
+
+fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
     let number = |name: &str, otherwise: u64| value(name).and_then(|v| v.parse().ok()).unwrap_or(otherwise);
@@ -14,37 +20,180 @@ fn main() {
     let (rules, _) = ug_rules::load(Path::new(value("--assets").map_or("assets", String::as_str)));
     let level = value("--level").map_or("neighbours", String::as_str);
     let ticks = number("--minutes", 40) as u32 * 60 * HZ;
+    let brief = flag("--brief");
+    let map_every = number("--map", 0) as u32 * 60 * HZ;
+    let mut faults = 0;
     for seed in (number("--seed", 1)..).take(number("--games", 1) as usize) {
         let began = Instant::now();
         let mut w = ug_level::start(level, seed, &rules);
         if flag("--two") {
-            w.keeper(Keeper(0)).computer = Some(Rival { skill: 500, ..Rival::default() });
+            w.keeper(ME).computer = Some(Rival { skill: 500, ..Rival::default() });
         }
+        let mut player = (flag("--play") && level != "arena").then(|| Player::new(ME));
+        let mut watch = check::Watch::default();
         let mut events: BTreeMap<String, u32> = BTreeMap::new();
+        let mut broken: BTreeMap<String, (u32, u32, String)> = BTreeMap::new();
+        let mut times: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
+        let mut slowest = (0u64, 0u32);
         while w.over.is_none() && w.tick < ticks {
-            for e in ug_sim::step(&mut w, &rules) {
+            if let Some(p) = &mut player {
+                for order in p.think(&w, &rules) {
+                    w.send(ME, order);
+                }
+            }
+            let (mut last, mut all) = (Instant::now(), 0);
+            let news = ug_sim::step_with(&mut w, &rules, |system| {
+                let ns = last.elapsed().as_nanos() as u64;
+                let row = times.entry(system).or_default();
+                (row.0, row.1) = (row.0 + ns, row.1.max(ns));
+                all += ns;
+                last = Instant::now();
+            });
+            slowest = slowest.max((all, w.tick));
+            watch.hear(&w, &rules, &news);
+            for e in &news {
+                if brief {
+                    tell(&w, &rules, e);
+                }
                 let name = format!("{e:?}");
                 *events.entry(name.split(['(', ' ', '{']).next().unwrap_or_default().to_owned()).or_default() += 1;
             }
+            if w.tick.is_multiple_of(check::EVERY) {
+                for fault in watch.look(&w, &rules) {
+                    let sort = fault.split(':').next().unwrap_or_default().to_owned();
+                    let row = broken.entry(sort).or_insert((0, w.tick, fault));
+                    row.0 += 1;
+                }
+            }
+            if brief && w.tick.is_multiple_of(60 * HZ) {
+                minute(&w, &rules);
+            }
+            if map_every > 0 && w.tick.is_multiple_of(map_every) {
+                println!("{}", testing::show(&w, &rules));
+            }
         }
-        let side = |k: u8| {
-            let mine = w.creatures.iter().filter(|(_, c)| c.keeper == Keeper(k));
-            let mut kinds: BTreeMap<&str, u32> = BTreeMap::new();
-            mine.for_each(|(_, c)| *kinds.entry(&rules.kind(c.kind).id).or_default() += 1);
-            let state = w.state(Keeper(k));
-            serde_json::json!({ "gold": state.stock.gold, "tiles": state.stock.territory, "creatures": kinds, "knows": state.craft.knows.len() })
-        };
-        let stuck = w.creatures.iter().filter(|(_, c)| c.walk.state == Going::NoWay).count();
-        println!(
-            "{}",
-            serde_json::json!({
-                "level": level, "seed": seed, "winner": w.over.map(|k| k.0), "minutes": w.tick / 60 / HZ, "keeper0": side(0), "keeper1": side(1),
-                "wave": w.town.wave, "knowledge": w.town.knowledge, "escaped": w.town.escaped, "tally": w.story.tally, "stuck": stuck, "events": events,
-                "print": format!("{:016x}", ug_sim::print_of(&w)), "ms": began.elapsed().as_millis() as u64,
-            })
-        );
+        faults += broken.len();
+        for (count, tick, fault) in broken.values() {
+            eprintln!("BROKEN {level} seed {seed}, {count} times, first at tick {tick}: {fault}");
+        }
+        let sum: u64 = times.values().map(|t| t.0).sum();
+        let ran = u64::from(w.tick.max(1));
+        if flag("--times") {
+            let mut rows: Vec<_> = times.iter().collect();
+            rows.sort_by_key(|r| std::cmp::Reverse(r.1.0));
+            for (system, (all, most)) in rows {
+                println!("{system:>13} {:7.2} us a tick, at most {:8.1} us", *all as f64 / ran as f64 / 1000.0, *most as f64 / 1000.0);
+            }
+        }
+        if brief {
+            println!(
+                "seed {seed}: winner {:?} after {}:{:02}, tick {:.1} us on average, {:.0} us at most (tick {}), {} rules broken\n  {events:?}",
+                w.over.map(|k| k.0),
+                w.tick / HZ / 60,
+                w.tick / HZ % 60,
+                sum as f64 / ran as f64 / 1000.0,
+                slowest.0 as f64 / 1000.0,
+                slowest.1,
+                broken.len()
+            );
+        } else {
+            let faults: Vec<_> =
+                broken.values().map(|(n, tick, what)| serde_json::json!({ "times": n, "tick": tick, "what": what })).collect();
+            println!(
+                "{}",
+                serde_json::json!({
+                    "level": level, "seed": seed, "winner": w.over.map(|k| k.0), "minutes": w.tick / 60 / HZ, "keeper0": side(&w, &rules, 0),
+                    "keeper1": side(&w, &rules, 1), "wave": w.town.wave, "knowledge": w.town.knowledge, "escaped": w.town.escaped,
+                    "tally": w.story.tally, "broken": faults, "events": events, "print": format!("{:016x}", ug_sim::print_of(&w)),
+                    "ms": began.elapsed().as_millis() as u64, "us_a_tick": sum / ran / 1000, "us_at_most": slowest.0 / 1000,
+                })
+            );
+        }
         if flag("--show") {
             println!("{}", testing::show(&w, &rules));
         }
     }
+    if faults == 0 { ExitCode::SUCCESS } else { ExitCode::from(1) }
+}
+
+fn side(w: &World, rules: &Rules, k: u8) -> serde_json::Value {
+    let mut kinds: BTreeMap<&str, u32> = BTreeMap::new();
+    for (_, c) in w.creatures.iter().filter(|(_, c)| c.keeper == Keeper(k)) {
+        *kinds.entry(&rules.kind(c.kind).id).or_default() += 1;
+    }
+    let state = w.state(Keeper(k));
+    serde_json::json!({ "gold": state.stock.gold, "tiles": state.stock.territory, "creatures": kinds, "knows": state.craft.knows.len() })
+}
+
+/// The rare things, as they happen.
+fn tell(w: &World, rules: &Rules, e: &Event) {
+    let time = format!("  {:2}:{:02}", w.tick / HZ / 60, w.tick / HZ % 60);
+    let kind = |id: CreatureId| w.creatures.get(id).map_or("?", |c| rules.kind(c.kind).id.as_str());
+    match *e {
+        Event::Came(id, k) => println!("{time} {} {} comes to keeper {}", kind(id), id.0, k.0),
+        Event::Left(id, k) => println!("{time} {} {} leaves keeper {}", kind(id), id.0, k.0),
+        Event::Built(room, k) => {
+            println!("{time} keeper {} builds {:?}", k.0, w.rooms.get(room).map(|r| (r.kind, r.tiles.len(), r.worth)));
+        }
+        Event::WaveComes { wave, at, size } => println!("{time} WAVE {wave}, {size} strong, at {},{}", at.x, at.y),
+        Event::Downed(id, at) => println!("{time} {} {} is down at {},{}", kind(id), id.0, at.tile().x, at.tile().y),
+        Event::Died { who, kind, keeper, .. } => println!("{time} {} {} of {} is gone", rules.kind(kind).id, who.0, keeper.0),
+        Event::Jailed(id, k) => println!("{time} {} {} jailed by {}", kind(id), id.0, k.0),
+        Event::Turned(id, k) => println!("{time} {} {} changes to {}", kind(id), id.0, k.0),
+        Event::Withered { who, rises, .. } => println!("{time} captive {} withers, rises: {rises}", who.0),
+        Event::BrokeOut(id, k) => println!("{time} {} {} breaks out of {}", kind(id), id.0, k.0),
+        Event::Escaped(id, tiles) => println!("{time} hero {} gets home with {tiles} tiles", id.0),
+        Event::Learned(k, what) => println!("{time} keeper {} learns {what:?}", k.0),
+        Event::Refused(k, why) => println!("{time} keeper {} refused: {why:?}", k.0),
+        Event::Payday(k, paid, owed) => println!("{time} payday of {}: {paid} paid, {owed} owed", k.0),
+        Event::DoorBroken(t) => println!("{time} door broken at {},{}", t.x, t.y),
+        Event::TrapSprung(_, trap, _) => println!("{time} trap {trap:?}"),
+        Event::Alarm(k, _, news) => println!("{time} keeper {} hears {news:?}", k.0),
+        Event::CoreLost(_) | Event::Over { .. } => println!("{time} {e:?}"),
+        _ => {}
+    }
+}
+
+fn minute(w: &World, rules: &Rules) {
+    print!("{:3} min", w.tick / HZ / 60);
+    for (nr, k) in w.keepers.iter().enumerate().filter(|(_, k)| k.plays) {
+        let me = Keeper(nr as u8);
+        let (mut workers, mut lazy, mut captives, mut downed, mut fights, mut mood, mut many) = (0, 0, 0, 0, 0, 0u32, 0u32);
+        let mut plans: BTreeMap<String, u32> = BTreeMap::new();
+        for (_, c) in w.creatures.iter() {
+            captives += u32::from(c.captive.is_some_and(|j| j.of == me));
+            if c.keeper != me || c.captive.is_some() {
+                continue;
+            }
+            downed += u32::from(c.driver == Driver::Down);
+            if rules.kind(c.kind).worker {
+                workers += 1;
+                lazy += u32::from(c.work.task.is_none());
+                continue;
+            }
+            (mood, many) = (mood + u32::from(c.life.mood), many + 1);
+            match c.driver {
+                Driver::Life => *plans.entry(format!("{:?}", c.life.plan)).or_default() += 1,
+                Driver::Fight => fights += 1,
+                _ => {}
+            }
+        }
+        let rooms = w.rooms.iter().filter(|(_, r)| r.owner == me).count();
+        let core = k.core.and_then(|c| w.things.get(c)).map_or(0, |t| if let ThingKind::Core { health } = t.kind { health } else { 0 });
+        print!(
+            " | k{nr}: gold {}/{} tiles {} rooms {rooms} mana {} workers {workers} ({lazy} idle) others {many} mood {} plans {plans:?} fighting {fights} captives {captives} down {downed} meals {} beds free {} core {core}",
+            k.stock.gold,
+            k.stock.room_for_gold,
+            k.stock.territory,
+            k.magic.mana / 10,
+            mood / many.max(1),
+            k.stock.meals,
+            k.stock.beds_free
+        );
+    }
+    let heroes = w.creatures.iter().filter(|(_, c)| c.keeper == HEROES && c.about()).count();
+    println!(
+        " | heroes {heroes} wave {} known {} bounty {} escaped {} slain {}",
+        w.town.wave, w.town.knowledge, w.town.bounty, w.town.escaped, w.town.slain
+    );
 }

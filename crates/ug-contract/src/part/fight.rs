@@ -11,6 +11,10 @@ pub struct Body {
     pub hurt_at: u32,
     /// While [`Driver::Down`]: is gone then.
     pub dies_at: u32,
+    /// Ticks it has lain where it recovers (its den, beside the core) while down.
+    pub rests: u16,
+    /// Has got up again by itself or become two already: once in a life.
+    pub spent: bool,
 }
 impl Body {
     pub fn has(&self, status: Status) -> bool {
@@ -76,6 +80,31 @@ pub struct Fight {
     pub look_at: u32,
     /// Whoever hit it last, and when.
     pub hit_by: Option<(CreatureId, u32)>,
+    /// Flies through the air or is thrown: `ug-fight` moves it, it does not walk meanwhile.
+    pub thrown: Option<Thrown>,
+    /// Not pushed or pulled, and not stunned, rooted or frightened again, before then.
+    pub firm_until: u32,
+    pub steady_until: u32,
+    /// Since when it has this foe, and when it last could reach it: gives up a foe it can't get at.
+    pub foe_since: u32,
+    pub near_at: u32,
+    pub shuns: Option<(Foe, u32)>,
+    pub fled_at: u32,
+    /// A step back or aside goes on until then; no other one before `step_at`.
+    pub step_until: u32,
+    pub step_at: u32,
+    /// Breath between two blows.
+    pub pause_until: u32,
+    /// Tick at which it became two (gloop).
+    pub halved: u32,
+}
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub struct Thrown {
+    pub to: Pos,
+    /// Ticks still to fly.
+    pub left: u8,
+    /// Its own jump, not a knock.
+    pub own: bool,
 }
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub struct Blow {

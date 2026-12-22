@@ -1,14 +1,24 @@
 //! Plays without a window and takes pictures, for the farm: a fixed 30 frames a second of game time, as fast as the card draws.
+//! Each picture looks at something worth seeing. More arguments than main.rs knows of:
+//! `--shots whole,fight,room:den,at:24:20:18:0.3:0.9` what to look at in turn (see [`Look`]; without it by level),
+//! `--skip <seconds>` plays so long without drawing first, `--idle` nobody gives orders (else a scripted person plays keeper 0
+//! on the levels that need one).
 //!
 //! Owner: lane `match`.
 
 use bevy::{
     prelude::*,
+    render::renderer::RenderAdapterInfo,
     render::view::screenshot::{Screenshot, save_to_disk},
     time::TimeUpdateStrategy,
 };
-use std::{path::PathBuf, time::Duration};
-use ug_view::{Game, Screen, Show, StartGame};
+use std::{
+    path::PathBuf,
+    time::{Duration, Instant},
+};
+use ug_contract::{Act, Creature, CreatureId, Driver, Foe, HEROES, HZ, Room, RoomKind, ThingKind, Tile};
+use ug_sim::player::Player;
+use ug_view::{Eye, Game, Mode, Rig, Screen, Show, StartGame, TownView, middle, place, tile_at};
 
 pub struct PlayPlugin {
     pub start: StartGame,
@@ -17,6 +27,34 @@ pub struct PlayPlugin {
     pub seconds: f32,
     pub every: f32,
 }
+
+/// What a picture shows. The camera stands there from the picture before on, so that lights and models have settled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+enum Look {
+    /// `whole`: all that is dug and seen.
+    Whole,
+    /// `base`: the Ember and what is round it.
+    Base,
+    /// `fight`: at eye height beside two who fight; another pair each time.
+    Fight,
+    /// `crowd`: where most of the fighting is, from above.
+    Crowd,
+    /// `dig`: a worker at work.
+    Dig,
+    /// `hero`: a hero from the front.
+    Hero,
+    /// `trap`: a trap or door, another one each time.
+    Trap,
+    /// `captive`: somebody behind bars.
+    Captive,
+    /// `room:<kind>`: one of these, close.
+    Room(RoomKind),
+    /// `town`: the dungeon as the town believes it to be.
+    Town,
+    /// `at:<x>:<y>:<metres>:<yaw>:<pitch>`: a tile.
+    At(Tile, f32, f32, f32),
+}
+
 #[derive(Resource)]
 struct Run {
     start: StartGame,
@@ -25,15 +63,36 @@ struct Run {
     every: f32,
     frames: u32,
     taken: u32,
+    skip: u32,
+    looks: Vec<Look>,
+    names: Vec<String>,
+    /// Whom the camera follows for this picture.
+    whom: Option<CreatureId>,
+    player: Option<Player>,
+    /// Milliseconds of real time between two frames.
+    times: Vec<f32>,
+    last: Option<Instant>,
+    busy: u32,
 }
 const FRAMES: f32 = 30.0;
 /// Frames for loading models before the game starts, and for the last pictures to be written.
 const LOAD: u32 = 90;
 const LAST: u32 = 30;
+/// These frames after the start and after a picture do not count: pipelines are made, the picture is read back.
+const WARM: u32 = 45;
+const AFTER_SHOT: u32 = 4;
 
 impl Plugin for PlayPlugin {
     fn build(&self, app: &mut App) {
         let _ = std::fs::create_dir_all(&self.out);
+        let args: Vec<String> = std::env::args().skip(1).collect();
+        let value = |name: &str| args.iter().position(|a| a == name).and_then(|i| args.get(i + 1));
+        let level = self.start.level.as_str();
+        let mut looks: Vec<Look> = value("--shots").map(|s| s.split(',').filter_map(look_named).collect()).unwrap_or_default();
+        if looks.is_empty() {
+            looks = looks_of(level);
+        }
+        let plays = matches!(level, "meadow" | "neighbours") && !args.iter().any(|a| a == "--idle");
         app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / FRAMES)))
             .insert_resource(Run {
                 start: self.start.clone(),
@@ -42,8 +101,63 @@ impl Plugin for PlayPlugin {
                 every: self.every.max(0.2),
                 frames: 0,
                 taken: 0,
+                skip: value("--skip").and_then(|s| s.parse().ok()).unwrap_or(0),
+                looks,
+                names: Vec::new(),
+                whom: None,
+                player: plays.then(|| Player::new(ug_contract::Keeper(0))),
+                times: Vec::new(),
+                last: None,
+                busy: 0,
             })
-            .add_systems(Update, run.before(Show::Sim));
+            .add_systems(Update, run.before(Show::Sim))
+            // After ug-control, which keeps the camera within what a player may do.
+            .add_systems(Update, aim.after(Show::Control).before(Show::World));
+    }
+}
+
+fn look_named(s: &str) -> Option<Look> {
+    let mut parts = s.trim().split(':');
+    let look = match parts.next()? {
+        "whole" => Look::Whole,
+        "base" => Look::Base,
+        "fight" => Look::Fight,
+        "crowd" => Look::Crowd,
+        "dig" => Look::Dig,
+        "hero" => Look::Hero,
+        "trap" => Look::Trap,
+        "captive" => Look::Captive,
+        "town" => Look::Town,
+        "room" => {
+            let name = parts.next()?;
+            let kind =
+                RoomKind::BUILT.into_iter().chain([RoomKind::Core, RoomKind::Gate]).find(|k| format!("{k:?}").eq_ignore_ascii_case(name));
+            Look::Room(kind?)
+        }
+        "at" => {
+            let numbers: Vec<f32> = parts.filter_map(|p| p.parse().ok()).collect();
+            let [x, y, far, yaw, pitch] = numbers[..] else { return None };
+            Look::At(Tile::new(x as u8, y as u8), far, yaw, pitch)
+        }
+        other => {
+            eprintln!("--shots: don't know {other:?}");
+            return None;
+        }
+    };
+    Some(look)
+}
+
+fn looks_of(level: &str) -> Vec<Look> {
+    use Look::*;
+    match level {
+        "arena" => vec![Whole, Crowd, Fight, Fight, Hero, Fight, Crowd, Fight, Fight, Whole],
+        "showcase" => {
+            let mut looks = vec![Whole, Base];
+            looks.extend(RoomKind::BUILT.map(Look::Room));
+            looks.extend([Look::Room(RoomKind::Gate), Captive, Trap, Trap, Trap, Trap, Trap, Trap, Trap, Trap, Trap, Dig, Fight, Town]);
+            looks
+        }
+        _ => vec![Base, Dig, Whole, Room(RoomKind::Den), Dig, Room(RoomKind::Larder), Room(RoomKind::Vault), Fight, Base, Town],
     }
 }
 
@@ -51,10 +165,13 @@ fn run(
     mut run: ResMut<Run>,
     mut commands: Commands,
     screen: Res<Screen>,
-    game: Res<Game>,
+    mut game: ResMut<Game>,
+    mode: Res<Mode>,
+    adapter: Option<Res<RenderAdapterInfo>>,
     mut start: MessageWriter<StartGame>,
     mut exit: MessageWriter<AppExit>,
 ) {
+    let run = &mut *run;
     run.frames += 1;
     if run.frames < LOAD {
         // Drawing nothing yet: give the loader threads some real time.
@@ -64,23 +181,235 @@ fn run(
         start.write(run.start.clone());
     }
     let since = run.frames.saturating_sub(LOAD);
+    if since == 0 {
+        return;
+    }
+    if since == 1 && run.skip > 0 {
+        while game.sim.tick < run.skip * HZ && game.sim.over.is_none() {
+            ask(run, &mut game);
+            let game = &mut *game;
+            ug_sim::step(&mut game.sim, &game.rules);
+        }
+        // Whoever draws has missed all that; this lets them begin anew.
+        game.round += 1;
+    }
+    if *mode == Mode::Play {
+        ask(run, &mut game);
+    }
+
+    let now = Instant::now();
+    if let Some(last) = run.last.replace(now)
+        && since > WARM
+        && run.busy == 0
+    {
+        run.times.push(now.duration_since(last).as_secs_f32() * 1000.0);
+    }
+    run.busy = run.busy.saturating_sub(1);
+
     let due = since as f32 / FRAMES >= (run.taken + 1) as f32 * run.every;
     let over = since as f32 / FRAMES > run.seconds;
     if due
         && !over
         && let Some(image) = &screen.image
     {
+        let look = run.look();
         run.taken += 1;
+        (run.busy, run.whom) = (AFTER_SHOT, None);
+        run.names.push(format!("{:02}.png: {look:?} at tick {}", run.taken, game.sim.tick));
         let file = run.out.join(format!("{:02}.png", run.taken));
         commands.spawn(Screenshot::image(image.clone())).observe(save_to_disk(file));
     }
     if since as f32 > run.seconds * FRAMES + LAST as f32 {
+        let sim = &game.sim;
+        run.times.sort_by(f32::total_cmp);
+        let at = |hundredths: usize| run.times.get((run.times.len() * hundredths / 100).min(run.times.len().saturating_sub(1))).copied();
+        let mean = run.times.iter().sum::<f32>() / run.times.len().max(1) as f32;
+        let mut watch = ug_sim::check::Watch::default();
         let report = serde_json::json!({
-            "schema": "dungeon-bevy.smoke.v1", "pass": run.taken > 0, "pictures": run.taken, "tick": game.sim.tick,
-            "creatures": game.sim.creatures.len(), "wave": game.sim.town.wave, "level": game.level,
+            "schema": "dungeon-bevy.smoke.v2", "pass": run.taken > 0, "pictures": run.names, "level": game.level, "seed": sim.seed,
+            "tick": sim.tick, "print": format!("{:016x}", ug_sim::print_of(sim)), "over": sim.over.map(|k| k.0),
+            "creatures": sim.creatures.len(), "heroes": sim.creatures.iter().filter(|(_, c)| c.keeper == HEROES).count(),
+            "rooms": sim.rooms.len(), "wave": sim.town.wave, "broken": watch.look(sim, &game.rules),
+            "adapter": adapter.as_ref().map(|a| a.name.clone()), "backend": adapter.as_ref().map(|a| format!("{:?}", a.backend)),
+            "size": [screen.size.x, screen.size.y],
+            "frame_ms": { "frames": run.times.len(), "mean": mean, "median": at(50), "p95": at(95), "p99": at(99), "most": run.times.last() },
         });
         let written = std::fs::write(run.out.join("smoke.json"), format!("{report:#}")).is_ok();
         println!("{report:#}");
         exit.write(if written && run.taken > 0 { AppExit::Success } else { AppExit::error() });
     }
+}
+
+/// The orders of the scripted person go the way of a player's.
+fn ask(run: &mut Run, game: &mut Game) {
+    let Some(player) = &mut run.player else { return };
+    for order in player.think(&game.sim, &game.rules) {
+        game.order(order);
+    }
+}
+
+impl Run {
+    fn look(&self) -> Look {
+        self.looks.get(self.taken as usize % self.looks.len().max(1)).copied().unwrap_or(Look::Whole)
+    }
+    /// How often the same look was taken before.
+    fn again(&self) -> usize {
+        let look = self.look();
+        (0..self.taken as usize).filter(|i| self.looks[i % self.looks.len()] == look).count()
+    }
+}
+
+struct Stand {
+    focus: Vec3,
+    far: f32,
+    yaw: f32,
+    pitch: f32,
+}
+
+fn aim(
+    mut run: ResMut<Run>,
+    game: Res<Game>,
+    mode: Res<Mode>,
+    mut rig: ResMut<Rig>,
+    mut town: ResMut<TownView>,
+    mut eye: Query<&mut Transform, With<Eye>>,
+) {
+    if *mode == Mode::Title {
+        return;
+    }
+    let look = run.look();
+    let wanted = TownView(look == Look::Town);
+    if *town != wanted {
+        *town = wanted;
+    }
+    let nr = run.again();
+    let stand = stand(&mut run, &game, look, nr).or_else(|| stand_base(&game)).unwrap_or(Stand {
+        focus: Vec3::ZERO,
+        far: 30.0,
+        yaw: 0.0,
+        pitch: 0.9,
+    });
+    (rig.focus, rig.far, rig.yaw, rig.pitch, rig.eyes) = (stand.focus, stand.far, stand.yaw, stand.pitch, None);
+    let back = Quat::from_rotation_y(stand.yaw) * Vec3::new(0.0, stand.pitch.sin(), stand.pitch.cos());
+    for mut at in &mut eye {
+        *at = Transform::from_translation(stand.focus + back * stand.far).looking_at(stand.focus, Vec3::Y);
+    }
+}
+
+/// `None` when there is no such thing to see now; then the base is shown.
+fn stand(run: &mut Run, game: &Game, look: Look, nr: usize) -> Option<Stand> {
+    let sim = &game.sim;
+    match look {
+        Look::Whole | Look::Town => {
+            let open: Vec<Tile> = sim.map.tiles().filter(|t| sim.map[*t].ground.open() && game.sees(*t)).collect();
+            let (low, high) = open
+                .iter()
+                .fold((Vec3::splat(f32::MAX), Vec3::splat(f32::MIN)), |(low, high), t| (low.min(middle(*t)), high.max(middle(*t))));
+            let size = high - low;
+            // The picture is wider than high, and what is far away gets smaller.
+            (!open.is_empty()).then(|| Stand {
+                focus: (low + high) / 2.0,
+                far: 10.0 + size.z.max(size.x * 0.62) * 1.35,
+                yaw: 0.0,
+                pitch: 1.0,
+            })
+        }
+        Look::Base => stand_base(game),
+        Look::Crowd => {
+            let fighters: Vec<Vec3> =
+                sim.creatures.iter().filter(|(_, c)| c.driver == Driver::Fight).map(|(_, c)| place(c.walk.at)).collect();
+            let best = fighters.iter().max_by_key(|a| fighters.iter().filter(|b| a.distance(**b) < 7.0).count())?;
+            Some(Stand { focus: *best, far: 16.0, yaw: 0.5, pitch: 0.75 })
+        }
+        Look::Fight => {
+            let old = run.whom.filter(|id| sim.creatures.get(*id).is_some_and(|c| fights(game, c).is_some()));
+            let whom = old.or_else(|| {
+                let pairs: Vec<CreatureId> = sim.creatures.iter().filter(|(_, c)| fights(game, c).is_some()).map(|(id, _)| id).collect();
+                pairs.get((nr * 7 + 3) % pairs.len().max(1)).copied()
+            })?;
+            run.whom = Some(whom);
+            let c = sim.creatures.get(whom)?;
+            let (a, b) = (place(c.walk.at), place(fights(game, c)?.walk.at));
+            let across = (b - a).normalize_or(Vec3::X);
+            let focus = (a + b) / 2.0 + Vec3::Y * 0.8;
+            let yaw = free_yaw(game, focus, (-across.z).atan2(across.x), 4);
+            Some(Stand { focus, far: 5.0 + a.distance(b), yaw, pitch: 0.22 })
+        }
+        Look::Dig => {
+            let works = |c: &Creature| matches!(c.act, Act::Dig | Act::Mine | Act::Fortify | Act::Claim);
+            let old = run.whom.filter(|id| sim.creatures.get(*id).is_some_and(works));
+            let whom = old.or_else(|| {
+                let all: Vec<CreatureId> =
+                    sim.creatures.iter().filter(|(_, c)| c.keeper == game.me && works(c)).map(|(id, _)| id).collect();
+                all.get(nr % all.len().max(1)).copied()
+            })?;
+            run.whom = Some(whom);
+            follow(game, whom, 7.0, 0.65)
+        }
+        Look::Hero => {
+            let heroes: Vec<CreatureId> = sim.creatures.iter().filter(|(_, c)| c.keeper == HEROES && c.about()).map(|(id, _)| id).collect();
+            let whom = run.whom.filter(|id| heroes.contains(id)).or_else(|| heroes.get(nr * 5 % heroes.len().max(1)).copied())?;
+            run.whom = Some(whom);
+            follow(game, whom, 5.0, 0.3)
+        }
+        Look::Captive => {
+            let (id, _) = sim.creatures.iter().find(|(_, c)| c.captive.is_some())?;
+            follow(game, id, 7.0, 0.7)
+        }
+        Look::Trap => {
+            let devices: Vec<Vec3> = sim
+                .things
+                .iter()
+                .filter(|(_, t)| matches!(t.kind, ThingKind::Trap { .. } | ThingKind::Door { .. }))
+                .map(|(_, t)| place(t.at))
+                .collect();
+            let focus = devices.get(nr % devices.len().max(1))? + Vec3::Y * 0.5;
+            Some(Stand { focus, far: 7.5, yaw: free_yaw(game, focus, 0.5, 2), pitch: 0.75 })
+        }
+        Look::Room(kind) => {
+            let room =
+                sim.rooms.iter().filter(|(_, r)| r.kind == kind).map(|(_, r)| r).max_by_key(|r| (r.owner == game.me, r.tiles.len()))?;
+            stand_room(room)
+        }
+        Look::At(t, far, yaw, pitch) => Some(Stand { focus: middle(t), far, yaw, pitch }),
+    }
+}
+
+fn stand_base(game: &Game) -> Option<Stand> {
+    Some(Stand { focus: middle(game.sim.core(game.me)?), far: 24.0, yaw: 0.0, pitch: 0.95 })
+}
+fn stand_room(room: &Room) -> Option<Stand> {
+    let sum: Vec3 = room.tiles.iter().map(|t| middle(*t)).sum();
+    let many = room.tiles.len() as f32;
+    (many > 0.0).then(|| Stand { focus: sum / many + Vec3::Y * 0.4, far: 6.0 + 2.6 * many.sqrt(), yaw: 0.35, pitch: 0.85 })
+}
+/// Before its face, a little to the side.
+fn follow(game: &Game, whom: CreatureId, far: f32, pitch: f32) -> Option<Stand> {
+    let c = game.sim.creatures.get(whom)?;
+    let focus = place(c.walk.at) + Vec3::Y * 0.8;
+    let yaw = (c.walk.look.x as f32).atan2(c.walk.look.y as f32) + 0.6;
+    Some(Stand { focus, far, yaw: free_yaw(game, focus, yaw, (far * pitch.cos() / 2.0).ceil() as u32), pitch })
+}
+/// The one it fights, when both are close to each other.
+fn fights<'a>(game: &'a Game, c: &Creature) -> Option<&'a Creature> {
+    let Some(Foe::Creature(id)) = c.fight.foe else { return None };
+    let foe = game.sim.creatures.get(id)?;
+    let near = place(c.walk.at).distance(place(foe.walk.at)) < 6.0;
+    (c.driver == Driver::Fight && c.about() && foe.about() && near).then_some(foe)
+}
+/// The turn nearest to the wanted one at which no wall stands between camera and focus, looking so many tiles back.
+fn free_yaw(game: &Game, focus: Vec3, wanted: f32, tiles: u32) -> f32 {
+    let open = |yaw: f32| {
+        let back = Quat::from_rotation_y(yaw) * Vec3::Z;
+        (0..=tiles * 2)
+            .take_while(|i| {
+                let at = focus + back * *i as f32;
+                tile_at(at).and_then(|(x, y)| game.sim.map.at(x, y)).is_some_and(|t| game.sim.map[t].ground.open())
+            })
+            .count()
+    };
+    let turns = [0.0, 0.4, -0.4, 0.8, -0.8, 1.2, -1.2, 1.6, -1.6, 2.2, -2.2, 3.1];
+    // The first of the best: max_by_key would take the last.
+    let best = turns.iter().map(|t| open(wanted + t)).max().unwrap_or(0);
+    wanted + turns.into_iter().find(|t| open(wanted + t) == best).unwrap_or(0.0)
 }

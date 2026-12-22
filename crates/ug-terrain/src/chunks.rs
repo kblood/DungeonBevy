@@ -1,0 +1,261 @@
+//! Chunks on the screen: built anew when the map changes under them, a few each frame.
+
+use crate::{
+    build,
+    look::{CHUNK, LampAt, Site, Spot},
+    paint::Stuff,
+    town,
+};
+use bevy::{
+    camera::{primitives::Aabb, visibility::NoAutoAabb},
+    light::NotShadowCaster,
+    prelude::*,
+};
+use ug_contract::{Rumour, Tile};
+use ug_shape::Shape;
+use ug_view::{Game, Glow, Rig, TILE, TownView};
+
+const LAYERS: usize = 7;
+const MARKS: usize = 6;
+/// Turns world metres into places of the painted grain; `None` for layers without a picture.
+const GRAIN: [Option<f32>; LAYERS] = [Some(0.4), None, None, Some(0.2), Some(0.16), Some(0.2), None];
+/// Chunks built in one frame once the game runs.
+const EACH_FRAME: usize = 2;
+
+/// All chunks hang under it.
+#[derive(Component)]
+pub struct Ground;
+
+type Layer = Option<(Entity, Handle<Mesh>)>;
+#[derive(Default)]
+struct Chunk {
+    /// Its first tile.
+    x: i32,
+    z: i32,
+    old: bool,
+    old_marks: bool,
+    layers: [Layer; LAYERS],
+    /// Lamps by place in eighths of a metre: one that stays keeps its entity and so its light.
+    lamps: Vec<(IVec3, Entity)>,
+}
+#[derive(Resource, Default)]
+pub struct Drawn {
+    round: Option<u32>,
+    w: i32,
+    h: i32,
+    wide: i32,
+    spots: Vec<Spot>,
+    chunks: Vec<Chunk>,
+    root: Option<Entity>,
+    row: i32,
+}
+impl Drawn {
+    fn note(&mut self, game: &Game, t: Tile) {
+        let nr = i32::from(t.y) * self.w + i32::from(t.x);
+        let new = Spot::of(&game.sim, t, game.me);
+        let Some(spot) = self.spots.get_mut(nr as usize) else { return };
+        if *spot == new {
+            return;
+        }
+        let only_mark = Spot { marked: new.marked, ..*spot } == new;
+        *spot = new;
+        // How far the look of a tile reaches: shades and softened edges, or only the rim of a mark.
+        let reach = if only_mark { 1 } else { 2 };
+        let (x, z) = (i32::from(t.x), i32::from(t.y));
+        for b in (z - reach).max(0) / CHUNK..=(z + reach).min(self.h - 1) / CHUNK {
+            for a in (x - reach).max(0) / CHUNK..=(x + reach).min(self.w - 1) / CHUNK {
+                if let Some(chunk) = self.chunks.get_mut((b * self.wide + a) as usize) {
+                    chunk.old |= !only_mark;
+                    chunk.old_marks = true;
+                }
+            }
+        }
+    }
+}
+
+pub fn draw(
+    mut commands: Commands,
+    game: Res<Game>,
+    rig: Res<Rig>,
+    stuff: Res<Stuff>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut drawn: ResMut<Drawn>,
+) {
+    let drawn = &mut *drawn;
+    let map = game.map();
+    let mut budget = EACH_FRAME;
+    if drawn.round != Some(game.round) {
+        if let Some(root) = drawn.root.take() {
+            commands.entity(root).despawn();
+        }
+        let (w, h) = (i32::from(map.w), i32::from(map.h));
+        let (wide, high) = ((w + CHUNK - 1) / CHUNK, (h + CHUNK - 1) / CHUNK);
+        let chunk = |i: i32| Chunk { x: i % wide * CHUNK, z: i / wide * CHUNK, old: true, old_marks: true, ..Chunk::default() };
+        let root = commands.spawn((Ground, Transform::default(), Visibility::default())).id();
+        *drawn = Drawn {
+            round: Some(game.round),
+            w,
+            h,
+            wide,
+            spots: map.tiles().map(|t| Spot::of(&game.sim, t, game.me)).collect(),
+            chunks: (0..wide * high).map(chunk).collect(),
+            root: Some(root),
+            row: 0,
+        };
+        budget = usize::MAX;
+    } else {
+        for event in &game.events {
+            if let ug_contract::Event::Tile(t) = event {
+                drawn.note(&game, *t);
+            }
+        }
+        // Whatever no event told of is found within a second or two, a row each frame.
+        if drawn.h > 0 {
+            drawn.row = (drawn.row + 1) % drawn.h;
+            for x in 0..drawn.w {
+                if let Some(t) = map.at(x, drawn.row) {
+                    drawn.note(&game, t);
+                }
+            }
+        }
+    }
+    let Some(root) = drawn.root else { return };
+
+    let middle = |c: &Chunk| Vec3::new((c.x + CHUNK / 2) as f32, 0.0, (c.z + CHUNK / 2) as f32) * TILE;
+    let mut waiting: Vec<(f32, usize)> = (drawn.chunks.iter().enumerate())
+        .filter(|(_, c)| c.old || c.old_marks)
+        .map(|(i, c)| (middle(c).distance_squared(rig.focus), i))
+        .collect();
+    if budget < waiting.len() {
+        waiting.sort_by(|a, b| a.0.total_cmp(&b.0));
+    }
+    let (w, h) = (drawn.w, drawn.h);
+    for (_, i) in waiting.into_iter().take(budget) {
+        let chunk = &mut drawn.chunks[i];
+        let inside = |x: i32, z: i32| (0..w).contains(&x) && (0..h).contains(&z);
+        let spots = &drawn.spots;
+        let site = Site::new(chunk.x, chunk.z, |x, z| if inside(x, z) { spots[(z * w + x) as usize] } else { Spot::NOTHING });
+        let at = middle(chunk);
+        let mut set = |layer: usize, slot: &mut Layer, shape: Shape| {
+            if shape.is_empty() {
+                if let Some((entity, _)) = slot.take() {
+                    commands.entity(entity).despawn();
+                }
+                return;
+            }
+            let mesh = to_mesh(shape, GRAIN[layer], at);
+            if let Some((_, handle)) = slot {
+                _ = meshes.insert(&*handle, mesh);
+                return;
+            }
+            let handle = meshes.add(mesh);
+            let paint = [&stuff.ground, &stuff.metal, &stuff.glow, &stuff.water, &stuff.lava, &stuff.glint, &stuff.marks][layer];
+            let half = CHUNK as f32 * TILE / 2.0 + 0.6;
+            let mut entity = commands.spawn((
+                Mesh3d(handle.clone()),
+                MeshMaterial3d(paint.clone()),
+                Transform::from_translation(at),
+                Aabb::from_min_max(Vec3::new(-half, -1.2, -half), Vec3::new(half, 4.2, half)),
+                NoAutoAabb,
+                ChildOf(root),
+            ));
+            if layer > 1 {
+                entity.insert(NotShadowCaster);
+            }
+            *slot = Some((entity.id(), handle));
+        };
+        if chunk.old {
+            let parts = build::chunk(&site, inside);
+            for (layer, shape) in [parts.solid, parts.metal, parts.glow, parts.water, parts.lava, parts.glint].into_iter().enumerate() {
+                set(layer, &mut chunk.layers[layer], shape);
+            }
+            set(MARKS, &mut chunk.layers[MARKS], build::marks(&site));
+            lamps(&mut commands, root, &mut chunk.lamps, &parts.lamps);
+        } else {
+            set(MARKS, &mut chunk.layers[MARKS], build::marks(&site));
+        }
+        (chunk.old, chunk.old_marks) = (false, false);
+    }
+}
+
+fn lamps(commands: &mut Commands, root: Entity, have: &mut Vec<(IVec3, Entity)>, want: &[LampAt]) {
+    let key = |l: &LampAt| (l.at * 8.0).round().as_ivec3();
+    have.retain(|(place, entity)| {
+        let stays = want.iter().any(|l| key(l) == *place);
+        if !stays {
+            commands.entity(*entity).despawn();
+        }
+        stays
+    });
+    for l in want {
+        if have.iter().all(|(place, _)| *place != key(l)) {
+            let colour = Color::linear_rgb(l.ink[0], l.ink[1], l.ink[2]);
+            let glow = Glow { colour, reach: l.reach, power: l.power, flicker: l.flicker };
+            have.push((key(l), commands.spawn((glow, Transform::from_translation(l.at), ChildOf(root))).id()));
+        }
+    }
+}
+
+/// Places in the mesh are counted from `at`, so that see-through layers are sorted rightly.
+fn to_mesh(mut shape: Shape, grain: Option<f32>, at: Vec3) -> Mesh {
+    let places = grain.map(|by| build::grain_places(&shape, by));
+    for p in &mut shape.places {
+        *p = [p[0] - at.x, p[1] - at.y, p[2] - at.z];
+    }
+    let mesh = ug_view::mesh(shape);
+    match places {
+        Some(places) => mesh.with_inserted_attribute(Mesh::ATTRIBUTE_UV_0, places),
+        None => mesh,
+    }
+}
+
+/// The sheet of the town while the player looks at it.
+#[derive(Resource, Default)]
+pub struct Sheet {
+    round: u32,
+    known: Vec<Rumour>,
+    entity: Option<(Entity, Handle<Mesh>)>,
+}
+
+/// In place of the ground: parchment. Drawn anew when a hero has brought home more.
+pub fn town_map(
+    mut commands: Commands,
+    view: Res<TownView>,
+    game: Res<Game>,
+    stuff: Res<Stuff>,
+    mut sheet: ResMut<Sheet>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut ground: Query<&mut Visibility, With<Ground>>,
+) {
+    let wanted = if view.0 { Visibility::Hidden } else { Visibility::Inherited };
+    for mut v in &mut ground {
+        v.set_if_neq(wanted);
+    }
+    if !view.0 {
+        if let Some((entity, _)) = sheet.entity.take() {
+            commands.entity(entity).despawn();
+        }
+        return;
+    }
+    let known = &game.sim.town.known;
+    if sheet.entity.is_some() && sheet.round == game.round && sheet.known == *known {
+        return;
+    }
+    if let Some((entity, _)) = sheet.entity.take() {
+        commands.entity(entity).despawn();
+    }
+    let (w, h) = (i32::from(game.map().w), i32::from(game.map().h));
+    let handle = meshes.add(ug_view::mesh(town::sheet(known, w, h)));
+    let (low, high) = (Vec3::new(-3.0, -1.0, -3.0), Vec3::new(w as f32 * TILE + 3.0, 0.5, h as f32 * TILE + 3.0));
+    let entity = commands
+        .spawn((
+            Mesh3d(handle.clone()),
+            MeshMaterial3d(stuff.paper.clone()),
+            Transform::default(),
+            Aabb::from_min_max(low, high),
+            NoAutoAabb,
+            NotShadowCaster,
+        ))
+        .id();
+    *sheet = Sheet { round: game.round, known: known.clone(), entity: Some((entity, handle)) };
+}

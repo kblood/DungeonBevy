@@ -22,33 +22,75 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with: { shared-key: check, save-if: "true" }
       - run: cargo check --workspace --locked --keep-going --message-format=short
-  # The simulation: tests, and whole games without pictures.
+  # The simulation: tests of the rules.
   rules:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
         with: { shared-key: rules, save-if: "true" }
-      - run: cargo sim-test
-  # The program with pictures drawn by the processor (Mesa's lavapipe).
-  pictures:
+      - run: cargo sim-test --no-fail-fast
+  # Whole games without pictures: a scripted person and the computer against each other and against the heroes.
+  games:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev libx11-dev libxkbcommon-dev mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: games, save-if: "true" }
+      - run: cargo build --release --locked -p ug-sim --bin match
+      - name: Play
+        run: |
+          mkdir -p test-results
+          play() { timeout 400 ./target/release/match --level $1 --seed $2 --minutes $3 $4 --brief --times > test-results/$1-$2$4.log 2>&1 || echo "$1 $2 $4: exit $?"; }
+          play meadow 1 40 --play & play meadow 2 40 --play & play neighbours 1 40 --play & play neighbours 2 40 --two &
+          wait
+          play arena 1 5 & play showcase 1 10 & play meadow 3 40 --two & play neighbours 3 40 --play &
+          wait
+          for f in test-results/*.log; do echo "== $f"; grep -aE "BROKEN|panicked" -A2 $f | head -40; tail -n 6 $f | cut -c1-600; done
+          ! grep -aqE "BROKEN|panicked" test-results/*.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: games, path: test-results, if-no-files-found: ignore }
+  program:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev libx11-dev libxkbcommon-dev
       - uses: Swatinem/rust-cache@v2
         with: { shared-key: linux-release, save-if: "true" }
       - run: cargo build --release --locked
+      - uses: actions/upload-artifact@v4
+        with: { name: linux-program, path: target/release/DungeonBevy, retention-days: 3 }
+  # The program with pictures drawn by the processor (Mesa's lavapipe), every level by itself.
+  pictures:
+    needs: program
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: arena, args: "--level arena --seconds 40 --every 4" }
+          - { name: showcase, args: "--level showcase --seconds 60 --every 4" }
+          - { name: meadow, args: "--level meadow --skip 60 --seconds 60 --every 6" }
+          - { name: meadow-late, args: "--level meadow --skip 900 --seconds 60 --every 6" }
+          - { name: neighbours, args: "--level neighbours --skip 600 --seconds 60 --every 6" }
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev libx11-dev libxkbcommon-dev mesa-vulkan-drivers
+      - uses: actions/download-artifact@v4
+        with: { name: linux-program, path: target/release }
       - name: Play and take pictures
         run: |
-          for level in arena showcase meadow; do
-            timeout 420 ./target/release/DungeonBevy --smoke --level $level --seconds 24 --every 6 --size 1280x720 --out test-results/$level > $level.log 2>&1 || echo "$level: exit $?"
-            tail -25 $level.log
-            mkdir -p test-results/$level && cp $level.log test-results/$level/
-          done
+          chmod +x target/release/DungeonBevy
+          mkdir -p test-results/${{ matrix.name }}
+          code=0
+          timeout 540 ./target/release/DungeonBevy --smoke ${{ matrix.args }} --size 1280x720 --out test-results/${{ matrix.name }} > ${{ matrix.name }}.log 2>&1 || code=$?
+          tail -25 ${{ matrix.name }}.log | cut -c1-800
+          cp ${{ matrix.name }}.log test-results/${{ matrix.name }}/
+          exit $code
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: pictures, path: test-results, if-no-files-found: ignore }
+        with: { name: "pictures-${{ matrix.name }}", path: test-results, if-no-files-found: ignore }
   # What a player on Windows starts.
   windows:
     runs-on: windows-latest

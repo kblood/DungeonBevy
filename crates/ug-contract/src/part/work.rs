@@ -16,6 +16,16 @@ pub struct Work {
     pub asked: Option<Task>,
     /// Searches again then.
     pub think_at: u32,
+    /// `asked` counts until then.
+    pub asked_until: u32,
+    /// Tick at which it arrived and began the task; 0 while it walks there.
+    pub began: u32,
+    /// Ticks it has wanted to walk without coming forward.
+    pub stalled: u16,
+    /// Was in a hand a moment ago.
+    pub held: bool,
+    /// When it last complained that there is nowhere for gold.
+    pub told_at: u32,
 }
 /// What a worker does. Two equal tasks are the same task: this is the key of the reservation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]

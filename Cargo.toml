@@ -17,6 +17,8 @@ bevy = { version = "=0.20.1", default-features = false, features = [
     "bevy_image", "bevy_camera", "bevy_light", "bevy_color", "png", "keyboard", "mouse",
     # Creatures: skinned GLBs with clips. Glow.
     "bevy_gltf", "bevy_animation", "gltf_animation", "bevy_post_process", "bevy_anti_alias",
+    # Without it no model can be placed: its parts are copied by reflection.
+    "reflect_auto_register",
     # Sound through lewton and hound, not Symphonia. X11 only matters on Linux.
     "bevy_audio", "vorbis", "wav", "x11",
 ] }

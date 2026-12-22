@@ -4,28 +4,65 @@
 
 #![forbid(unsafe_code)]
 
+mod found;
+mod guests;
+mod layout;
+mod money;
+mod order;
+mod stores;
+#[cfg(test)]
+mod tests;
+
+pub use guests::drawn;
+pub use money::wage;
+pub use order::plan;
+
 use ug_contract::*;
 
 /// Orders Build, Sell and Refuse.
 pub fn orders(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
-    let _ = (w, rules, out);
+    order::step(w, rules, out);
 }
 
 /// Finds rooms again where tiles changed ([`World::changed`]); wages, meals, guests; counts [`Stock`].
 pub fn settle(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
-    let _ = (w, rules, out);
+    if w.tick == 1 {
+        // A level may bring rooms that nobody has measured or furnished yet.
+        let all: Vec<Tile> = w.map.tiles().filter(|t| w.map[*t].room.is_some()).collect();
+        found::again(w, rules, &all, None, out);
+    }
+    if !w.changed.is_empty() {
+        let changed = std::mem::take(&mut w.changed);
+        found::again(w, rules, &changed, None, out);
+        w.changed = changed;
+    }
+    guests::owners(w, out);
+    for k in (0..HEROES.0).map(Keeper) {
+        if !w.state(k).plays {
+            continue;
+        }
+        if w.turn_of(u32::from(k.0) * 5, HZ) {
+            stores::count(w, rules, k, out);
+            stores::bury(w, rules, k);
+        }
+        money::payday(w, rules, k, out);
+        guests::come(w, rules, k, out);
+    }
+    money::pay(w, out);
+    stores::grow(w, rules);
 }
 
-/// The tiles of the rectangle on which this room can be built now, and what they cost. For the preview, too.
-pub fn plan(w: &World, rules: &Rules, by: Keeper, room: RoomKind, from: Tile, to: Tile) -> (Vec<Tile>, u32) {
-    let (x0, x1, y0, y1) = (from.x.min(to.x), from.x.max(to.x), from.y.min(to.y), from.y.max(to.y));
-    let free = |t: &Tile| {
-        w.map.at(t.x.into(), t.y.into()).is_some_and(|t| {
-            let cell = &w.map[t];
-            cell.ground == Ground::Land && cell.owner == by && cell.room.is_none() && cell.latch == Latch::None
-        })
-    };
-    let tiles: Vec<Tile> = (y0..=y1).flat_map(|y| (x0..=x1).map(move |x| Tile::new(x, y))).filter(free).collect();
-    let cost = tiles.len() as u32 * rules.room(room).cost;
-    (tiles, cost)
+/// Those who live with a keeper, down or not; no workers, no captives.
+fn household<'a>(w: &'a World, rules: &'a Rules, k: Keeper) -> impl Iterator<Item = (CreatureId, &'a Creature)> {
+    w.creatures.iter().filter(move |(_, c)| c.keeper == k && !c.gone && c.captive.is_none() && !rules.kind(c.kind).worker)
+}
+
+/// Sends news at most once a minute.
+fn say(w: &mut World, k: Keeper, at: Tile, news: News, out: &mut Vec<Event>) {
+    let tick = w.tick;
+    let said = &mut w.keeper(k).stock.said;
+    if said.get(&news).is_none_or(|t| tick >= t + secs(60)) {
+        said.insert(news, tick);
+        out.push(Event::Alarm(k, at, news));
+    }
 }
