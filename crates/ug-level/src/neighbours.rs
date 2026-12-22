@@ -49,7 +49,7 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     }
     b.w.town.next_wave = rules.base.first_wave;
     let mut w = b.w;
-    w.keeper(OTHER).computer = Some(Rival { skill: 200, ..Rival::default() });
+    w.keeper(OTHER).computer = Some(Rival { skill: 120, ..Rival::default() });
     story::tasks(&mut w.story, 3);
     story::few_hints(&mut w.story, rules);
     story::say(&mut w.story, vec![When::After(secs(120)), story::not_yet(FLAG_GATE)], "hint.gate");

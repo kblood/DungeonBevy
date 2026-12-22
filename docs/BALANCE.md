@@ -10,9 +10,9 @@ knows the game. They are guesses at people, not people.
 | meadow | slow | 6 of 16 | a third | Loses 0, 1 and 3 creatures in the first three waves, 6 to 10 in each of waves 4 to 7, 18 in the last |
 | meadow | fair | 15 of 16 | two thirds | Loses 13 creatures in the last wave; still too easy |
 | meadow | good | 10 of 10 | nearly always | Loses hardly anybody; the last wave costs 3 |
-| neighbours | slow | 1 of 10 | seldom | The neighbour comes after 14 minutes and wins by 17 |
-| neighbours | fair | 0 of 10 | half | Lost 6, undecided after 45 minutes 4: too hard |
-| neighbours | good | 8 of 10 | mostly | Wins between 12 and 18 minutes |
+| neighbours | slow | 1 of 10 | seldom | Lost 6 between 17 and 24 minutes, undecided after 40 minutes 3 |
+| neighbours | fair | 1 of 10 | half | Lost 4, undecided after 40 minutes 5: this person never attacks, so he can hardly win |
+| neighbours | good | 8 of 10 | mostly | Attacks when he is clearly stronger; wins between 12 and 24 minutes |
 
 ## Where the numbers are
 | What | Where | Now |
@@ -25,10 +25,10 @@ knows the game. They are guesses at people, not people.
 | Payday | `places.rs` | Every 4 minutes |
 | How soon the neighbour attacks | `FIRST` in `ug-rival/src/war.rs` | 7 minutes and up to 8:20 more for a weak one |
 | How large his household gets | `beds` in `ug-rival/src/house.rs` | 9 beds and one for each 40 of skill, then one more den at most |
-| His skill | `ug-level/src/neighbours.rs` | 200 of 1000 |
+| His skill | `ug-level/src/neighbours.rs` | 120 of 1000 |
 
 ## Not right yet
-- Fair is too well off in meadow and too badly off in neighbours. Skill 150 is the next thing to try there; it was not measured.
+- Fair is too well off in meadow. In neighbours only the good player attacks; the others need that habit before their games say much.
 - The good player ends meadow with over 9000 gold: from minute 14 on gold is no choice any more. The scripted player has no more
   wishes by then, a person may find some.
 - The town learns much from a slow player (knowledge 470) and little from a good one (200). That heroes get better by it is a rule, but
