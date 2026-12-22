@@ -11,6 +11,7 @@ mod dsp;
 mod effects;
 mod music;
 mod score;
+mod tape;
 mod voices;
 
 use bank::Cue;
@@ -32,6 +33,14 @@ impl Plugin for SoundPlugin {
     fn build(&self, app: &mut App) {
         // Runs that play by themselves never touch the sound device.
         if app.world().get_resource::<Screen>().is_none_or(|s| s.automatic) {
+            if let Some(tape) = tape::Tape::wanted() {
+                app.insert_resource(tape)
+                    .insert_resource(Bank { made: Mutex::new(mpsc::channel().1), clips: HashMap::new() })
+                    .insert_resource(Mind::default())
+                    .insert_resource(score::Score::default())
+                    .add_systems(Update, (listen, score::conduct).chain().in_set(Show::Sound))
+                    .add_systems(Last, tape::keep);
+            }
             return;
         }
         if !app.is_plugin_added::<AudioPlugin>() {
@@ -56,6 +65,29 @@ pub(crate) struct Bank {
     clips: HashMap<Cue, Vec<Handle<AudioSource>>>,
 }
 impl Bank {
+    /// Begins a sound, or writes it on the tape. `now` is the second it begins.
+    fn sound(
+        &self,
+        commands: &mut Commands,
+        tape: Option<&mut tape::Tape>,
+        dice: &mut Chance,
+        cue: Cue,
+        loud: f32,
+        speed: f32,
+        pan: Option<f32>,
+        now: f64,
+    ) -> bool {
+        if let Some(tape) = tape {
+            return tape.sound(cue, dice, loud, speed, pan, now);
+        }
+        let Some(clip) = self.clip(cue, dice) else { return false };
+        let mut one = commands.spawn((AudioPlayer::new(clip), heard(loud, speed, pan), ear_place(pan.unwrap_or(0.0))));
+        // The notes of the music do not count as one of the many.
+        if !matches!(cue, Cue::Bell | Cue::Pluck) {
+            one.insert(Sounding(cue));
+        }
+        true
+    }
     pub(crate) fn clip(&self, cue: Cue, dice: &mut Chance) -> Option<Handle<AudioSource>> {
         let takes = self.clips.get(&cue)?;
         takes.get(dice.below(takes.len())).cloned()
@@ -124,6 +156,7 @@ fn listen(
     eye: Query<&GlobalTransform, With<Eye>>,
     sounding: Query<&Sounding>,
     mut rings: MessageReader<Ring>,
+    mut tape: Option<ResMut<tape::Tape>>,
 ) {
     let mind = &mut *mind;
     let now = time.elapsed_secs_f64();
@@ -179,8 +212,9 @@ fn listen(
 
     let mut count: HashMap<Cue, usize> = HashMap::new();
     let mut total = 0;
-    for s in &sounding {
-        *count.entry(s.0).or_default() += 1;
+    let taped = tape.iter().flat_map(|t| &t.playing).filter(|p| p.1 > now && !matches!(p.0, Cue::Bell | Cue::Pluck)).map(|p| p.0);
+    for cue in sounding.iter().map(|s| s.0).chain(taped) {
+        *count.entry(cue).or_default() += 1;
         total += 1;
     }
     // In a crowd everybody is a little quieter, so that the sum stays below what the device can do.
@@ -192,12 +226,14 @@ fn listen(
         if total >= room || *same >= most || mind.last.get(&p.cue).is_some_and(|t| now - t < gap) {
             continue;
         }
-        let Some(clip) = bank.clip(p.cue, &mut mind.dice) else { continue };
+        let pitch = p.pitch * if p.at.is_some() { mind.dice.between(0.94, 1.06) } else { 1.0 };
+        let pan = p.at.map(|_| pan);
+        if !bank.sound(&mut commands, tape.as_deref_mut(), &mut mind.dice, p.cue, p.loud * volume, pitch, pan, now) {
+            continue;
+        }
         *same += 1;
         total += 1;
         mind.last.insert(p.cue, now);
-        let pitch = p.pitch * if p.at.is_some() { mind.dice.between(0.94, 1.06) } else { 1.0 };
-        commands.spawn((AudioPlayer::new(clip), heard(p.loud * volume, pitch, p.at.map(|_| pan)), ear_place(pan), Sounding(p.cue)));
     }
 }
 

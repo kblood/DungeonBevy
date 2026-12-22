@@ -31,7 +31,7 @@ pub fn draw(s: &mut Paper, logo: &mut Logo, b: &Book, w: i32, h: i32) {
 
 fn dim(c: &mut Canvas) {
     let whole = c.whole();
-    c.rect(whole, [12, 6, 12, 135]);
+    c.rect(whole, [12, 6, 12, 190]);
 }
 
 /// A plate with an icon and letters; without `act` it can't be pushed.
@@ -546,14 +546,22 @@ fn result(s: &mut Paper, b: &Book) {
         let y = a.y + a.h - 92;
         c.rect(Area::new(a.x + 12, y, a.w - 24, 1), [150, 110, 70, 255]);
         c.text(a.x + 12, y + 7, &word(l, "names"), 1, skin::RUST);
-        let wide = (a.w - 24) / 3;
-        for (i, n) in r.names.iter().take(3).enumerate() {
-            let x = a.x + 12 + i as i32 * wide;
+        let lines: Vec<[String; 3]> = r.names.iter().take(3).map(|n| {
             let kind = format!("kind.{}", n.kind);
-            skin::put(c, x, y + 21, &kind);
-            c.text(x + 25, y + 22, &cut(&ug_text::name(&n.kind, n.seed, l), wide - 30), 1, skin::SEPIA);
             let what = format!("{}, {} {}", word(l, &kind), word(l, "level"), n.level);
-            c.text(x + 25, y + 33, &cut(&what, wide - 30), 1, skin::shade(skin::SEPIA, 50));
+            [ug_text::name(&n.kind, n.seed, l), what, kind]
+        }).collect();
+        // Each as wide as its words need, if there is room for all.
+        let need: Vec<i32> = lines.iter().map(|[name, what, _]| 25 + width(name).max(width(what))).collect();
+        let spare = a.w - 24 - need.iter().sum::<i32>();
+        let even = (a.w - 24) / 3;
+        let mut x = a.x + 12;
+        for ([name, what, kind], need) in lines.iter().zip(need) {
+            let wide = if spare >= 16 { need + spare / 3 } else { even };
+            skin::put(c, x, y + 21, kind);
+            c.text(x + 25, y + 22, &cut(name, wide - 30), 1, skin::SEPIA);
+            c.text(x + 25, y + 33, &cut(what, wide - 30), 1, skin::shade(skin::SEPIA, 50));
+            x += wide;
         }
     }
     let list = [

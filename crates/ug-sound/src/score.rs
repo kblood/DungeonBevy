@@ -1,6 +1,6 @@
 //! The player of the music: two layers whose loudness follows the game, and bells and strings laid over them by chance.
 
-use crate::{Bank, Cue, blows, dsp::Chance, heard, loudness, music::TONES};
+use crate::{Bank, Cue, blows, dsp::Chance, loudness, music::TONES, tape::Tape};
 use bevy::{audio::Volume, prelude::*};
 use ug_view::{Game, Mode, Options};
 
@@ -39,10 +39,13 @@ pub(crate) fn conduct(
     options: Res<Options>,
     time: Res<Time<Real>>,
     mut layers: Query<(&Layer, &mut AudioSink)>,
+    mut tape: Option<ResMut<Tape>>,
 ) {
     let score = &mut *score;
     let (now, passed) = (time.elapsed_secs_f64(), time.delta_secs().min(0.1));
-    if !score.begun
+    if tape.is_some() {
+        score.begun = true;
+    } else if !score.begun
         && let (Some(bed), Some(tension)) = (bank.clip(Cue::Bed, &mut score.dice), bank.clip(Cue::Tension, &mut score.dice))
     {
         score.begun = true;
@@ -63,9 +66,14 @@ pub(crate) fn conduct(
     let ease = (passed * 1.2).min(1.0);
     score.bed += (want - score.bed) * ease;
     score.tension += ((score.fight * 1.6 - 0.25).clamp(0.0, 1.0) - score.tension) * ease;
+    let loud = |layer: Layer| music * if layer == Layer::Bed { score.bed * 0.83 } else { score.tension * 0.94 };
     for (layer, mut sink) in &mut layers {
-        let loud = if *layer == Layer::Bed { score.bed * 0.83 } else { score.tension * 0.94 };
-        sink.set_volume(Volume::Linear(loud * music));
+        sink.set_volume(Volume::Linear(loud(*layer)));
+    }
+    if let Some(tape) = &mut tape {
+        for layer in [Layer::Bed, Layer::Tension] {
+            tape.layer(layer, loud(layer), now, time.delta_secs_f64());
+        }
     }
 
     // Short phrases that walk up and down the five tones, with long rests between.
@@ -85,9 +93,7 @@ pub(crate) fn conduct(
     score.next = now + f64::from(gap);
     let cue = if score.plucked { Cue::Pluck } else { Cue::Bell };
     let loud = score.dice.between(0.14, 0.3) * music * (1.0 - 0.7 * score.tension);
-    if loud > 0.004
-        && let Some(clip) = bank.clip(cue, &mut score.dice)
-    {
-        commands.spawn((AudioPlayer::new(clip), heard(loud, TONES[score.tone], None)));
+    if loud > 0.004 {
+        bank.sound(&mut commands, tape.as_deref_mut(), &mut score.dice, cue, loud, TONES[score.tone], None, now);
     }
 }
