@@ -69,6 +69,21 @@ impl Make<'_> {
         })
     }
 
+    /// The room the next task asks for.
+    fn wanted(&self) -> Option<Goods> {
+        let (task, _) = self.game.sim.story.tasks.iter().find(|t| !t.1)?;
+        let room = match task.as_str() {
+            "task.vault" => RoomKind::Vault,
+            "task.den" => RoomKind::Den,
+            "task.larder" => RoomKind::Larder,
+            "task.study" => RoomKind::Study,
+            "task.yard" => RoomKind::DrillYard,
+            "task.captive" if !self.has_room(RoomKind::Cells) => RoomKind::Cells,
+            _ => return None,
+        };
+        Some(Goods::Room(room))
+    }
+
     /// One thing that can be built, cast or placed.
     fn offer(&self, nr: usize, what: Goods) -> Choice<Do> {
         let (rules, me, mine) = (&self.game.rules, self.game.me, self.game.mine());
@@ -131,6 +146,8 @@ impl Make<'_> {
             price_ink: if mana > 0 { skin::MANA } else { skin::GOLD },
             key,
             on: self.tool == tool,
+            // Twice a second or so, until it is in hand.
+            calls: self.tool != tool && self.wanted() == Some(what) && (self.now * 2.5) as u32 % 2 == 0,
             off: poor || dry || wait > 0,
             act: Some(Do::Take(tool)),
             tip,

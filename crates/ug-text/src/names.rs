@@ -42,6 +42,63 @@ fn first(kind: &str) -> &'static [&'static str] {
     }
 }
 
+/// Names that mean something are Danish in Danish; the others are the same everywhere.
+const DANISH: [(&str, &str); 53] = [
+    ("Nobody Special", "Ingen Særlig"),
+    ("Friar Crumpet", "Munken Kringle"),
+    ("Father Bun", "Fader Bolle"),
+    ("Brother Dawn", "Broder Daggry"),
+    ("Abbot Jolly", "Abbed Munter"),
+    ("Sister Sunny", "Søster Solskin"),
+    ("Quiet Kit", "Stille Kit"),
+    ("Shh", "Tys"),
+    ("Lady Lightfinger", "Lady Langfinger"),
+    ("Mister Black", "Hr. Sort"),
+    ("Sir Nobody", "Ridder Ingen"),
+    ("Sir Upright", "Ridder Retskaffen"),
+    ("Dame Valora", "Fru Valora"),
+    ("Sir Percifer", "Ridder Percifer"),
+    ("Sir Oakley", "Ridder Egeløv"),
+    ("Dame Brisk", "Fru Rask"),
+    ("Sir Stalwart", "Ridder Standhaft"),
+    ("Poor Tom", "Stakkels Tom"),
+    ("Little Ulf", "Lille Ulf"),
+    ("Robin Oddshot", "Robin Skævskud"),
+    ("Orion Oldbeard", "Orion Gråskæg"),
+    ("Professor Comet", "Professor Komet"),
+    ("Short Fuse", "Kort Lunte"),
+    ("Master Dong", "Mester Dong"),
+    ("Sister Chime", "Søster Klang"),
+    ("Brother Knell", "Broder Bimbam"),
+    ("Old Peal", "Gamle Bimmel"),
+    ("Ada Ratchet", "Ada Skralde"),
+    ("Loud Lars", "Høje Lars"),
+    ("Leonhard the Lion", "Leonhard Løve"),
+    ("Marshal Mane", "Marskal Manke"),
+    ("Goldpaw", "Guldpote"),
+    ("His Emptiness", "Hans Tomhed"),
+    ("Oberon the Vacant", "Oberon den Tomme"),
+    ("The Antlered One", "Den med Geviret"),
+    ("Her Absence", "Hendes Fravær"),
+    ("Sir Mort", "Ridder Mort"),
+    ("Dame Dolor", "Fru Dolor"),
+    ("Lord Pallor", "Lord Bleg"),
+    ("Sir Shroud", "Ridder Ligklæde"),
+    ("Epitaph", "Gravskrift"),
+    ("Sit-Stay-No", "Sit-Dæk-Nej"),
+    ("Ash-Char-Coal", "Aske-Sod-Kul"),
+    ("Salt-Pepper-Bob", "Salt-Peber-Bo"),
+    ("Footnote", "Fodnote"),
+    ("Appendix", "Bilag"),
+    ("Inkwell", "Blækhus"),
+    ("Fingers", "Fingre"),
+    ("Itch", "Kløe"),
+    ("Pudding", "Budding"),
+    ("Rattle", "Rasle"),
+    ("Penny", "Skilling"),
+    ("Somebody", "Nogen"),
+];
+
 /// English and Danish.
 const BYNAMES: [(&str, &str); 24] = [
     ("the Brave-ish", "den Næsten Modige"),
@@ -75,6 +132,10 @@ pub fn name(kind: &str, seed: u32, lang: Lang) -> String {
     let first = first(kind);
     let mixed = seed.wrapping_mul(2_654_435_761) >> 8;
     let own = first[mixed as usize % first.len()];
+    let own = match lang {
+        Lang::Danish => DANISH.iter().find(|n| n.0 == own).map_or(own, |n| n.1),
+        Lang::English => own,
+    };
     let more = mixed / 97;
     if !more.is_multiple_of(3) {
         return own.to_owned();

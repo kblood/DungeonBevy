@@ -36,6 +36,8 @@ pub struct Choice<A> {
     pub unknown: Option<i32>,
     /// The study works on it.
     pub topic: bool,
+    /// Shines: this is what the next task wants.
+    pub calls: bool,
     pub act: Option<A>,
     pub alt: Option<A>,
     pub tip: Tip,
@@ -52,6 +54,7 @@ impl<A> Default for Choice<A> {
             off: false,
             unknown: None,
             topic: false,
+            calls: false,
             act: None,
             alt: None,
             tip: Tip::default(),
