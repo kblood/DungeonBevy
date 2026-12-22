@@ -4,6 +4,7 @@ use crate::{
     actor::{Actor, Holder, enter, passed},
     cast::{Cast, Role},
     choice::{Clip, Gait, Memory, Want, choose},
+    elbows::{self, Elbows},
     flesh::Skin,
     sight::Sight,
 };
@@ -19,6 +20,7 @@ const DOORWAY: usize = 10;
 #[derive(Resource, Default)]
 pub struct Seen {
     sight: Sight,
+    elbows: Elbows,
     tick: u32,
     round: u32,
 }
@@ -45,6 +47,8 @@ pub struct Moves {
     drop: f32,
     /// Still to go from where the hand let it loose to where it is.
     slip: Vec3,
+    /// Drawn so far from where it is, to leave room for others.
+    aside: Vec2,
     swing: Vec2,
     swings: Vec2,
     /// Pressed together by a landing, 1 to 0.
@@ -134,6 +138,7 @@ pub fn census(
                 pace: 0.0,
                 drop: 0.0,
                 slip: Vec3::ZERO,
+                aside: Vec2::ZERO,
                 swing: Vec2::ZERO,
                 swings: Vec2::ZERO,
                 squash: 0.0,
@@ -171,6 +176,7 @@ pub fn follow(
         (seen.round, seen.tick) = (game.round, sim.tick);
         seen.sight.look(sim, &game.rules, game.me);
     }
+    seen.elbows.turn();
     let before = *grip;
     if let Some(at) = pointer.ground {
         *grip = at;
@@ -207,6 +213,7 @@ pub fn follow(
             let quick = 1.0 - (-22.0 * real).exp();
             if !m.held {
                 (m.held, m.swings, m.slip, m.drop) = (true, Vec2::new(2.0, 1.2), Vec3::ZERO, 0.0);
+                m.aside = Vec2::ZERO;
             }
             m.floor = if m.fresh || m.floor.distance(goal) > 12.0 { goal } else { m.floor.lerp(goal, quick) };
             // The clip lifts them by another 0.3 m or so.
@@ -224,7 +231,16 @@ pub fn follow(
                 m.drop = 0.0;
             }
             m.slip *= (-9.0 * real).exp();
-            m.floor = there + m.slip;
+            let gives = Elbows::gives(who);
+            m.aside = match () {
+                _ if gives && blinked => Vec2::ZERO,
+                _ if gives => seen.elbows.aside(|x, z| elbows::open(sim, x, z), id.0, there, m.aside, m.wide * m.size, dt),
+                _ => m.aside * (-5.0 * dt).exp(),
+            };
+            m.floor = there + m.slip + Vec3::new(m.aside.x, 0.0, m.aside.y);
+            if who.act != c::Act::Lie {
+                seen.elbows.stands(id.0, m.floor, m.wide * m.size, gives);
+            }
             m.swing *= (-8.0 * real).exp();
             let others_hand = who.driver == c::Driver::Hand && sim.keepers.iter().any(|k| k.magic.hand.contains(id));
             let still = matches!(who.act, c::Act::Sleep | c::Act::Eat | c::Act::Lie | c::Act::Rise) || who.captive.is_some();
@@ -320,6 +336,12 @@ fn bearing(who: &c::Creature, m: &Moves, now: f32) -> Transform {
         // The swing is in the axes of the world; it hangs from its top.
         let back = Quat::from_rotation_y(-m.yaw);
         turn = back * Quat::from_rotation_z(m.swing.x) * Quat::from_rotation_x(-m.swing.y) * back.inverse() * turn;
+    }
+    // Each blow shoves it back a little, the small ones more, whatever else it does.
+    let since = (now - who.body.hurt_at as f32) / c::HZ as f32;
+    if who.body.hurt_at > 0 && (0.0..0.3).contains(&since) && !m.memory.lay {
+        let shove = (since / 0.05).min(1.0) * (1.0 - since / 0.3);
+        turn *= Quat::from_rotation_x(-0.2 * shove / m.tall.clamp(0.8, 2.5));
     }
     let press = m.squash * m.squash * (m.squash * 9.0).cos();
     scale *= Vec3::new(1.0 + 0.14 * press, 1.0 - 0.22 * press, 1.0 + 0.14 * press);

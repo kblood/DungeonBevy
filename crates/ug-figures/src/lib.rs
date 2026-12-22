@@ -1,10 +1,10 @@
 //! Creatures and heroes: models, clips, health bars, signs.
 //!
 //! Owner: lane `figures`.
-//! Pure: `choice` (which clip), `sight` (who is seen), `marks` (rings on the floor), `signs` (what hangs over a head), `states`
-//! (flames, ice and the like), `models_by_hand` (stand-in and stage). With the engine: `cast` (loading), `fewer` (three meshes a
-//! model), `actor` (one model that moves), `flesh` (its material), `people` (creatures of the simulation), `drawn` (one mesh each
-//! for rings and signs), `title` (parade of the start screen), `muster` (all kinds in rows, for looking).
+//! Pure: `choice` (which clip), `sight` (who is seen), `elbows` (room for each other), `marks` (rings on the floor), `signs` (what
+//! hangs over a head), `states` (flames, ice and the like), `models_by_hand` (stand-in and stage). With the engine: `cast` (loading),
+//! `fewer` (three meshes a model), `actor` (one model that moves), `flesh` (its material), `people` (creatures of the simulation),
+//! `drawn` (one mesh each for rings and signs), `title` (parade of the start screen), `muster` (all kinds in rows, for looking).
 
 #![forbid(unsafe_code)]
 
@@ -12,6 +12,7 @@ mod actor;
 mod cast;
 mod choice;
 mod drawn;
+mod elbows;
 mod fewer;
 mod flesh;
 mod marks;
