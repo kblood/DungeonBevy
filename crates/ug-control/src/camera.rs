@@ -79,7 +79,7 @@ fn inside(game: &Game, p: Vec3) -> Vec3 {
 /// My Ember; without one, or in the arena, where most creatures are.
 fn first_look(game: &Game) -> Spot {
     let core = game.sim.core(game.me).map(middle).filter(|_| game.level != "arena");
-    let far = if game.level == "showcase" { 27.0 } else { 25.0 };
+    let far = if game.level == "showcase" { 27.0 } else { 28.0 };
     let (focus, far) = core.map(|c| (c, far)).unwrap_or_else(|| {
         let all: Vec<Vec3> = game.sim.creatures.iter().map(|(_, c)| place(c.walk.at)).collect();
         if all.is_empty() {
@@ -94,7 +94,7 @@ fn first_look(game: &Game) -> Spot {
     let gates = game.sim.rooms.iter().filter(|(_, r)| r.kind == RoomKind::Gate && core.is_some());
     let gates = gates.filter_map(|(_, r)| r.tiles.get(r.tiles.len() / 2)).filter(|t| game.sees(**t)).map(|t| middle(*t) - focus);
     let gate = gates.min_by(|a, b| a.length().total_cmp(&b.length())).filter(|g| g.length() < 30.0);
-    let aside = gate.map_or(Vec3::Z, |g| g * 0.22);
+    let aside = gate.map_or(Vec3::Z, |g| g * 0.3);
     Spot { focus: inside(game, focus + aside), yaw: 0.0, pitch: tilt(far), far }
 }
 

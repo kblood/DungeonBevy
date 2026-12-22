@@ -95,6 +95,8 @@ fn words(game: &Game, tool: Tool, task: Option<Task>, from: Tile, to: Tile, whom
                 SpellKind::Mend | SpellKind::Hurry | SpellKind::Ward | SpellKind::Possess => know("say.own"),
                 _ => no("say.floor"),
             },
+            // It has just been cast: nothing went wrong.
+            Err(Why::TooSoon) => know("why.TooSoon"),
             Err(why) => because(why),
         },
         Tool::Flag => (solid(game, to) || w.map[to].ground == Ground::Lava).then_some(("say.floor", true)),

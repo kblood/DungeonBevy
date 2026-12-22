@@ -72,7 +72,7 @@ impl Make<'_> {
         let (game, town) = (self.game, &self.game.sim.town);
         let knows = (town.knowledge / 10).min(100);
         let raiders =
-            game.sim.creatures.iter().filter(|(_, c)| c.keeper == HEROES && c.captive.is_none() && !c.gone && game.sees(c.tile())).count();
+            game.sim.creatures.iter().filter(|(_, c)| c.keeper == HEROES && c.about() && game.sees(c.tile())).count();
         let left = town.next_wave.saturating_sub(game.sim.tick) / HZ;
         let coming = town.next_wave != u32::MAX;
         let wave = match raiders {

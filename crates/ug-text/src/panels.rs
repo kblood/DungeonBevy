@@ -225,7 +225,7 @@ pub(crate) const WORDS: Words = &[
         "What becomes of those who are locked up from now on.",
         "Hvad der skal ske med dem, der bliver låst inde fra nu af.",
     ),
-    ("cells.count", "{n} prisoners, {m} free places", "{n} fanger, {m} ledige pladser"),
+    ("cells.count", "Prisoners: {n}, free places: {m}", "Fanger: {n}, ledige pladser: {m}"),
     (
         "cells.none",
         "No prisoners. Beaten heroes are carried to the cells, when there are any.",
