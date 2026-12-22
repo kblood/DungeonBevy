@@ -111,8 +111,13 @@ pub fn furnish(map: &Map, room: &Room, me: Keeper, rich: u8) -> Vec<Item> {
             free += 1;
         }
     }
-    for (nr, at) in knots(&p, me).into_iter().enumerate() {
+    for (nr, at) in knots(&p, me, 0).into_iter().enumerate() {
         between(&mut p, at, nr, owner);
+    }
+    if matches!(kind, RoomKind::Larder | RoomKind::Forge) {
+        for (nr, at) in knots(&p, me, 1).into_iter().enumerate() {
+            beside(&mut p, at, nr);
+        }
     }
     if kind == RoomKind::Pool {
         pool(&mut p, me, rich);
@@ -215,9 +220,9 @@ fn smoke(p: &mut Plan, at: Vec3, nr: u8, many: u32, high: f32) {
     }
 }
 
-/// Where a tile between four others leaves room for something: every second corner that four tiles of the room share. The first is
-/// the one nearest to the middle.
-fn knots(p: &Plan, me: Keeper) -> Vec<Vec3> {
+/// Where a tile between four others leaves room for something: every second corner that four tiles of the room share (`odd`: the
+/// others). The first is the one nearest to the middle.
+fn knots(p: &Plan, me: Keeper, odd: u8) -> Vec<Vec3> {
     let Some(first) = p.room.tiles.first() else { return Vec::new() };
     let sum: Vec3 = p.room.tiles.iter().map(|t| middle(*t)).sum();
     let heart = sum / p.room.tiles.len() as f32;
@@ -225,12 +230,26 @@ fn knots(p: &Plan, me: Keeper) -> Vec<Vec3> {
         .room
         .tiles
         .iter()
-        .filter(|t| (t.x ^ t.y ^ first.x ^ first.y) & 1 == 0 && p.map[**t].seen.has(me))
+        .filter(|t| (t.x ^ t.y ^ first.x ^ first.y) & 1 == odd && p.map[**t].seen.has(me))
         .filter(|t| [(1, 0), (0, 1), (1, 1)].iter().all(|d| p.inside(**t, *d)))
         .map(|t| middle(*t) + v(1.0, 0.0, 1.0))
         .collect();
     all.sort_by(|a, b| a.distance_squared(heart).total_cmp(&b.distance_squared(heart)));
     all
+}
+/// Smaller things on the corners in between, for rooms that live from being full.
+fn beside(p: &mut Plan, at: Vec3, nr: usize) {
+    let (alt, turn) = ((nr % 4) as u8, nr as f32 * 1.7);
+    let (model, size) = match (p.room.kind, nr % 4) {
+        (RoomKind::Larder, 0) => (Model::Roots(alt), 0.8),
+        (RoomKind::Larder, 1) => (Model::Crates(2), 0.85),
+        (RoomKind::Larder, 2) => (Model::Sacks(alt), 0.9),
+        (RoomKind::Larder, _) => (Model::Stores(1), 0.8),
+        (_, 0 | 2) => (Model::Coal, 0.65),
+        (_, 1) => (Model::ForgePiece(3), 0.9),
+        _ => (Model::Crates(0), 0.85),
+    };
+    p.put(Item::new(model, at, turn).size(size));
 }
 /// What stands there. The first is the piece one remembers the room by.
 fn between(p: &mut Plan, at: Vec3, nr: usize, owner: u8) {
@@ -493,7 +512,7 @@ pub fn cage_place(map: &Map, room: &Room, t: Tile) -> (bool, f32) {
 fn pool(p: &mut Plan, me: Keeper, rich: u8) {
     let room = p.room;
     let mut steps = 0;
-    let fountain = knots(p, me).first().copied();
+    let fountain = knots(p, me, 0).first().copied();
     if let Some(at) = fountain {
         p.put(Item::new(Model::Fountain, at, 0.35).lit(1.9, ink(0x7CF0E8), 8.0, 1.2, 0.08));
         p.put(Item::new(Model::Jet, at + v(0.0, 1.56, 0.06), 0.0).moves(Motion::Gush));
