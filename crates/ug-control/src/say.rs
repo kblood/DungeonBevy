@@ -2,8 +2,10 @@
 //! the mouse. Without such words a red preview is a riddle.
 
 use crate::{
-    Live, eyes_of, solid,
-    tools::{Drag, Task, aim, devices, within},
+    Live, eyes_of,
+    plans::{Plans, waits},
+    solid,
+    tools::{Drag, Task, aim, devices, rectangle, within},
 };
 use bevy::prelude::*;
 use ug_contract::{CreatureId, Device, Goods, Ground, RoomKind, SpellKind, Tile, Why};
@@ -12,11 +14,12 @@ use ug_view::{Game, Pointer, Tool};
 /// Key of a text, and whether nothing would come of the click.
 type Say = Option<(&'static str, bool)>;
 
-pub(crate) fn say(game: Res<Game>, live: Res<Live>, tool: Res<Tool>, drag: Res<Drag>, mut pointer: ResMut<Pointer>) {
+pub(crate) fn say(game: Res<Game>, live: Res<Live>, tool: Res<Tool>, drag: Res<Drag>, plans: Res<Plans>, mut pointer: ResMut<Pointer>) {
     let at = if drag.going() { Some(drag.to) } else { pointer.tile.filter(|_| !pointer.on_panel) };
     let new = at.filter(|_| live.on && eyes_of(&game).is_none()).and_then(|to| {
         let from = if drag.going() { drag.from } else { to };
-        words(&game, *tool, drag.task, from, to, pointer.creature)
+        let planned = matches!(*tool, Tool::Hand | Tool::Sell) && !drag.going() && pointer.creature.is_none() && plans.at(&game, to);
+        if planned { know("say.planned") } else { words(&game, *tool, drag.task, from, to, pointer.creature) }
     });
     if pointer.say != new {
         pointer.say = new;
@@ -67,7 +70,10 @@ fn words(game: &Game, tool: Tool, task: Option<Task>, from: Tile, to: Tile, whom
             }
             let (fit, cost) = ug_rooms::plan(w, &game.rules, me, room, from, to);
             let gold = game.mine().stock.gold;
-            if fit.is_empty() {
+            let later = rectangle(from, to).any(|t| waits(game, t, false));
+            if fit.is_empty() && later {
+                know("say.later")
+            } else if fit.is_empty() {
                 floor(game, to, true).or(no("say.taken"))
             } else if gold < cost / fit.len() as u32 {
                 because(Why::NoGold)

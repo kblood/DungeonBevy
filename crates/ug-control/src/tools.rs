@@ -1,6 +1,6 @@
 //! What the mouse buttons do.
 
-use crate::{Input, Live, eyes_of, solid};
+use crate::{Input, Live, eyes_of, plans::Plans, solid};
 use bevy::prelude::*;
 use ug_contract::{CreatureId, Keeper, Latch, Order, RoomKind, SpellKind, ThingKind, Tile, Why, World};
 use ug_view::{Game, Pointer, Ring, Tool, WALL};
@@ -42,6 +42,9 @@ impl Drag {
 pub(crate) fn within(t: Tile, a: Tile, b: Tile) -> bool {
     (a.x.min(b.x)..=a.x.max(b.x)).contains(&t.x) && (a.y.min(b.y)..=a.y.max(b.y)).contains(&t.y)
 }
+pub(crate) fn rectangle(a: Tile, b: Tile) -> impl Iterator<Item = Tile> {
+    (a.y.min(b.y)..=a.y.max(b.y)).flat_map(move |y| (a.x.min(b.x)..=a.x.max(b.x)).map(move |x| Tile::new(x, y)))
+}
 /// Doors, traps and blueprints of mine in a rectangle.
 pub(crate) fn devices(w: &World, me: Keeper, a: Tile, b: Tile) -> impl Iterator<Item = (Tile, &ThingKind)> {
     w.things
@@ -59,6 +62,7 @@ pub(crate) fn tools(
     mut pointer: ResMut<Pointer>,
     mut tool: ResMut<Tool>,
     mut drag: ResMut<Drag>,
+    mut plans: ResMut<Plans>,
     mut ring: MessageWriter<Ring>,
 ) {
     drag.scold = (drag.scold - time.delta_secs()).max(0.0);
@@ -94,7 +98,7 @@ pub(crate) fn tools(
         }
         if !input.buttons.pressed(MouseButton::Left) {
             let (from, to) = (drag.from, drag.to);
-            finish(&mut game, task, from, to);
+            finish(&mut game, &mut plans, task, from, to);
             drag.stop();
             pointer.from = None;
         }
@@ -124,7 +128,7 @@ pub(crate) fn tools(
             }
         }
         Tool::Build(room) => {
-            drag.begin(Task::Build(room), at, 0.0);
+            drag.begin(Task::Build(room), at, if solid(&game, at) { WALL } else { 0.0 });
             pointer.from = Some(at);
         }
         Tool::Sell => {
@@ -155,17 +159,18 @@ pub(crate) fn aim(game: &Game, spell: SpellKind, at: Tile, whom: Option<Creature
     may(whom).or_else(|why| if whom.is_some() { may(None).map_err(|_| why) } else { Err(why) })
 }
 
-fn finish(game: &mut Game, task: Task, from: Tile, to: Tile) {
+fn finish(game: &mut Game, plans: &mut Plans, task: Task, from: Tile, to: Tile) {
     match task {
         // A click on bare floor: nothing was meant.
         Task::Mark(true) if from == to && !solid(game, from) => {}
         Task::Mark(on) => game.order(Order::Mark { from, to, on }),
-        Task::Build(room) => game.order(Order::Build { room, from, to }),
+        Task::Build(room) => plans.draw(game, room, from, to),
         Task::Sell => {
             let mine: Vec<Tile> = devices(&game.sim, game.me, from, to).map(|(t, _)| t).collect();
             // A click on a trap alone shall not be answered with "no room there".
             let rooms = game.sim.rooms.iter().any(|(_, r)| r.owner == game.me && r.tiles.iter().any(|t| within(*t, from, to)));
-            if rooms || mine.is_empty() {
+            let wiped = plans.wipe(from, to);
+            if rooms || mine.is_empty() && !wiped {
                 game.order(Order::Sell { from, to });
             }
             for at in mine {

@@ -17,6 +17,7 @@ mod lantern;
 mod marks;
 mod outlines;
 mod pick;
+mod plans;
 mod point;
 mod say;
 mod signs;
@@ -42,7 +43,8 @@ impl Plugin for ControlPlugin {
         app.init_resource::<Live>()
             .init_resource::<camera::View>()
             .init_resource::<tools::Drag>()
-            .add_systems(Startup, (lantern::hang, marks::prepare, banner::sew))
+            .init_resource::<plans::Plans>()
+            .add_systems(Startup, (lantern::hang, marks::prepare, plans::unroll, banner::sew))
             .add_systems(
                 Update,
                 (
@@ -52,9 +54,11 @@ impl Plugin for ControlPlugin {
                     camera::camera,
                     point::point,
                     tools::tools,
+                    plans::fulfil,
                     say::say,
                     marks::marks,
                     marks::ring,
+                    plans::show,
                     lantern::swing,
                     banner::wave,
                     window,

@@ -6,8 +6,9 @@ use crate::{
     outlines::{self, alpha, hue},
     point::height,
     signs::sign,
+    plans::waits,
     solid,
-    tools::{Drag, Task, aim, devices, within},
+    tools::{Drag, Task, aim, devices, rectangle, within},
 };
 use bevy::{camera::visibility::NoFrustumCulling, light::NotShadowCaster, prelude::*};
 use ug_contract::{Creature, Device, Goods, ThingKind, Tile};
@@ -146,10 +147,7 @@ fn sketch(game: &Game, key: &Key) -> Sketch {
     let mut out = Sketch::default();
     let (s, w, me) = (&mut out.shape, &game.sim, game.me);
     let (x, z) = (span(key.from.x, key.to.x), span(key.from.y, key.to.y));
-    let tiles = || {
-        let (a, b) = (key.from, key.to);
-        (a.y.min(b.y)..=a.y.max(b.y)).flat_map(move |y| (a.x.min(b.x)..=a.x.max(b.x)).map(move |x| Tile::new(x, y)))
-    };
+    let tiles = || rectangle(key.from, key.to);
     let on_floor = |t: Tile| if solid(game, t) { TOP } else { FLOOR };
     match key.tool {
         Tool::Hand if key.task.is_none() || key.from == key.to && !solid(game, key.to) => {
@@ -189,18 +187,26 @@ fn sketch(game: &Game, key: &Key) -> Sketch {
         }
         Tool::Build(room) => {
             let (fit, cost) = ug_rooms::plan(w, &game.rules, me, room, key.from, key.to);
-            out.bad = fit.is_empty() || cost > game.mine().stock.gold || !game.mine().knows(Goods::Room(room));
+            let later = tiles().filter(|t| waits(game, *t, false)).count() as u32;
+            out.bad = fit.is_empty() && later == 0 || cost > game.mine().stock.gold || !game.mine().knows(Goods::Room(room));
             let c = ink(if out.bad { hue::BAD } else { hue::GOOD });
             for t in tiles() {
                 let (x, z) = square(t, 0.06);
                 if fit.contains(&t) {
                     outlines::plate(s, x, z, on_floor(t), alpha(c, 0.26));
                     outlines::frame(s, x, z, on_floor(t) + 0.01, 0.05, alpha(c, 0.55));
+                } else if waits(game, t, false) {
+                    // Is dug and claimed first.
+                    let c = ink(if out.bad { hue::BAD } else { hue::DIG });
+                    outlines::plate(s, x, z, on_floor(t), alpha(c, 0.24));
+                    outlines::frame(s, x, z, on_floor(t) + 0.01, 0.05, alpha(c, 0.5));
                 } else {
                     cross(s, t, on_floor(t), ink(hue::BAD));
                 }
             }
-            outlines::frame(s, x, z, FLOOR + 0.03, 0.1, alpha(c, 0.95));
+            let top = if tiles().any(|t| solid(game, t)) { TOP } else { FLOOR };
+            outlines::frame(s, x, z, top + 0.03, 0.1, alpha(c, 0.95));
+            let cost = cost + later * game.rules.room(room).cost;
             if cost > 0 {
                 out.text = format!("${cost}");
             }

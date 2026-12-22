@@ -83,6 +83,7 @@ pub(crate) fn keys(
     mut load: MessageWriter<LoadGame>,
     mut alarms: Local<Alarms>,
     mut resume: Local<u32>,
+    mut opened: Local<bool>,
 ) {
     if live.new {
         *alarms = Alarms::default();
@@ -161,15 +162,22 @@ pub(crate) fn keys(
     }
 
     let mut chosen = None;
+    // F1 takes the first of its group, and 1 after it shall not lay that down again.
+    let just_opened = *opened;
     for (key, group) in [KeyCode::F1, KeyCode::F2, KeyCode::F3].into_iter().zip(Group::ALL) {
         if hit(key) {
             // CallWorker works at once, so it is not what opens the spells.
             chosen = Some(choice(group).into_iter().find(|t| known(&game, *t) && *t != Tool::Cast(SpellKind::CallWorker)));
+            *opened = true;
         }
     }
     if let Some(nr) = DIGITS.iter().position(|k| hit(*k)) {
         let nr = nr + if input.shift() { 10 } else { 0 };
         chosen = Some(choice(group_of(*tool)).get(nr).copied().filter(|t| known(&game, *t)));
+        *opened = false;
+        if just_opened && chosen == Some(Some(*tool)) {
+            chosen = None;
+        }
     }
     if hit(KeyCode::KeyX) {
         chosen = Some(Some(Tool::Sell));

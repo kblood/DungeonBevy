@@ -18,7 +18,7 @@ pub(crate) const WORDS: Words = &[
         "Gold has to lie somewhere. Choose Vault below and draw it on your own floor, at least 2 by 2.",
         "Guld skal ligge et sted. Vælg Skatkammer forneden, og træk det ud på dit eget gulv, mindst 2 gange 2.",
     ),
-    ("hint.den", "Now a den: creatures want a bed before they want you.", "Så en sovehule: væsner vil have en seng, før de vil have dig."),
+    ("hint.den", "Now a den: creatures want a bed before they want you. You may draw it right into the earth.", "Så en sovehule: væsner vil have en seng, før de vil have dig. Du må gerne tegne den lige ind i jorden."),
     (
         "hint.larder",
         "And a larder. A hungry creature is an angry creature, and it knows where you live.",
@@ -182,6 +182,8 @@ pub(crate) const WORDS: Words = &[
     ("why.NotThere", "That won't work there.", "Det går ikke dér."),
     ("why.HandFull", "Your hand is full.", "Hånden er fuld."),
     ("say.solid", "Solid ground. Dig it out first.", "Massiv jord. Grav den ud først."),
+    ("say.later", "It is dug and claimed first, then built by itself.", "Det graves og tages i brug først, og så bygges det af sig selv."),
+    ("say.planned", "A room is planned here. It is built as soon as the floor is yours.", "Her er planlagt et rum. Det bygges, så snart gulvet er dit."),
     ("say.dark", "Nobody has seen what is there.", "Ingen har set, hvad der er dér."),
     ("say.bare", "Not yours yet. A moldling has to claim this floor first.", "Ikke dit endnu. En muldling skal først tage gulvet i brug."),
     ("say.room", "A room is here already.", "Her er allerede et rum."),
