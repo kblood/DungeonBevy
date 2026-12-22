@@ -59,7 +59,8 @@ impl Make<'_> {
                 },
                 Gauge {
                     icon: "ui.payday".into(),
-                    text: clock(payday),
+                    // The arena never pays.
+                    text: if stock.next_payday == u32::MAX { "-".into() } else { clock(payday) },
                     share: None,
                     ink: skin::CREAM,
                     warn: stock.due + stock.owed > stock.gold && payday < 60 && folk > 0,
