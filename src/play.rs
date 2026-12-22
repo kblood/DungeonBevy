@@ -183,6 +183,7 @@ fn run(
     screen: Res<Screen>,
     mut game: ResMut<Game>,
     mut time: ResMut<TimeUpdateStrategy>,
+    mut cameras: Query<&mut Camera>,
     mode: Res<Mode>,
     adapter: Option<Res<RenderAdapterInfo>>,
     mut start: MessageWriter<StartGame>,
@@ -242,6 +243,13 @@ fn run(
         let left = if due { run.every } else { next - run.clock };
         run.step = if left > NEAR + LONG { LONG } else { SHORT };
         *time = TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(run.step));
+        // Far from a picture nothing is drawn at all.
+        for mut camera in &mut cameras {
+            let on = run.step < LONG || due;
+            if camera.is_active != on {
+                camera.is_active = on;
+            }
+        }
     }
     run.ending += u32::from(over);
     if run.ending > LAST {
