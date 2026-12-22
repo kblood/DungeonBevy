@@ -3,6 +3,7 @@
 pub mod hands;
 pub mod play;
 pub mod rounds;
+pub mod sprites;
 pub mod times;
 
 use bevy::{app::PluginGroupBuilder, audio::AudioPlugin, audio::AudioSource, prelude::*};
@@ -31,6 +32,7 @@ pub fn engine(assets: &Path) -> PluginGroupBuilder {
 
 /// The game itself, after Bevy's plugins and the resource `ug_view::Screen`.
 pub fn add_game(app: &mut App, assets: &Path) {
+    sprites::mend(app);
     app.insert_resource(ClearColor(Color::BLACK)).insert_resource(ug_view::Game::new(assets));
     times::add(app, ug_view::ViewPlugin);
     times::add(app, ug_terrain::TerrainPlugin);
