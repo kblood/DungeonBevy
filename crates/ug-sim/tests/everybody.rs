@@ -506,6 +506,119 @@ fn a_blob_becomes_two_a_whistle_calls_a_friend_and_axes_open_doors() {
     assert!(fast.is_some_and(|f| slow.is_none_or(|s| f * 2 < s)), "{fast:?} {slow:?}");
 }
 
+/// A dwarf who has changed sides digs what is marked and then goes his own way again; his keg opens the walls of others, not ours.
+#[test]
+fn a_powderbeard_digs_for_his_keeper_and_his_keg_breaks_walls() {
+    let rules = rules();
+    let mut w = draw(&["RRRRRRRRRRRR", "R,,,,,,####R", "RRRRRRRRRRRR"]);
+    w.town.next_wave = u32::MAX;
+    w.keepers[1].plays = false;
+    w.keepers[0].core = Some(w.add_thing(ThingKind::Core { health: STURDY }, Tile::new(1, 1).middle(), ME));
+    let dwarf = named(&mut w, &rules, "powderbeard", 2, ME, (3, 1));
+    let marked = [7, 8, 9].map(|x| Tile::new(x, 1));
+    for t in marked {
+        w.map[t].marked.set(ME, true);
+    }
+    let dug = (1..=secs(120)).find(|_| {
+        ug_sim::step(&mut w, &rules);
+        marked.iter().all(|t| w.map[*t].ground.open())
+    });
+    println!("  the dwarf has dug three tiles after {:?} s", dug.map(|t| t / HZ));
+    assert!(dug.is_some(), "{:?}", w.creatures.get(dwarf).map(|c| (c.driver, c.work.task, c.life.plan)));
+    for _ in 0..secs(3) {
+        ug_sim::step(&mut w, &rules);
+    }
+    assert_eq!(w.creatures.get(dwarf).unwrap().driver, Driver::Life, "nothing more to dig");
+
+    for (owner, falls) in [(RIVAL, true), (ME, false)] {
+        let mut w = pit(1, 9, 1);
+        let walls: Vec<Tile> = (1..=9).flat_map(|x| [Tile::new(x, 1), Tile::new(x, 3)]).collect();
+        for t in &walls {
+            (w.map[*t].ground, w.map[*t].owner) = (Ground::Wall, owner);
+        }
+        let dwarf = named(&mut w, &rules, "powderbeard", 2, ME, (2, 2));
+        let foe = named(&mut w, &rules, "levyman", 1, HEROES, (5, 2));
+        let mut kegs = 0;
+        for _ in 0..secs(60) {
+            for id in [dwarf, foe] {
+                if let Some(c) = w.creatures.get_mut(id) {
+                    (c.body.health, c.body.full) = (STURDY, STURDY);
+                }
+            }
+            for e in ug_sim::step(&mut w, &rules) {
+                kegs += u32::from(matches!(e, Event::Strike { from: Source::Attack(_, Slot::Special), who, .. } if who == Some(dwarf)));
+            }
+        }
+        let open = walls.iter().filter(|t| w.map[**t].ground.open()).count();
+        println!("  {kegs} kegs opened {open} walls of keeper {}", owner.0);
+        assert!(kegs > 0 && (open > 0) == falls, "{kegs} kegs, {open} walls of {owner:?}");
+    }
+}
+#[test]
+fn those_who_know_traps_break_them_leaders_teach_and_clouds_teach_their_maker() {
+    let rules = rules();
+    for (kind, breaks) in [("lockfinger", true), ("boltwright", true), ("levyman", false)] {
+        let mut w = hall(1, ".");
+        w.keepers[1].core = Some(w.add_thing(ThingKind::Core { health: STURDY }, Tile::new(25, 2).middle(), RIVAL));
+        let row = rules.device(Device::Trap(TrapKind::Snap));
+        let trap = ThingKind::Trap { kind: TrapKind::Snap, health: row.health, shots: row.shots, ready_at: 0 };
+        let trap = w.add_thing(trap, Tile::new(8, 8).middle(), RIVAL);
+        let me = named(&mut w, &rules, kind, 1, ME, (4, 8));
+        let gone = (1..=secs(90)).find(|_| {
+            // It stays where it can see it, whatever it would like to do today.
+            if let Some(c) = w.creatures.get_mut(me)
+                && c.driver == Driver::Life
+            {
+                (c.life.plan, c.life.there, c.life.until, c.life.place) = (Plan::Idle, true, u32::MAX, None);
+            }
+            ug_sim::step(&mut w, &rules);
+            w.things.get(trap).is_none_or(|t| t.gone)
+        });
+        println!("  a {kind} has broken the trap after {:?} s", gone.map(|t| t / HZ));
+        assert_eq!(gone.is_some(), breaks, "{kind}: {:?}", w.creatures.get(me).map(|c| (c.driver, c.act, c.tile(), c.fight.foe)));
+    }
+
+    let learned = |teacher: bool| {
+        let mut w = hall(1, ",");
+        room(&mut w, RoomKind::DrillYard, (6, 6), (9, 9));
+        w.keepers[0].stock.gold = 5000;
+        let (yard, _) = w.room_at(Tile::new(7, 7)).unwrap();
+        let ask = |w: &mut World, id: CreatureId, plan: Plan| {
+            let life = &mut w.creatures.get_mut(id).unwrap().life;
+            (life.asked, life.asked_room) = (Some((plan, u32::MAX)), Some(yard));
+        };
+        let recruit = named(&mut w, &rules, "levyman", 1, ME, (7, 7));
+        ask(&mut w, recruit, Plan::Train);
+        if teacher {
+            let knight = named(&mut w, &rules, "oathguard", 6, ME, (8, 8));
+            ask(&mut w, knight, Plan::Guard);
+        }
+        for _ in 0..secs(30) {
+            ug_sim::step(&mut w, &rules);
+        }
+        let c = w.creatures.get(recruit).unwrap();
+        c.life.xp + rules.base.xp * u32::from(c.level) * u32::from(c.level - 1) / 2
+    };
+    let (alone, taught) = (learned(false), learned(true));
+    println!("  in half a minute a recruit learns {alone}, beside an oathguard {taught}");
+    assert!(alone > 0 && taught * 100 > alone * 125, "{alone} {taught}");
+
+    // Far from its maker somebody dies of a cloud.
+    let mut w = hall(1, ".");
+    let maker = named(&mut w, &rules, "goblin", 1, ME, (3, 3));
+    let foe = named(&mut w, &rules, "levyman", 2, HEROES, (20, 12));
+    w.creatures.get_mut(foe).unwrap().body.health = 1;
+    let from = Source::Attack(rules.find("goblin").unwrap(), Slot::B);
+    let cloud = ThingKind::Cloud { from, status: Status::Poison, power: 5, radius: 3 * ONE, until: secs(20), by: Some(maker) };
+    w.add_thing(cloud, Tile::new(20, 12).middle(), ME);
+    for _ in 0..secs(8) {
+        ug_sim::step(&mut w, &rules);
+    }
+    let xp = w.creatures.get(maker).unwrap().life.xp;
+    println!("  the maker of a cloud learns {xp} from who dies in it");
+    assert!(xp > 0);
+}
+
 // ---- prison --------------------------------------------------------------------------------------------------------------------
 
 fn room(w: &mut World, kind: RoomKind, (x0, y0): (u8, u8), (x1, y1): (u8, u8)) {

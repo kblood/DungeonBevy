@@ -174,7 +174,16 @@ pub enum ThingKind {
     /// Under way. `ug-fight` moves it and lets it hit.
     Shot { from: Source, by: Option<CreatureId>, to: Pos, target: Option<Foe>, speed: i32 },
     /// Stays on the floor for a while and works on enemies in it: spores, webs, fire. `ug-fight`.
-    Cloud { from: Source, status: Status, power: i32, radius: i32, until: u32 },
+    /// `by` learns from whoever falls in it; nobody's in the case of spells and traps.
+    Cloud {
+        from: Source,
+        status: Status,
+        power: i32,
+        radius: i32,
+        until: u32,
+        #[serde(default)]
+        by: Option<CreatureId>,
+    },
     /// The Ember of a keeper, on the middle tile. `ug-fight` harms it.
     Core { health: i32 },
     /// On the middle tile of a gate.

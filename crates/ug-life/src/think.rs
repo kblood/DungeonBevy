@@ -155,6 +155,8 @@ fn ask(w: &mut World, rules: &Rules, id: CreatureId) {
             RoomKind::Den if feels => Plan::Sleep,
             RoomKind::Larder if feels && c.life.hunger > 100 => Plan::Eat,
             RoomKind::DrillYard if kind.train > 0 && c.level < rules.base.train_cap => Plan::Train,
+            // Too good to learn anything there, but not to teach.
+            RoomKind::DrillYard if kind.has(Trick::Leads) => Plan::Guard,
             RoomKind::Study if kind.study > 0 => Plan::Study,
             RoomKind::Forge if kind.craft > 0 => Plan::Craft,
             RoomKind::GuardPost | RoomKind::Cells | RoomKind::Parlour => Plan::Guard,

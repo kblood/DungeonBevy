@@ -100,6 +100,7 @@ impl Board {
         let store = gold::room(w, k);
         let row = rules.kind(c.kind);
         let (pace, tick) = (row.speed.max(1) as u32, w.tick);
+        let digs_only = !row.worker;
         let has_hands = c.work.gold < row.carries;
         // The fuller the sack, the nearer the vault.
         let bank = 200 - 150 * u32::from(c.work.gold.min(row.carries)) / u32::from(row.carries.max(1));
@@ -115,7 +116,9 @@ impl Board {
                 None => weight,
             };
             let sum = cost + wish + COLLEAGUE * u32::from(on_it);
-            if on_it < most && best.is_none_or(|b| (sum, task) < b) && !c.work.avoid.iter().any(|a| a.0 == task && a.1 > tick) {
+            let does = !digs_only || matches!(task, Task::Dig(_));
+            if does
+                && on_it < most && best.is_none_or(|b| (sum, task) < b) && !c.work.avoid.iter().any(|a| a.0 == task && a.1 > tick) {
                 best = Some((sum, task));
             }
             best.map(|b| b.0)

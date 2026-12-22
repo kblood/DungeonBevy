@@ -146,16 +146,21 @@ pub fn begin(w: &mut World, rules: &Rules, book: &mut Book, id: CreatureId, plan
     true
 }
 
-/// Watches posts, vaults if that is its nature, and captives.
+/// Watches posts, vaults if that is its nature, recruits if it leads, and captives.
 fn guard(w: &World, rules: &Rules, book: &Book, c: &Creature, wish: Option<RoomId>, dice: &mut Dice) -> Option<Tile> {
     let first = match wish.and_then(|r| w.rooms.get(r)) {
         Some(room) => room.kind,
         None if rules.kind(c.kind).has(Trick::GuardsVault) => RoomKind::Vault,
+        None if rules.kind(c.kind).has(Trick::Leads) && recruits(w, c.keeper) && dice.chance(600) => RoomKind::DrillYard,
         None if w.state(c.keeper).jail.captives > 0 && dice.chance(500) => RoomKind::Cells,
         None => RoomKind::GuardPost,
     };
     places::in_room(w, rules, book, c, first, wish, dice)
         .or_else(|| if first == RoomKind::GuardPost { None } else { places::in_room(w, rules, book, c, RoomKind::GuardPost, None, dice) })
+}
+
+fn recruits(w: &World, k: Keeper) -> bool {
+    w.creatures.iter().any(|(_, c)| c.keeper == k && c.driver == Driver::Life && c.life.plan == Plan::Train)
 }
 
 /// So long it stays once it is there.

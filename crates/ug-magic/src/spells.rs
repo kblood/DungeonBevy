@@ -114,6 +114,7 @@ pub fn cast(
                 power,
                 radius: wide(row.radius),
                 until: w.tick + row.lasts,
+                by: None,
             };
             w.add_thing(cloud, place, by);
         }

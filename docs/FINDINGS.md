@@ -9,7 +9,7 @@ Mended on the way: poison and frost did plain harm (gloop, starscribe); the stor
 the graveknight's coffin and the kobold's snap trap were never used, since nobody stepped closer than its first blow needs; heroes who were talked
 round never slept and so never got well; they lost their experience; diving and blinking did not take anybody out of reach; the goblin's whistle
 called too few; axes were good against doors only for heroes; whoever is possessed did not learn from the fights of friends.
-Left alone: clouds and fires give no experience for a kill; the powder keg does not break walls; `Leads`, `Tunnels` and `Disarms` do nothing in the player's own army.
+Then three things that did nothing (00:30): a cloud now knows its maker, who learns from what dies in it (clouds of traps and spells have none); the powder keg opens up to two walls of a rival, never our own; in the player's own army powderbeards dig what is marked when they are free, those with `Disarms` go for traps and break them, and who trains beside an oathguard learns half as much again. The same test found that shots at things that stand still, such as traps and the Ember, flew past them.
 
 ## On real machines (18:30)
 Measured with `--smoke` on a busy PC with an RTX 3080 Ti (1280x720), and on GitHub's Windows machine, which has no graphics card.
