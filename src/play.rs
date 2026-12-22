@@ -3,15 +3,20 @@
 //! `--shots whole,fight,room:den,at:24:20:18:0.3:0.9` what to look at in turn (see [`Look`]; without it by level),
 //! `--skip <seconds>` plays so long without drawing first, `--idle` nobody gives orders (else a scripted person plays keeper 0
 //! on the levels that need one), `--coarse` long steps between two pictures and small ones only just before each: for computers
-//! without a graphics card.
+//! without a graphics card. `--crowd <n>` fills the dungeon up to so many creatures and lets them dig all round. `--times` takes no
+//! pictures but the time of every system ([`crate::times`]); `--every` is then how long the camera stays at one look.
 //! `--title` stays on the start screen; `--hands "<script>"` lets scripted hands play with mouse and keys (see `hands.rs`), which
 //! also take pictures of their own and move the camera.
 //!
 //! Owner: lane `match`.
 
-use crate::hands::{Hands, HandsPlugin};
+use crate::{
+    hands::{Hands, HandsPlugin},
+    times,
+};
 use bevy::{
     prelude::*,
+    render::render_resource::TextureFormat,
     render::renderer::RenderAdapterInfo,
     render::view::screenshot::{Screenshot, save_to_disk},
     time::TimeUpdateStrategy,
@@ -20,7 +25,7 @@ use std::{
     path::PathBuf,
     time::{Duration, Instant},
 };
-use ug_contract::{Act, Creature, CreatureId, Driver, Foe, HEROES, HZ, Room, RoomKind, ThingKind, Tile};
+use ug_contract::{Act, Arrive, Creature, CreatureId, Driver, Foe, HEROES, HZ, KindId, Order, Room, RoomKind, ThingKind, Tile};
 use ug_sim::player::Player;
 use ug_view::{Eye, Game, Glass, Mode, Rig, Screen, Show, StartGame, TownView, middle, place, tile_at};
 
@@ -77,13 +82,15 @@ struct Run {
     /// A picture was asked for in the frame before.
     shot: bool,
     skip: u32,
+    crowd: usize,
+    times: bool,
     looks: Vec<Look>,
     names: Vec<String>,
     /// Whom the camera follows for this picture.
     whom: Option<CreatureId>,
     player: Option<Player>,
     /// Milliseconds of real time between two frames.
-    times: Vec<f32>,
+    took: Vec<f32>,
     last: Option<Instant>,
     busy: u32,
     /// How many pictures of the scripted person are known.
@@ -115,6 +122,11 @@ impl Plugin for PlayPlugin {
             looks = looks_of(level);
         }
         app.init_resource::<ug_effects::Parade>();
+        let times = args.iter().any(|a| a == "--times");
+        if times {
+            small_picture(app);
+            times::build(app);
+        }
         let script = value("--hands");
         let plays = matches!(level, "meadow" | "neighbours") && !args.iter().any(|a| a == "--idle") && script.is_none();
         if let Some(script) = script {
@@ -130,7 +142,9 @@ impl Plugin for PlayPlugin {
                 frames: 0,
                 clock: 0.0,
                 step: 1.0 / FRAMES,
-                coarse: args.iter().any(|a| a == "--coarse"),
+                coarse: args.iter().any(|a| a == "--coarse") && !times,
+                times,
+                crowd: value("--crowd").and_then(|s| s.parse().ok()).unwrap_or(0),
                 taken: 0,
                 shot: false,
                 skip: value("--skip").and_then(|s| s.parse().ok()).unwrap_or(0),
@@ -138,7 +152,7 @@ impl Plugin for PlayPlugin {
                 names: Vec::new(),
                 whom: None,
                 player: plays.then(|| Player::new(ug_contract::Keeper(0))),
-                times: Vec::new(),
+                took: Vec::new(),
                 last: None,
                 busy: 0,
                 seen: 0,
@@ -148,6 +162,37 @@ impl Plugin for PlayPlugin {
             .add_systems(Update, run.before(Show::Sim))
             // After ug-control, which keeps the camera within what a player may do.
             .add_systems(Update, aim.after(Show::Control).before(Show::World));
+    }
+    fn finish(&self, app: &mut App) {
+        if app.world().contains_resource::<times::Times>() {
+            times::wrap(app);
+        }
+    }
+}
+
+/// Runs that look at nothing draw into a tiny picture: all the work of a frame but the dots.
+pub(crate) fn small_picture(app: &mut App) {
+    let image = Image::new_target_texture(64, 36, TextureFormat::Rgba8UnormSrgb, None);
+    let image = app.world_mut().resource_mut::<Assets<Image>>().add(image);
+    app.world_mut().resource_mut::<Screen>().image = Some(image);
+}
+
+/// Creatures of all kinds on my floor until there are so many, and work for all of them.
+fn fill(game: &mut Game, many: usize) {
+    let (sim, rules, me) = (&mut game.sim, &game.rules, game.me);
+    let floor: Vec<Tile> = sim.map.tiles().filter(|t| sim.map[*t].owner == me && sim.map[*t].ground.open()).collect();
+    let kinds: Vec<KindId> = (0..rules.kinds.len() as u8).map(KindId).filter(|k| !rules.kind(*k).hero).collect();
+    let mut nr = 0;
+    while sim.creatures.len() < many && !floor.is_empty() && !kinds.is_empty() {
+        let kind = if nr % 6 == 0 { rules.worker() } else { kinds[nr % kinds.len()] };
+        let at = floor[nr * 7 % floor.len()];
+        sim.add_creature(rules, Arrive { kind, level: 1 + (nr % 5) as u8, keeper: me, at });
+        nr += 1;
+    }
+    if let Some(core) = sim.core(me) {
+        let from = Tile::new(core.x.saturating_sub(16).max(1), core.y.saturating_sub(16).max(1));
+        let to = Tile::new((core.x + 16).min(sim.map.w - 2), (core.y + 16).min(sim.map.h - 2));
+        game.order(Order::Mark { from, to, on: true });
     }
 }
 
@@ -210,6 +255,7 @@ fn run(
     mut cameras: Query<&mut Camera>,
     mut hands: Option<ResMut<Hands>>,
     mode: Res<Mode>,
+    mut times: Option<ResMut<times::Times>>,
     adapter: Option<Res<RenderAdapterInfo>>,
     mut start: MessageWriter<StartGame>,
     mut exit: MessageWriter<AppExit>,
@@ -253,8 +299,16 @@ fn run(
         // Whoever draws has missed all that; this lets them begin anew.
         game.round += 1;
     }
+    if since == 2 && run.crowd > 0 {
+        fill(&mut game, run.crowd);
+    }
     if *mode == Mode::Play {
         ask(run, &mut game);
+    }
+    if let Some(times) = &mut times {
+        times.on = since > 2 * WARM && run.ending == 0;
+        // The processor is also the graphics card: let it finish the picture before.
+        std::thread::sleep(Duration::from_millis(12));
     }
 
     let now = Instant::now();
@@ -262,7 +316,7 @@ fn run(
         && since > WARM
         && run.busy == 0
     {
-        run.times.push(now.duration_since(last).as_secs_f32() * 1000.0);
+        run.took.push(now.duration_since(last).as_secs_f32() * 1000.0);
     }
     run.busy = run.busy.saturating_sub(1);
 
@@ -270,7 +324,9 @@ fn run(
     let next = (run.taken + 1) as f32 * run.every;
     let due = run.clock + 0.001 >= next;
     let over = run.clock > run.seconds + 0.001;
-    if due
+    if due && !over && run.times {
+        (run.taken, run.whom) = (run.taken + 1, None);
+    } else if due
         && !over
         && let Some(image) = &screen.image
     {
@@ -305,9 +361,9 @@ fn run(
         run.taken += shots.len() as u32;
         run.names.extend(shots);
         let sim = &game.sim;
-        run.times.sort_by(f32::total_cmp);
-        let at = |hundredths: usize| run.times.get((run.times.len() * hundredths / 100).min(run.times.len().saturating_sub(1))).copied();
-        let mean = run.times.iter().sum::<f32>() / run.times.len().max(1) as f32;
+        run.took.sort_by(f32::total_cmp);
+        let at = |hundredths: usize| run.took.get((run.took.len() * hundredths / 100).min(run.took.len().saturating_sub(1))).copied();
+        let mean = run.took.iter().sum::<f32>() / run.took.len().max(1) as f32;
         let mut watch = ug_sim::check::Watch::default();
         let report = serde_json::json!({
             "schema": "dungeon-bevy.smoke.v2", "pass": run.taken > 0, "pictures": run.names, "level": game.level, "seed": sim.seed,
@@ -316,10 +372,13 @@ fn run(
             "rooms": sim.rooms.len(), "wave": sim.town.wave, "broken": watch.look(sim, &game.rules),
             "adapter": adapter.as_ref().map(|a| a.name.clone()), "backend": adapter.as_ref().map(|a| format!("{:?}", a.backend)),
             "size": [screen.size.x, screen.size.y],
-            "frame_ms": { "frames": run.times.len(), "mean": mean, "median": at(50), "p95": at(95), "p99": at(99), "most": run.times.last() },
+            "frame_ms": { "frames": run.took.len(), "mean": mean, "median": at(50), "p95": at(95), "p99": at(99), "most": run.took.last() },
         });
         let written = std::fs::write(run.out.join("smoke.json"), format!("{report:#}")).is_ok();
         println!("{report:#}");
+        if run.times {
+            commands.queue(|world: &mut World| println!("{}", times::report(world)));
+        }
         exit.write(if written && run.taken > 0 { AppExit::Success } else { AppExit::error() });
     }
 }

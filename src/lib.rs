@@ -2,6 +2,8 @@
 
 pub mod hands;
 pub mod play;
+pub mod rounds;
+pub mod times;
 
 use bevy::{app::PluginGroupBuilder, audio::AudioPlugin, audio::AudioSource, prelude::*};
 use std::path::{Path, PathBuf};
@@ -30,15 +32,15 @@ pub fn engine(assets: &Path) -> PluginGroupBuilder {
 /// The game itself, after Bevy's plugins and the resource `ug_view::Screen`.
 pub fn add_game(app: &mut App, assets: &Path) {
     app.insert_resource(ClearColor(Color::BLACK)).insert_resource(ug_view::Game::new(assets));
-    app.add_plugins(ug_view::ViewPlugin);
-    app.add_plugins(ug_terrain::TerrainPlugin);
-    app.add_plugins(ug_props::PropsPlugin);
-    app.add_plugins(ug_figures::FiguresPlugin);
-    app.add_plugins(ug_effects::EffectsPlugin);
-    app.add_plugins(ug_control::ControlPlugin);
-    app.add_plugins(ug_hud::HudPlugin);
-    app.add_plugins(ug_menu::MenuPlugin);
-    app.add_plugins(ug_sound::SoundPlugin);
+    times::add(app, ug_view::ViewPlugin);
+    times::add(app, ug_terrain::TerrainPlugin);
+    times::add(app, ug_props::PropsPlugin);
+    times::add(app, ug_figures::FiguresPlugin);
+    times::add(app, ug_effects::EffectsPlugin);
+    times::add(app, ug_control::ControlPlugin);
+    times::add(app, ug_hud::HudPlugin);
+    times::add(app, ug_menu::MenuPlugin);
+    times::add(app, ug_sound::SoundPlugin);
     if !app.is_plugin_added::<AudioPlugin>() {
         app.init_asset::<AudioSource>();
     }

@@ -1,10 +1,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 //! Without arguments it opens a window with the start screen. `--level <key> [--seed <n>]` goes straight into a game.
 //! `--smoke [--level <key>] [--seconds <n>] [--every <n>] [--size <w>x<h>] [--out <dir>]` plays without a window or sound and writes
-//! pictures and `smoke.json`.
+//! pictures and `smoke.json`; with `--times` it draws tiny pictures nobody sees and says what each system costs; `--rounds <n>` begins,
+//! saves, loads and leaves so many games and looks whether anything is left behind.
 
 use bevy::{app::ScheduleRunnerPlugin, prelude::*, window::ExitCondition, window::WindowResolution, winit::WinitPlugin};
-use dungeon_bevy::{TITLE, add_game, engine, find_assets, play};
+use dungeon_bevy::{TITLE, add_game, engine, find_assets, play, rounds};
 use std::{path::PathBuf, process::ExitCode, time::Duration};
 use ug_view::{Folder, Screen, StartGame};
 
@@ -43,10 +44,13 @@ fn main() -> ExitCode {
         app.insert_resource(Folder(home.map(|h| PathBuf::from(h).join("DungeonBevy"))));
     }
     add_game(&mut app, &assets);
-    if smoke {
+    let out = value("--out").map_or_else(|| PathBuf::from("test-results/smoke"), PathBuf::from);
+    if smoke && value("--rounds").is_some() {
+        app.add_plugins(rounds::RoundsPlugin { rounds: number("--rounds", 10.0) as u32, out });
+    } else if smoke {
         app.add_plugins(play::PlayPlugin {
             start,
-            out: value("--out").map_or_else(|| PathBuf::from("test-results/smoke"), PathBuf::from),
+            out,
             seconds: number("--seconds", 40.0),
             every: number("--every", 5.0),
         });
