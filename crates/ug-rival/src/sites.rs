@@ -58,7 +58,8 @@ pub fn find(w: &World, mind: &Rival, v: &View, tiles: u16, second: bool) -> Opti
                 if mind.bad.iter().any(|b| b.0 == from) {
                     continue;
                 }
-                if let Some(score) = score(w, v, &uses, from, to) {
+                let most = best.get(1).map_or(u32::MAX, |b| b.0);
+                if let Some(score) = score(w, v, &uses, from, to, most) {
                     best.push((score, from, to));
                     best.sort();
                     best.truncate(2);
@@ -72,7 +73,8 @@ pub fn find(w: &World, mind: &Rival, v: &View, tiles: u16, second: bool) -> Opti
     None
 }
 
-fn score(w: &World, v: &View, uses: &[Option<u32>], from: Tile, to: Tile) -> Option<u32> {
+/// `None` as well as soon as it is sure to be more than `most`: that saves most of the work.
+fn score(w: &World, v: &View, uses: &[Option<u32>], from: Tile, to: Tile, most: u32) -> Option<u32> {
     let map = &w.map;
     let (mut sum, mut near) = (0, u32::MAX);
     for y in from.y..=to.y {
@@ -81,8 +83,11 @@ fn score(w: &World, v: &View, uses: &[Option<u32>], from: Tile, to: Tile) -> Opt
             sum += uses[map.nr(t)]?;
             near = near.min(v.field.to(map, t).unwrap_or(u32::MAX));
         }
+        if sum > most {
+            return None;
+        }
     }
-    if near > 400 {
+    if near > 400 || sum + near * 2 > most {
         return None;
     }
     // Open sides cost worth; one tile of wall to the next room leaves a neck for a door.

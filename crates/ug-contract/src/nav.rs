@@ -156,8 +156,28 @@ impl Links {
     /// Begins a tick: draws layers anew that something has closed. `ug-sim` calls it.
     pub fn refresh(&mut self, map: &Map) {
         self.0.resize_with(LAYERS, Layer::default);
-        for (i, layer) in self.0.iter_mut().enumerate().filter(|l| !l.1.fresh) {
+        if self.0.iter().all(|l| l.fresh) {
+            return;
+        }
+        // Only lava and doors of their own tell travellers apart: whoever has neither goes where another one went already.
+        let lava = map.cells.iter().any(|c| c.ground == Ground::Lava);
+        let sort = |i: usize| {
             let who = Traveller::of(i);
+            let doors = !who.breaks && map.cells.iter().any(|c| c.latch == Latch::Shut && c.owner == who.keeper);
+            (who.breaks, doors.then_some(who.keeper), lava && who.fireproof)
+        };
+        let mut drawn: Vec<((bool, Option<Keeper>, bool), usize)> = Vec::new();
+        for i in 0..LAYERS {
+            if self.0[i].fresh {
+                continue;
+            }
+            let sort = sort(i);
+            if let Some((_, like)) = drawn.iter().find(|d| d.0 == sort) {
+                self.0[i] = self.0[*like].clone();
+                continue;
+            }
+            drawn.push((sort, i));
+            let (layer, who) = (&mut self.0[i], Traveller::of(i));
             *layer = Layer { fresh: true, part: vec![0; map.cells.len()], root: vec![0] };
             for t in map.tiles() {
                 if layer.part[map.nr(t)] != 0 || price(&map[t], who).is_none() {
