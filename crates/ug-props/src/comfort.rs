@@ -332,13 +332,72 @@ pub fn parlour_lamp() -> Parts {
     let mut p = Parts::default();
     p.metal.lathe(Vec3::ZERO, &[(0.24, 0.0), (0.22, 0.05), (0.04, 0.1), (0.03, 1.45)], 9, &[brass()]);
     let c = ink(0xFF9A6A);
-    p.glow.lathe(v(0.0, 1.3, 0.0), &[(0.34, 0.0), (0.3, 0.14), (0.14, 0.38)], 12, &[shade(c, 0.34), shade(c, 0.24)]);
+    p.glow.lathe(v(0.0, 1.3, 0.0), &[(0.34, 0.0), (0.3, 0.14), (0.14, 0.38)], 12, &[shade(c, 0.8), shade(c, 0.55)]);
     p.glow.plate(v(0.0, 1.31, 0.0), 0.33, 12, shade(fire_core(), 0.6), shade(c, 0.4));
     p.solid.lathe(v(0.0, 1.27, 0.0), &[(0.335, 0.0), (0.35, 0.05)], 12, &[plush()]);
     for i in 0..12 {
         p.metal.ball(round(i, 12, 0.34) + v(0.0, 1.24, 0.0), Vec3::splat(0.022), 4, gold());
     }
     p.finish(147)
+}
+/// It has one record, and everybody here knows it by heart.
+pub fn gramophone() -> Parts {
+    let mut p = Parts::default();
+    let c = ink(0x8A4A2E);
+    p.solid.block(v(0.0, 0.42, 0.0), v(0.42, 0.34, 0.36), 0.05, I, c);
+    p.solid.block(v(0.0, 0.8, 0.0), v(0.47, 0.05, 0.41), 0.03, I, shade(c, 1.35));
+    for (x, z) in [(-0.34, -0.28), (0.34, -0.28), (-0.34, 0.28), (0.34, 0.28)] {
+        p.solid.taper(v(x, 0.0, z), v(x, 0.1, z), 0.03, 0.05, 6, brass());
+    }
+    for x in [-0.2, 0.2] {
+        p.solid.block(v(x, 0.42, 0.36), v(0.16, 0.24, 0.015), 0.01, I, shade(c, 0.75));
+        p.metal.ball(v(x * 0.35, 0.42, 0.385), Vec3::splat(0.028), 6, gold());
+    }
+    p.metal.tube(&[v(-0.32, 0.84, -0.26), v(-0.34, 1.12, -0.28), v(-0.18, 1.24, -0.16), v(-0.02, 1.26, 0.02)], 0.03, 0.06, 7, brass());
+    // The horn opens towards the room, like a flower.
+    let mut horn = Shape::default();
+    horn.lathe(Vec3::ZERO, &[(0.06, 0.0), (0.1, 0.18), (0.2, 0.36), (0.42, 0.52), (0.4, 0.53), (0.18, 0.36), (0.0, 0.2)], 12, &[brass(), brass(), gold(), gold(), ink(0xC23A5C), ink(0x7A1E3A)]);
+    p.solid.add(&horn, v(-0.04, 1.24, 0.0), rx(0.95), 1.0);
+    p.metal.tube(&[v(0.44, 0.5, 0.0), v(0.56, 0.5, 0.0), v(0.56, 0.38, 0.0)], 0.02, 0.02, 4, iron());
+    p.finish(148)
+}
+pub fn record() -> Parts {
+    let mut p = Parts::default();
+    p.solid.taper(Vec3::ZERO, v(0.0, 0.02, 0.0), 0.3, 0.3, 16, ink(0x18141C));
+    p.solid.plate(v(0.0, 0.024, 0.0), 0.1, 8, ink(0xF2C24A), ink(0xD8465A));
+    p.solid.quad_out([v(0.12, 0.024, -0.012), v(0.28, 0.024, -0.03), v(0.28, 0.024, 0.03), v(0.12, 0.024, 0.012)], Vec3::Y, ink(0x6E6880));
+    p
+}
+/// Somebody in a box who is very glad to see you. His neck begins at 0.62.
+pub fn surprise_box() -> Parts {
+    let mut p = Parts::default();
+    for (i, turn) in (0..4).map(|i| (i, ry(i as f32 * std::f32::consts::FRAC_PI_2))) {
+        let c = if i % 2 == 0 { ink(0xE8455F) } else { ink(0x3F9FD0) };
+        p.solid.block(turn * v(0.0, 0.3, 0.3), v(0.32, 0.3, 0.03), 0.02, turn, c);
+        p.solid.ball(turn * v(0.0, 0.3, 0.33), v(0.1, 0.1, 0.1), 7, ink(0xFFD65A));
+        p.solid.block(turn * v(0.31, 0.3, 0.31), v(0.04, 0.32, 0.04), 0.015, I, gold());
+    }
+    p.solid.block(v(0.0, 0.74, -0.44), v(0.32, 0.03, 0.3), 0.02, rx(-1.0), ink(0xF2C24A));
+    p.finish(149)
+}
+pub fn surprise() -> Parts {
+    let mut p = Parts::default();
+    // The spring.
+    let turns: Vec<Vec3> = (0..25).map(|i| i as f32 / 24.0).map(|t| v((t * 22.0).sin() * 0.13, -0.5 + 0.85 * t, (t * 22.0).cos() * 0.13)).collect();
+    p.metal.tube(&turns, 0.024, 0.024, 4, iron());
+    let skin = ink(0xF4D3A8);
+    p.solid.ball(v(0.0, 0.5, 0.0), v(0.2, 0.21, 0.19), 10, skin);
+    p.solid.ball(v(0.0, 0.49, 0.2), Vec3::splat(0.055), 7, ink(0xE8455F));
+    for x in [-0.075, 0.075f32] {
+        p.solid.ball(v(x, 0.57, 0.165), v(0.03, 0.045, 0.02), 6, ink(0x201820));
+        let tip = v(x * 5.0, 0.7, 0.0);
+        p.solid.taper(v(x * 1.2, 0.64, 0.0), tip, 0.13, 0.03, 7, if x < 0.0 { ink(0x3F9FD0) } else { ink(0xE8455F) });
+        p.solid.ball(tip, Vec3::splat(0.05), 6, ink(0xFFD65A));
+    }
+    p.solid.tube(&[v(-0.1, 0.43, 0.165), v(0.0, 0.37, 0.19), v(0.1, 0.43, 0.165)], 0.018, 0.018, 4, ink(0xB0243E));
+    p.solid.lathe(v(0.0, 0.27, 0.0), &[(0.24, 0.0), (0.22, 0.05), (0.08, 0.07)], 10, &[ink(0xFFF4DC), ink(0x3F9FD0)]);
+    p.solid.soft(42.0);
+    p
 }
 /// Pictures of satisfied guests.
 pub fn portrait(nr: u8) -> Parts {

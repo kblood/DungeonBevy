@@ -237,9 +237,9 @@ fn between(p: &mut Plan, at: Vec3, nr: usize, owner: u8) {
     let (alt, turn) = ((nr % 4) as u8, nr as f32 * 2.1 + 0.5);
     match p.room.kind {
         RoomKind::Larder => match nr % 5 {
-            0 | 3 => p.put(candle_light(Item::new(Model::RoundTable(1), at, turn), 1.5)),
+            0 | 3 => p.put(candle_light(Item::new(Model::RoundTable(1), at, turn).size(1.25), 1.7)),
             2 => p.put(Item::new(Model::Mushrooms(alt), at, turn).size(0.72)),
-            _ => p.put(Item::new(Model::Sacks(alt), at, turn)),
+            _ => p.put(Item::new(Model::Sacks(alt), at, turn).size(1.3)),
         },
         RoomKind::DrillYard => p.put(Item::new(Model::YardPiece(alt), at, turn).size(0.95)),
         RoomKind::Study if nr == 0 => {
@@ -251,7 +251,7 @@ fn between(p: &mut Plan, at: Vec3, nr: usize, owner: u8) {
         RoomKind::Study if nr % 3 == 1 => p.put(Item::new(Model::Lectern, at, 0.4).lit(1.4, ink(0x7AB4FF), 4.5, 0.7, 0.05)),
         RoomKind::Study => p.put(Item::new(Model::Books(alt % 3), at, turn)),
         RoomKind::Forge => {
-            let item = Item::new(Model::ForgePiece(alt), at, turn);
+            let item = Item::new(Model::ForgePiece(alt), at, turn).size(1.2);
             p.put(if alt == 0 { item.lit(0.7, ink(0xFF8A3A), 4.0, 0.7, 0.15) } else { item });
         }
         RoomKind::GuardPost if nr == 0 => {
@@ -276,6 +276,11 @@ fn between(p: &mut Plan, at: Vec3, nr: usize, owner: u8) {
             smoke(p, at + ry(turn) * v(0.26, 0.85, 0.0), 0, 2, 0.6);
         }
         RoomKind::Parlour if nr % 4 == 2 => p.put(Item::new(Model::ParlourLamp, at, 0.0).lit(1.5, ink(0xFFA878), 6.0, 0.9, 0.03)),
+        RoomKind::Parlour => {
+            // Turned to whoever looks from the south.
+            p.put(Item::new(Model::Gramophone, at, 0.5));
+            p.put(Item::new(Model::Record, at + ry(0.5) * v(0.12, 0.86, 0.08), 0.0).moves(Motion::Spin(3.4)));
+        }
         RoomKind::Den if nr % 2 == 0 => p.put(candle_light(Item::new(Model::RoundTable(2), at, turn), 1.0)),
         // Heaps, coffins and cages fill these.
         _ => {}
@@ -360,6 +365,8 @@ fn edge(p: &mut Plan, t: Tile, owner: u8, rich: u8, along: &mut usize) {
             },
             RoomKind::GuardPost => match nr % 4 {
                 0 if !low => Some((Model::Spears(owner), 0.66)),
+                3 if !low => Some((Model::Rack(b), 0.84)),
+                0 | 3 => Some((Model::YardPiece(3), 0.6)),
                 1 => Some((Model::Crates(b % 3), 0.55)),
                 2 => {
                     let (at, _) = on_wall(t, d, 0.5);
@@ -458,6 +465,10 @@ fn alone(p: &mut Plan, t: Tile, nr: usize, few: bool) {
         RoomKind::Study if nr % 4 == 2 => p.put(Item::new(Model::Books(pick(t, 21, 3)), at, a * 6.0)),
         RoomKind::Parlour if nr == 0 && few => tickler(p, at, front),
         RoomKind::Parlour if nr == 1 && few => p.put(Item::new(Model::Forms(1), at, front)),
+        RoomKind::Parlour if nr == 3 || nr > 5 && nr % 6 == 3 => {
+            p.put(Item::new(Model::SurpriseBox, at, 0.4));
+            p.put(Item::new(Model::Surprise, at + v(0.0, 0.62, 0.0), 0.4).moves(Motion::Swing(0.2)));
+        }
         RoomKind::Crypt if nr % 3 == 0 => p.put(Item::new(Model::GreenLamp, at, 0.3).lit(1.3, soul(), 7.0, 1.1, 0.2)),
         RoomKind::Crypt if a < 0.4 => p.put(Item::new(Model::Bones(pick(t, 21, 3)), at, a * 30.0)),
         RoomKind::WebNest if nr % 3 == 1 => p.put(Item::new(Model::Spindle, at, a * 30.0).size(0.9)),

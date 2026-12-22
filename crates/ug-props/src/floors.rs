@@ -184,12 +184,12 @@ pub fn floor(kind: RoomKind, nr: u8) -> Parts {
         }
         RoomKind::Parlour => {
             // Far too friendly.
-            stones(s, 2, ink(0xB8862F), |a, b| if (a + b) % 2 == 0 { ink(0xE88CA0) } else { ink(0xF6DFC0) });
+            stones(s, 2, ink(0xB8862F), |a, b| if (a + b) % 2 == 0 { ink(0xCF6A86) } else { ink(0xDCC4A4) });
             for (x, z) in [(-0.5, -0.5), (0.5, 0.5)] {
-                diamond(s, x, z, 0.2, TOP + 0.002, ink(0xF6DFC0));
+                diamond(s, x, z, 0.2, TOP + 0.002, ink(0xDCC4A4));
             }
             for (x, z) in [(-0.5, 0.5), (0.5, -0.5)] {
-                diamond(s, x, z, 0.2, TOP + 0.002, ink(0xC75C78));
+                diamond(s, x, z, 0.2, TOP + 0.002, ink(0xAE4462));
             }
         }
         RoomKind::Core => {

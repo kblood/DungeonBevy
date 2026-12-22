@@ -120,9 +120,11 @@ pub fn items(game: &Game, id: ThingId, thing: &Thing) -> Vec<Item> {
             if bad > 0 {
                 out.extend([out[1], out[2]].map(|leaf| Item { model: Model::Wound(kind, bad), ..leaf }));
             }
-            if kind == DoorKind::Rune {
-                out[0] = out[0].lit(2.2, ink(0x9A6CFF), 5.0, 0.7, 0.05);
-            }
+            out[0] = match kind {
+                DoorKind::Rune => out[0].lit(2.2, ink(0x9A6CFF), 5.0, 0.7, 0.05),
+                DoorKind::Iron => out[0].lit(1.7, ink(0xFF7A40), 4.5, 0.5, 0.1),
+                DoorKind::Wood => out[0].lit(1.7, ink(0xFFB860), 4.5, 0.55, 0.15),
+            };
             if locked {
                 out.push(Item::new(Model::Lock, at, turn));
             }

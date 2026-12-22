@@ -21,6 +21,7 @@ pub fn door_frame(kind: DoorKind) -> Parts {
     s.block(v(0.0, 2.1, 0.0), v(1.02, 0.14, 0.22), 0.05, I, beam);
     match kind {
         DoorKind::Wood => {
+            lantern(&mut p, ink(0xFFB850));
             for x in [-0.6, 0.0, 0.6] {
                 p.metal.ball(v(x, 2.1, 0.22), v(0.05, 0.05, 0.03), 7, dark_iron());
                 p.metal.ball(v(x, 2.1, -0.22), v(0.05, 0.05, 0.03), 7, dark_iron());
@@ -28,6 +29,7 @@ pub fn door_frame(kind: DoorKind) -> Parts {
         }
         DoorKind::Iron => {
             s.block(v(0.0, 2.18, 0.0), v(0.2, 0.2, 0.26), 0.05, I, shade(beam, 1.1));
+            lantern(&mut p, ink(0xFF7038));
             for x in [-0.6, 0.6] {
                 for z in [-0.12, 0.12] {
                     p.metal.taper(v(x, 2.2, z), v(x, 2.5, z), 0.06, 0.0, 4, dark_iron());
@@ -50,6 +52,16 @@ pub fn door_frame(kind: DoorKind) -> Parts {
         }
     }
     p.finish(300)
+}
+/// One on each side of the door, on its right post.
+fn lantern(p: &mut Parts, light: Ink) {
+    for side in [-1.0f32, 1.0] {
+        let at = v(0.9 * side, 1.52, 0.34 * side);
+        p.metal.tube(&[v(0.9 * side, 1.86, 0.18 * side), v(0.9 * side, 1.92, 0.3 * side), v(0.9 * side, 1.72, 0.34 * side)], 0.02, 0.02, 4, dark_iron());
+        p.metal.taper(at + v(0.0, 0.11, 0.0), at + v(0.0, 0.21, 0.0), 0.12, 0.02, 6, dark_iron());
+        p.metal.taper(at - v(0.0, 0.16, 0.0), at - v(0.0, 0.11, 0.0), 0.07, 0.1, 6, dark_iron());
+        p.glow.taper(at - v(0.0, 0.11, 0.0), at + v(0.0, 0.11, 0.0), 0.07, 0.09, 6, shade(light, 0.75));
+    }
 }
 /// The left leaf, from its hinge at x 0 to +x. The right one is the same, turned round.
 pub fn door_leaf(kind: DoorKind) -> Parts {
