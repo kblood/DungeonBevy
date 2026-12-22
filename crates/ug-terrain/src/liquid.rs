@@ -53,7 +53,7 @@ pub fn pool(s: &Site, x: i32, z: i32, out: &mut Parts) {
     }
     let middle = corner + Vec3::new(1.0, 0.7, 1.0);
     if hot && s.at(x, z).seen && (x + 2 * z).rem_euclid(4) == 0 {
-        out.lamps.push(LampAt { at: middle, ink: ink(0xFF6A24), reach: 7.0, power: 0.85, flicker: 0.25 });
+        out.lamps.push(LampAt { at: middle, ink: ink(0xFF6A24), reach: 7.0, power: 0.85, flicker: 0.25, flame: None });
     }
 }
 fn water(shore: f32) -> Ink {

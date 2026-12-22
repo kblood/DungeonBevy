@@ -1,6 +1,6 @@
 //! Materials of the terrain, and what moves in them.
 
-use crate::grain;
+use crate::{bits, grain};
 use bevy::{
     asset::RenderAssetUsages,
     image::{ImageAddressMode, ImageSampler, ImageSamplerDescriptor},
@@ -8,7 +8,7 @@ use bevy::{
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
 };
-use ug_view::{Options, Paints};
+use ug_view::{Eye, Options, Paints, Rig};
 
 /// By [`crate::chunks`]' layers; those in [`Paints`] are the same handles.
 #[derive(Resource)]
@@ -22,6 +22,19 @@ pub struct Stuff {
     pub glint: Handle<StandardMaterial>,
     pub marks: Handle<StandardMaterial>,
     pub paper: Handle<StandardMaterial>,
+    pub spark: Handle<StandardMaterial>,
+    /// Of all torches.
+    pub flame: Handle<Mesh>,
+    pub halo: Handle<Mesh>,
+}
+
+/// The flame of a torch, with a number of its own, and the light round it, which looks at the camera.
+#[derive(Component)]
+pub struct Flame(pub f32);
+#[derive(Component)]
+pub struct Halo {
+    pub home: Vec3,
+    pub seed: f32,
 }
 
 fn picture(of: impl Fn(f32, f32) -> [f32; 3]) -> Image {
@@ -43,6 +56,7 @@ pub fn mix_paints(
     mut commands: Commands,
     paints: Res<Paints>,
     mut images: ResMut<Assets<Image>>,
+    mut meshes: ResMut<Assets<Mesh>>,
     mut materials: ResMut<Assets<StandardMaterial>>,
 ) {
     // Meshes without texture coordinates, such as those of other lanes, stay as they are.
@@ -78,7 +92,37 @@ pub fn mix_paints(
             ..default()
         }),
         paper: materials.add(StandardMaterial { unlit: true, fog_enabled: false, ..default() }),
+        spark: paints.spark.clone(),
+        flame: meshes.add(ug_view::mesh(bits::flame())),
+        halo: meshes.add(ug_view::mesh(bits::halo())),
     });
+}
+
+/// Flames lick and lean, each in its own time; from far away they are larger, so that lamps are still seen as lamps.
+pub fn burn(
+    time: Res<Time>,
+    options: Res<Options>,
+    rig: Res<Rig>,
+    eye: Query<&Transform, (With<Eye>, Without<Flame>, Without<Halo>)>,
+    mut flames: Query<(&Flame, &mut Transform), Without<Halo>>,
+    mut halos: Query<(&Halo, &GlobalTransform, &mut Transform), Without<Flame>>,
+) {
+    let Some(eye) = eye.iter().next() else { return };
+    let (t, wild) = (time.elapsed_secs_wrapped(), if options.calm { 0.3 } else { 1.0 });
+    let wave = |seed: f32, a: f32, b: f32| ((t * a + seed).sin() * 0.6 + (t * b + seed * 2.3).sin() * 0.4) * wild;
+    let far = ((rig.far - 24.0) / 60.0).clamp(0.0, 1.0);
+    for (flame, mut at) in &mut flames {
+        let (high, lean, side) = (wave(flame.0, 11.0, 17.3), wave(flame.0, 5.1, 8.7), wave(flame.0 + 4.0, 4.3, 9.9));
+        at.scale = Vec3::new(1.0 - 0.10 * high, 1.0 + 0.22 * high, 1.0 - 0.10 * high) * (0.62 + 0.5 * far);
+        at.rotation = Quat::from_euler(EulerRot::XYZ, lean * 0.16, t * 1.3 + flame.0, side * 0.16);
+    }
+    for (halo, place, mut at) in &mut halos {
+        // Drawn a little towards the camera, or the wall would cut it in two.
+        let way = (eye.translation - place.translation()).normalize_or(Vec3::Y);
+        at.translation = halo.home + Vec3::Y * 0.22 + way * 0.45;
+        at.rotation = eye.rotation;
+        at.scale = Vec3::splat((0.95 + 1.3 * far) * (1.0 + 0.07 * wave(halo.seed, 9.1, 15.7)));
+    }
 }
 
 /// Water and lava creep, their light runs the other way, marks breathe.

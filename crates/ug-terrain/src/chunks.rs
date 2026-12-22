@@ -3,7 +3,7 @@
 use crate::{
     build,
     look::{CHUNK, LampAt, Site, Spot},
-    paint::Stuff,
+    paint::{Flame, Halo, Stuff},
     town,
 };
 use bevy::{
@@ -170,7 +170,7 @@ pub fn draw(
                 set(layer, &mut chunk.layers[layer], shape);
             }
             set(MARKS, &mut chunk.layers[MARKS], build::marks(&site));
-            lamps(&mut commands, root, &mut chunk.lamps, &parts.lamps);
+            lamps(&mut commands, &stuff, root, &mut chunk.lamps, &parts.lamps);
         } else {
             set(MARKS, &mut chunk.layers[MARKS], build::marks(&site));
         }
@@ -178,7 +178,7 @@ pub fn draw(
     }
 }
 
-fn lamps(commands: &mut Commands, root: Entity, have: &mut Vec<(IVec3, Entity)>, want: &[LampAt]) {
+fn lamps(commands: &mut Commands, stuff: &Stuff, root: Entity, have: &mut Vec<(IVec3, Entity)>, want: &[LampAt]) {
     let key = |l: &LampAt| (l.at * 8.0).round().as_ivec3();
     have.retain(|(place, entity)| {
         let stays = want.iter().any(|l| key(l) == *place);
@@ -191,7 +191,17 @@ fn lamps(commands: &mut Commands, root: Entity, have: &mut Vec<(IVec3, Entity)>,
         if have.iter().all(|(place, _)| *place != key(l)) {
             let colour = Color::linear_rgb(l.ink[0], l.ink[1], l.ink[2]);
             let glow = Glow { colour, reach: l.reach, power: l.power, flicker: l.flicker };
-            have.push((key(l), commands.spawn((glow, Transform::from_translation(l.at), ChildOf(root))).id()));
+            let looks = (Transform::from_translation(l.at), Visibility::Inherited);
+            let mut lamp = commands.spawn((glow, looks, ChildOf(root)));
+            if let Some(foot) = l.flame {
+                let (home, seed) = (foot - l.at, l.at.x * 1.7 + l.at.z * 2.9);
+                lamp.with_children(|lamp| {
+                    let at = Transform::from_translation(home);
+                    lamp.spawn((Flame(seed), Mesh3d(stuff.flame.clone()), MeshMaterial3d(stuff.glow.clone()), at, NotShadowCaster));
+                    lamp.spawn((Halo { home, seed }, Mesh3d(stuff.halo.clone()), MeshMaterial3d(stuff.spark.clone()), at, NotShadowCaster));
+                });
+            }
+            have.push((key(l), lamp.id()));
         }
     }
 }

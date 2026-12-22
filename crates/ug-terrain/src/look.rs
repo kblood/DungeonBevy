@@ -36,8 +36,15 @@ pub fn owner_ink(k: Keeper) -> Ink {
         _ => 0x8A8078,
     })
 }
-/// The unseen: nearly black, a little blue.
-pub const DARK: Ink = [0.005, 0.006, 0.011, 1.0];
+/// The unseen: deep blue-brown. Not black, so that the light still finds its shape at the edge of what is known.
+pub const DARK: Ink = [0.013, 0.011, 0.019, 1.0];
+/// So much of a colour is left where nobody has been.
+const FAINT: f32 = 0.055;
+
+/// How something of this colour looks where nobody has been.
+pub fn unseen(c: Ink) -> Ink {
+    [DARK[0] + c[0] * FAINT, DARK[1] + c[1] * FAINT, DARK[2] + c[2] * FAINT, c[3]]
+}
 
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Spot {
@@ -127,13 +134,11 @@ impl Site {
     /// Shade of a floor: dark along walls and in corners, so that depth reads without shadows.
     pub fn floor_shade(&self, p: Vec3) -> f32 {
         let d = self.far(p, |s| s.solid());
-        0.34 + 0.66 * smooth(-0.15, 1.25, d)
+        0.56 + 0.44 * smooth(-0.15, 1.1, d)
     }
     /// A colour on the ground or a wall as it is seen there.
     pub fn seen(&self, p: Vec3, c: Ink, by: f32) -> Ink {
-        let mut out = mix(DARK, shade(c, by), self.sight(p));
-        out[3] = c[3];
-        out
+        mix(unseen(c), shade(c, by), self.sight(p))
     }
 }
 
@@ -187,4 +192,6 @@ pub struct LampAt {
     pub reach: f32,
     pub power: f32,
     pub flicker: f32,
+    /// Where a flame burns that belongs to it.
+    pub flame: Option<Vec3>,
 }

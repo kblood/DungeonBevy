@@ -1,7 +1,8 @@
 //! A whole chunk, and the marks on it.
 
+use crate::lattice::{STEPS, TOP, point};
 use crate::look::*;
-use crate::vec::{TILE, Vec3, WALL};
+use crate::vec::{TILE, Vec3};
 use crate::{floor, lattice, liquid, masonry};
 use ug_contract::Ground;
 use ug_shape::Shape;
@@ -44,48 +45,76 @@ pub fn chunk(s: &Site, inside: impl Fn(i32, i32) -> bool) -> Parts {
     out
 }
 
-/// What shall be dug: a warm skin with a bright rim and a crossed pick over the block and down its open sides.
+/// What shall be dug: a breath of warm light on the earth itself, which stays visible, a thin glowing rim round all of it, and a
+/// small pick on each tile.
 pub fn marks(s: &Site) -> Shape {
     let mut out = Shape::default();
-    let (skin, rim, cross) = ([1.0, 0.50, 0.10, 0.26], [1.0, 0.72, 0.25, 0.85], [1.0, 0.82, 0.45, 0.80]);
+    let (skin, rim, sign) = ([1.0, 0.66, 0.26, 0.15], [1.0, 0.80, 0.42, 0.95], [1.0, 0.90, 0.66, 0.80]);
+    let faint = |by: f32| [rim[0], rim[1] * 0.9, rim[2] * 0.8, by];
     for z in s.z..s.z + CHUNK {
         for x in s.x..s.x + CHUNK {
             let spot = s.at(x, z);
             if !spot.marked || !spot.solid() {
                 continue;
             }
-            let high = WALL + 0.24;
-            let corner = Vec3::new(x as f32 * TILE, high, z as f32 * TILE);
-            let mut flat = |a: (f32, f32), b: (f32, f32), up: f32, c| {
-                let at = |x: f32, z: f32| corner + Vec3::new(x, up, z);
-                out.quad([at(a.0, a.1), at(a.0, b.1), at(b.0, b.1), at(b.0, a.1)], c);
-            };
-            flat((0.0, 0.0), (TILE, TILE), 0.0, skin);
-            for side in &SIDES {
-                let beside = s.at(x + side.to.0, z + side.to.1);
-                if !(beside.marked && beside.solid()) {
-                    // On an open side it reaches out to meet the skin that hangs down there.
-                    let (e, out) = (side.right() * TILE, if beside.solid() { 0.0 } else { 0.2 });
-                    let o = side.origin(0, 0) + side.out() * out;
-                    let far = side.origin(0, 0) + e - side.out() * 0.13;
-                    flat((o.x.min(far.x), o.z.min(far.z)), (o.x.max(far.x), o.z.max(far.z)), 0.01, rim);
+            let wall = spot.ground == Ground::Wall;
+            let lift = Vec3::Y * if wall { 0.10 } else { 0.05 };
+            let top = |a: i32, b: i32| point(s, a, TOP, b) + lift;
+            let (ax, az) = (x * STEPS, z * STEPS);
+            for i in 0..STEPS {
+                for j in 0..STEPS {
+                    let (a, b) = (ax + i, az + j);
+                    out.quad([top(a, b), top(a, b + 1), top(a + 1, b + 1), top(a + 1, b)], skin);
                 }
             }
-            for (a, b) in
-                [(Vec3::new(-0.42, 0.0, -0.42), Vec3::new(0.42, 0.0, 0.42)), (Vec3::new(0.42, 0.0, -0.42), Vec3::new(-0.42, 0.0, 0.42))]
-            {
-                let wide = (b - a).cross(Vec3::Y).normalize() * 0.07;
-                let m = corner + Vec3::new(TILE / 2.0, 0.02, TILE / 2.0);
-                out.quad([m + a - wide, m + b - wide, m + b + wide, m + a + wide], cross);
+            for side in &SIDES {
+                let beside = s.at(x + side.to.0, z + side.to.1);
+                if beside.marked && beside.solid() {
+                    continue;
+                }
+                let (sx, sz) = ((x + side.start.0) * STEPS, (z + side.start.1) * STEPS);
+                // Points of the net: `k` along the edge, `m` into the tile.
+                let net = |k: i32, m: i32| (sx + side.along.0 * k - side.to.0 * m, sz + side.along.1 * k - side.to.1 * m);
+                let on = |k: i32, m: i32| {
+                    let (a, b) = net(k, m);
+                    top(a, b) + Vec3::Y * 0.02
+                };
+                for k in 0..STEPS {
+                    let (a, b, c, d) = (on(k, 0), on(k + 1, 0), on(k + 1, 1), on(k, 1));
+                    let (e, f) = (b.lerp(c, 0.15), a.lerp(d, 0.15));
+                    out.quad([a, b, e, f], rim);
+                    out.quad_of([f, e, c, d], [faint(0.42), faint(0.42), faint(0.0), faint(0.0)]);
+                }
+                if beside.solid() {
+                    continue;
+                }
+                let off = side.out() * if wall { 0.17 } else { 0.05 };
+                let down = |k: i32, row: usize| {
+                    let (a, b) = net(k, 0);
+                    point(s, a, row, b) + off
+                };
+                for k in 0..STEPS {
+                    for row in 0..TOP {
+                        let ink = |row: usize| [skin[0], skin[1], skin[2], 0.03 + 0.17 * row as f32 / TOP as f32];
+                        let (low, high) = (ink(row), ink(row + 1));
+                        out.quad_of([down(k, row), down(k + 1, row), down(k + 1, row + 1), down(k, row + 1)], [low, low, high, high]);
+                    }
+                    // The lip between the side and the top.
+                    out.quad([down(k, TOP), down(k + 1, TOP), on(k + 1, 0), on(k, 0)], rim);
+                }
             }
-            for side in SIDES.iter().filter(|side| !s.solid(x + side.to.0, z + side.to.1)) {
-                let (o, e, n) = (side.origin(x, z), side.right() * TILE, side.out() * 0.2);
-                let row = |y: f32| [o + n + Vec3::Y * y, o + e + n + Vec3::Y * y];
-                let ([a, b], [c, d], [f, g]) = (row(0.05), row(high - 0.13), row(high));
-                let faint = [skin[0], skin[1], skin[2], 0.03];
-                out.quad_of([a, b, d, c], [faint, faint, skin, skin]);
-                out.quad([c, d, g, f], rim);
-            }
+            let half = STEPS / 2;
+            let high = (-1..=1).flat_map(|a| (-1..=1).map(move |b| (a, b))).map(|(a, b)| top(ax + half + a, az + half + b).y).fold(0.0, f32::max);
+            let middle = Vec3::new((x as f32 + 0.5) * TILE, high + 0.04, (z as f32 + 0.5) * TILE);
+            let mut stroke = |a: (f32, f32), b: (f32, f32), wide: (f32, f32)| {
+                let (a, b) = (Vec3::new(a.0, 0.0, a.1), Vec3::new(b.0, 0.0, b.1));
+                let across = (b - a).cross(Vec3::Y).normalize_or_zero();
+                let p = [a - across * wide.0, b - across * wide.1, b + across * wide.1, a + across * wide.0];
+                out.quad(p.map(|p| middle + p), sign);
+            };
+            stroke((-0.26, 0.28), (0.13, -0.14), (0.035, 0.03));
+            stroke((-0.16, -0.30), (0.17, -0.17), (0.008, 0.06));
+            stroke((0.17, -0.17), (0.31, 0.15), (0.06, 0.008));
         }
     }
     out

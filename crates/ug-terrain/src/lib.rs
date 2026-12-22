@@ -38,7 +38,7 @@ impl Plugin for TerrainPlugin {
             .init_resource::<chunks::Sheet>()
             .insert_resource(mood::fill())
             .add_systems(Startup, (paint::mix_paints, light::hang, mood::moon))
-            .add_systems(Update, (chunks::draw, chunks::town_map, paint::flow, mood::dress, mood::haze).chain().in_set(Show::World))
+            .add_systems(Update, (chunks::draw, chunks::town_map, paint::flow, paint::burn, mood::dress, mood::sky, mood::haze).chain().in_set(Show::World))
             .add_systems(Update, (light::beat, light::lend, light::shine, light::lantern).chain().in_set(Show::World));
     }
 }

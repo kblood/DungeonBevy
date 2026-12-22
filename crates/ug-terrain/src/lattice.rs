@@ -12,7 +12,7 @@ use ug_shape::{Ink, Shape, ink, shade};
 /// Steps of the net along a tile, and rows up a wall.
 pub const STEPS: i32 = 4;
 const STEP: f32 = TILE / STEPS as f32;
-const TOP: usize = 5;
+pub const TOP: usize = 5;
 const ROWS: [f32; TOP + 1] = [0.0, 0.46, 0.98, 1.46, 1.96, WALL];
 /// How far each row lies back from the edge: the layers of the earth stand out in turn. The lowest never lies back.
 const BACK: [f32; TOP + 1] = [-0.05, 0.05, -0.02, 0.09, 0.02, 0.17];
@@ -103,19 +103,30 @@ pub fn point(s: &Site, ix: i32, row: usize, iz: i32) -> Vec3 {
     p
 }
 
+/// Earth from above.
+const TURF: u32 = 0xA8744A;
 const EARTH: [u32; TOP] = [0x6B4632, 0x9C6239, 0xB87B46, 0x8E5B39, 0xCB9150];
 /// Ochre layers give a seam away before one sees the nuggets.
 const ORE: [u32; TOP] = [0x6B4632, 0xC48A32, 0xB0713F, 0xD6A03C, 0xCB9150];
 const ROCK: [u32; TOP] = [0x474B5D, 0x5D6379, 0x6D758E, 0x595F76, 0x818AA4];
+/// Gems grow in dark violet slate.
+const SLATE: [u32; TOP] = [0x3E3A58, 0x544E78, 0x655E90, 0x4D4870, 0x7A72A8];
+
+/// Where the gold runs through its rock, 0 to 1: bands that wander on over the borders of tiles.
+pub fn vein(x: f32, z: f32) -> f32 {
+    let bend = (x * 0.9 + 1.7 * (z * 0.55).sin()).sin() * 0.9 + (z * 1.3 - x * 0.35).sin() * 0.6;
+    let line = |v: f32| 1.0 - v.sin().abs();
+    smooth(0.42, 0.82, line(x * 0.95 + z * 0.6 + bend).max(line(z * 1.05 - x * 0.5 + 2.0 + bend * 0.8)))
+}
 
 /// The rows of a wall are dark below and light at the rim.
 pub fn row_shade(y: f32) -> f32 {
-    0.4 + 0.72 * smooth(-0.3, 2.3, y)
+    0.62 + 0.46 * smooth(-0.3, 2.3, y)
 }
 fn wall_ink(s: &Site, ix: i32, row: usize, iz: i32, p: Vec3, c: Ink) -> Ink {
     let a = around(s, ix, iz);
     let corner = match (a.tiles, a.solid) {
-        (4, 3) => 0.5,
+        (4, 3) => 0.68,
         (4, 1) => 1.2,
         _ => 1.0,
     };
@@ -126,7 +137,7 @@ fn wall_ink(s: &Site, ix: i32, row: usize, iz: i32, p: Vec3, c: Ink) -> Ink {
 /// The colour of the top of solid ground: light at the edge of a room, dark behind it, so that rooms stand out.
 pub fn top_shade(s: &Site, p: Vec3) -> f32 {
     let d = s.far(p, |spot| !spot.solid());
-    0.13 + 0.62 * (1.0 - smooth(0.0, 0.85, d))
+    0.50 + 0.38 * (1.0 - smooth(0.0, 0.9, d))
 }
 
 /// Sides and top of a solid tile that nobody fortified.
@@ -135,11 +146,12 @@ pub fn solid(s: &Site, x: i32, z: i32, into: &mut Shape) {
     let layers = match ground {
         Ground::Rock => ROCK,
         Ground::Gold => ORE,
+        Ground::Gems => SLATE,
         _ => EARTH,
     };
     if s.plain(x, z) {
         let at = |a: i32, b: i32| Vec3::new((x + a) as f32 * TILE, WALL, (z + b) as f32 * TILE);
-        into.quad([at(0, 0), at(0, 1), at(1, 1), at(1, 0)], DARK);
+        into.quad([at(0, 0), at(0, 1), at(1, 1), at(1, 0)], unseen(ink(TURF)));
         return;
     }
     for side in SIDES.iter().filter(|side| !s.solid(x + side.to.0, z + side.to.1)) {
@@ -161,15 +173,18 @@ pub fn solid(s: &Site, x: i32, z: i32, into: &mut Shape) {
     }
     let base = ink(match ground {
         Ground::Rock => 0x6D7690,
-        Ground::Gold => 0xD19A3C,
-        _ => 0xAD7848,
+        Ground::Gold => 0x7E5A3E,
+        Ground::Gems => 0x5F5888,
+        _ => TURF,
     });
+    let ore = ink(0xF7B733);
     for i in 0..STEPS {
         for j in 0..STEPS {
             let (a, b) = (x * STEPS + i, z * STEPS + j);
             let c = shade(base, 0.8 + 0.4 * hash(a, 77, b));
             let p = [(a, b), (a, b + 1), (a + 1, b + 1), (a + 1, b)].map(|(a, b)| point(s, a, TOP, b));
-            into.quad_of(p, p.map(|p| s.seen(p, c, top_shade(s, p))));
+            let ink_of = |p: Vec3| if ground == Ground::Gold { mix(c, ore, 0.85 * vein(p.x, p.z)) } else { c };
+            into.quad_of(p, p.map(|p| s.seen(p, ink_of(p), top_shade(s, p) * if ground == Ground::Gold { 1.25 } else { 1.0 })));
         }
     }
 }
@@ -252,12 +267,14 @@ pub fn dress(s: &Site, x: i32, z: i32, out: &mut Parts) {
     let r = |k: i32| hash(x, 300 + k, z);
     let top = |a: f32, b: f32| middle + Vec3::new(a, WALL + 0.02, b);
     if ground == Ground::Gold {
-        let turn = r(0) * 3.0;
-        for i in 0..13 {
-            let t = (i as f32 / 12.0 - 0.5) * 1.8;
-            let bend = (t * 2.4 + r(1) * 5.0).sin() * 0.35 + (r(i + 10) - 0.5) * 0.3;
-            let at = top(t * turn.cos() - bend * turn.sin(), t * turn.sin() + bend * turn.cos());
-            bits::gold(out, at, 0.08 + 0.12 * r(i + 30), x * 53 + z * 17 + i, s.sight(at) * 0.8);
+        // Lumps half in the rock, only where a vein runs.
+        for i in 0..26 {
+            let at = top((r(i + 10) - 0.5) * 1.9, (r(i + 40) - 0.5) * 1.9);
+            let rich = vein(at.x, at.z);
+            if rich > 0.45 {
+                let size = (0.08 + 0.15 * r(i + 70)) * (0.6 + 0.4 * rich);
+                bits::gold(out, at - Vec3::Y * 0.03, size, x * 53 + z * 17 + i, s.sight(at));
+            }
         }
     }
     if ground == Ground::Gems {
@@ -266,7 +283,7 @@ pub fn dress(s: &Site, x: i32, z: i32, out: &mut Parts) {
             let lean = Vec3::new(a * 0.5, 1.0, b * 0.5).normalize();
             bits::crystal(&mut out.glow, top(a, b) - Vec3::Y * 0.1, lean, 0.35 + 0.55 * r(i + 30), 0.13, x + z + i);
         }
-        out.lamps.push(LampAt { at: middle + Vec3::Y * 2.9, ink: ink(0x9FD8FF), reach: 6.5, power: 0.75, flicker: 0.12 });
+        out.lamps.push(LampAt { at: middle + Vec3::Y * 2.9, ink: ink(0x9FD8FF), reach: 6.5, power: 0.75, flicker: 0.12, flame: None });
     }
 }
 
