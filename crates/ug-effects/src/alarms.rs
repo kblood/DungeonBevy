@@ -62,9 +62,9 @@ pub fn core_lost(p: &mut Pool, at: Vec3) {
             pull: 1.6,
             age: -0.35,
             life: r.within(1.5, 4.0),
-            size: r.within(0.07, 0.2),
-            grow: 0.03,
-            ink: hot(c, 2.2),
+            size: r.within(0.03, 0.08),
+            grow: 0.02,
+            ink: hot(c, 2.0),
             end: EMBER,
             ..Bit::default()
         }

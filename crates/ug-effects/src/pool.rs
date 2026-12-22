@@ -47,6 +47,8 @@ pub enum Form {
     Soft,
     /// A tongue of fire that points where it goes.
     Flame,
+    /// Something wet: round in front, drawn out behind.
+    Drop,
     /// Drawn out along its way.
     Streak,
     /// Four long points.

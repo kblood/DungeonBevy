@@ -149,7 +149,7 @@ pub fn ribbon(s: &mut Shape, points: &[Vec3], eye: Vec3, width: impl Fn(f32) -> 
     let rows = (0..=last).map(|i| {
         let (p, t) = (points[i], i as f32 / last as f32);
         let along = points[(i + 1).min(last)] - points[i.saturating_sub(1)];
-        let side = along.cross(eye - p).normalize_or_zero() * width(t);
+        let side = along.cross(eye - p).normalize_or_zero() * width(t).max(eye.distance(p) * 0.0013);
         let c = ink(t);
         [(p - side, clear(c)), (p, c), (p + side, clear(c))]
     });
@@ -206,7 +206,7 @@ pub fn bit(b: &Bit, to: &mut Brush) {
     match b.form {
         Form::Soft if size < 0.07 => blob(s, at, x * size, y * size, 6, c, clear(c)),
         Form::Soft => {
-            let sides = if fine || size > 0.4 { 11 } else { 8 };
+            let sides = if size > 0.4 { 14 } else if fine || size > 0.18 { 11 } else { 8 };
             if b.add {
                 glow(s, at, x * size, y * size, sides, c);
             } else {
@@ -221,6 +221,16 @@ pub fn bit(b: &Bit, to: &mut Brush) {
             let bend = side * (b.turn * 3.0).sin() * 0.35;
             tongue(s, at, side * size, way * size, bend * size, c, 0.55);
             tongue(s, at - way * size * 0.15, side * size * 0.5, way * size * 0.55, bend * size * 0.5, pale(shade(c, 1.5), 0.35), 0.8);
+        }
+        Form::Drop => {
+            // Round in front, the rest is drawn out behind it; wet, so the lamps above show in it.
+            let flat = b.go - to_eye * b.go.dot(to_eye);
+            let back = -flat.normalize_or(-up);
+            let side = back.cross(to_eye).normalize_or(right);
+            tongue(s, at, side * size * 1.5, back * size * 1.2, Vec3::ZERO, thin(shade(c, 0.4), c[3]), 1.0);
+            tongue(s, at, side * size * 1.1, back * size * 0.9, Vec3::ZERO, c, 0.9);
+            let shine = pale(shade(c, 1.6), 0.5);
+            blob(s, at + (up - right * 0.7) * size * 0.32, right * size * 0.26, up * size * 0.2, 6, shine, clear(shine));
         }
         Form::Streak => {
             let way = b.go.normalize_or(up);

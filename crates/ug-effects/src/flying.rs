@@ -175,9 +175,8 @@ pub fn tail(p: &mut Pool, l: &Look, at: Vec3, go: Vec3) {
         }
         // Drops, wax, ink, bottles, balls of thread.
         _ => {
-            dot(Form::Soft, 0.34, thin(shade(c, 0.45), 1.0), false, 0.0);
-            dot(Form::Soft, 0.24, thin(shade(c, 0.9), 1.0), false, 0.0);
-            dot(Form::Soft, 0.42, thin(hot(c, 0.8), 0.4), true, 0.0);
+            dot(Form::Drop, 0.2, thin(shade(c, 0.9), 1.0), false, 0.0);
+            dot(Form::Soft, 0.4, thin(hot(c, 0.8), 0.25), true, 0.0);
             (26.0, 0.09, thin(hot(c, 0.9), 0.8))
         }
     };

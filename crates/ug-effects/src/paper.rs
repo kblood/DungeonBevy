@@ -54,9 +54,9 @@ fn smooth(t: f32) -> f32 {
     t * t * (3.0 - 2.0 * t)
 }
 
-const SHEET: Ink = [0.78, 0.56, 0.31, 1.0];
-const BROWN: Ink = [0.13, 0.055, 0.02, 1.0];
-const RED: Ink = [0.62, 0.035, 0.02, 1.0];
+const SHEET: Ink = [0.56, 0.38, 0.19, 1.0];
+const BROWN: Ink = [0.07, 0.027, 0.01, 1.0];
+const RED: Ink = [0.55, 0.018, 0.012, 1.0];
 
 /// `before`: the place before the camera, `half`: half the height of the paper there.
 pub fn paper(p: &Paper, before: Vec3, half: f32, pool: &mut Pool, to: &mut Brush) {
@@ -72,21 +72,23 @@ pub fn paper(p: &Paper, before: Vec3, half: f32, pool: &mut Pool, to: &mut Brush
     let s = &mut to.ghost;
     let shadow = [0.0, 0.0, 0.0, 0.35];
     blob(s, at - y * 0.12 - near * 0.05, x * wide * 1.35, y * 1.5, 16, shadow, clear(shadow));
-    for i in 0..12 {
-        let (a, b) = (i as f32 / 6.0 - 1.0, (i as f32 + 1.0) / 6.0 - 1.0);
-        // Torn a little at the top and the bottom.
-        let torn = |i: i32| if i % 2 == 0 { 1.0 } else { 0.95 };
-        let tone = |u: f32| shade(SHEET, 0.8 + 0.25 * (u * 3.0 + p.age * 2.4).cos());
-        let (dark, light) = (shade(tone(a), 0.72), tone(a));
-        band(s, [(-torn(i), dark), (-0.82, light), (0.82, light), (torn(i), dark)].map(|(v, c)| [(place(a, v), c), (place(b, v), c)]));
-    }
+    let rows = (0..=26).map(|i| {
+        let u = i as f32 / 13.0 - 1.0;
+        // Torn a little at the top and the bottom, stained towards the edges.
+        let torn = |k: f32| 0.97 + 0.03 * (k * 2.3).sin() + 0.012 * (k * 7.1).sin();
+        let light = shade(SHEET, (0.86 + 0.22 * (u * 3.0 + p.age * 2.4).cos()) * (1.0 - 0.3 * u.powi(6)));
+        let (low, high) = (torn(i as f32), torn(i as f32 + 40.0));
+        [(-low, shade(light, 0.45)), (-0.9, shade(light, 0.8)), (-0.72, light), (0.72, light), (0.9, shade(light, 0.8)), (high, shade(light, 0.45))]
+            .map(|(v, c)| (place(u, v), c))
+    });
+    band(s, rows);
     let drawn = ((p.age - UP - 0.5) / 1.9).clamp(0.0, 1.0);
     let many = (p.spots.len() as f32 * drawn) as usize;
     let lift = near * tall * 0.015;
     let half_square = p.square * 0.5;
     for &(u, v, what) in p.spots.iter().take(many) {
         let c = match what {
-            Spot::Floor => [0.4, 0.22, 0.09, 1.0],
+            Spot::Floor => [0.25, 0.125, 0.045, 1.0],
             Spot::Room => BROWN,
             Spot::Danger | Spot::Ember => RED,
         };
@@ -100,8 +102,8 @@ pub fn paper(p: &Paper, before: Vec3, half: f32, pool: &mut Pool, to: &mut Brush
         for (a, b, part) in [(-1.0, 1.0, cross * 2.0), (1.0, 1.0, cross * 2.0 - 1.0)] {
             let part = part.clamp(0.0, 1.0);
             let end = (a - 2.0 * a * part, b - 2.0 * b * part);
-            let (f, g) = (place(u + a * 0.1, v + b * 0.13) + lift * 2.0, place(u + end.0 * 0.1, v + end.1 * 0.13) + lift * 2.0);
-            let side = (x * b + y * a).normalize_or_zero() * tall * 0.035;
+            let (f, g) = (place(u + a * 0.12, v + b * 0.16) + lift * 2.0, place(u + end.0 * 0.12, v + end.1 * 0.16) + lift * 2.0);
+            let side = (x * b - y * a).normalize_or_zero() * tall * 0.035;
             face(s, [f - side, f + side, g + side, g - side], [RED; 4]);
         }
     }
@@ -140,7 +142,7 @@ pub fn paper(p: &Paper, before: Vec3, half: f32, pool: &mut Pool, to: &mut Brush
         end: [1.6, 0.5, 0.1, 0.0],
         ..Bit::default()
     });
-    blob(&mut to.spark, at, x * wide * 1.5, y * 1.7, 18, [0.9, 0.55, 0.18, 0.14], [0.9, 0.55, 0.18, 0.0]);
+    blob(&mut to.spark, at, x * wide * 1.5, y * 1.7, 24, [0.9, 0.55, 0.18, 0.05], [0.9, 0.55, 0.18, 0.0]);
 }
 
 /// Rows of three dots, from the top.

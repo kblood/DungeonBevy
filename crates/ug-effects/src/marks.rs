@@ -27,12 +27,12 @@ pub fn mark(m: &Mark, now: f32, to: &mut Brush) {
     match m.sign {
         Sign::Ring(thick) => {
             let c = thin(m.ink, m.ink[3] * (1.0 - t).powf(1.3));
-            ring(to.on(m.add), floor, m.size * ease(t), thick * (1.0 - 0.5 * t), sides, c);
+            hoop(to, m.add, floor, m.size * ease(t), thick * (1.0 - 0.5 * t), sides, c);
         }
         Sign::Close => {
             let c = thin(m.ink, m.ink[3] * (t * 1.6).min(1.0) * ((1.0 - t) * 6.0).min(1.0));
             let r = m.size * (1.0 + 0.3 * (1.0 - ease(t)));
-            ring(to.on(m.add), floor, r, 0.07, sides, c);
+            hoop(to, m.add, floor, r, 0.07, sides, c);
             // Four marks run in from outside.
             for i in 0..4 {
                 let (out, across) = (ahead(m.turn + i as f32 * PI / 2.0 + 0.8), ahead(m.turn + i as f32 * PI / 2.0 + 0.8 + PI / 2.0));
@@ -109,6 +109,12 @@ pub fn mark(m: &Mark, now: f32, to: &mut Brush) {
         }
         Sign::Number { value, plus } => crate::paper::number(m, value, plus, t, to),
     }
+}
+
+/// A ring on the floor that never gets thinner than the picture can show: from far away it would break into dots.
+fn hoop(to: &mut Brush, add: bool, at: Vec3, r: f32, thick: f32, sides: u32, c: Ink) {
+    let least = to.eye.distance(at) * 0.0075 / r.max(0.05);
+    ring(to.on(add), at, r, thick.max(least).min(0.9), sides, c);
 }
 
 /// A ring that stands anywhere in space, by its two half axes.
@@ -248,9 +254,9 @@ fn sun(m: &Mark, floor: Vec3, t: f32, now: f32, to: &mut Brush) {
     let c = thin(m.ink, m.ink[3] * (t * 8.0).min(1.0) * (1.0 - t * t));
     let r = m.size * ease(t * 3.0);
     let sides = if to.fine { 48 } else { 28 };
+    hoop(to, m.add, floor, r, 0.08, sides, c);
+    hoop(to, m.add, floor, r * 0.62, 0.1, sides, c);
     let s = to.on(m.add);
-    ring(s, floor, r, 0.08, sides, c);
-    ring(s, floor, r * 0.62, 0.1, sides, c);
     glow(s, floor, Vec3::X * r, Vec3::Z * r, 20, thin(c, c[3] * 0.3));
     for i in 0..12 {
         let a = i as f32 / 12.0 * TAU + now * 0.5;
@@ -273,7 +279,7 @@ fn cracks(m: &Mark, floor: Vec3, t: f32, to: &mut Brush) {
             a += rand.both() * 0.45;
             points[k] = points[k - 1] + ahead(a) * grown * far / 5.0;
         }
-        for (add, wide, c) in [(false, 0.1, [0.01, 0.008, 0.012, 0.8 * fade]), (true, 0.035, thin(m.ink, m.ink[3] * fade * fade * fade))] {
+        for (add, wide, c) in [(false, 0.1, [0.01, 0.008, 0.012, 0.8 * fade]), (true, 0.035f32.max(to.eye.distance(floor) * 0.0022), thin(m.ink, m.ink[3] * fade * fade * fade))] {
             let rows = (0..6).map(|k| {
                 let side = (points[k.max(1)] - points[k.max(1) - 1]).cross(Vec3::Y).normalize_or_zero() * wide * (1.0 - k as f32 / 5.5);
                 let up = Vec3::Y * if add { 0.012 } else { 0.0 };
