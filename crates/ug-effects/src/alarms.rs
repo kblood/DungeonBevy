@@ -27,7 +27,7 @@ pub fn door_broken(p: &mut Pool, at: Vec3) {
 pub fn core_hit(p: &mut Pool, at: Vec3, shake: f32) {
     let c = hex(0xFF5A1C);
     for i in 0..2 {
-        p.mark(Mark { sign: Sign::Ring(0.25), at, size: 4.6, ink: hot(c, 1.8), age: -0.12 * i as f32, life: 0.6, ..Mark::default() });
+        p.mark(Mark { sign: Sign::Ring(0.05), at, size: 3.4 + 1.2 * i as f32, ink: hot(c, 1.6), age: -0.1 * i as f32, life: 0.5, ..Mark::default() });
     }
     p.mark(Mark { sign: Sign::Bubble, at: at + Vec3::Y * 1.7, size: 2.3, ink: thin(hot(c, 1.6), 0.7), life: 0.35, ..Mark::default() });
     sparks(p, at + Vec3::Y * 2.0, Vec3::Y, c, 30.0, 6.0);

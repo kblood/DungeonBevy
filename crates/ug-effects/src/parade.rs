@@ -1,13 +1,13 @@
 //! All effects side by side at one chosen moment, for pictures: nobody plays, nothing runs, each frame builds the same moment anew.
 //! Automatic runs only (`--shots fx:<page>:<hundredths of a second after the hit>`, see `src/play.rs` of the program).
 
-use crate::{areas, basics::*, breath, draw, flying, happenings as h, hits, hits::Blow, looks::*, pool::*, spells, stage::Effects};
+use crate::{areas, basics::*, breath, draw, flying, happenings as h, hits, hits::Blow, looks::*, paper::*, pool::*, spells, stage::Effects};
 use bevy::prelude::*;
 use std::f32::consts::PI;
 use ug_contract::{Act, AttackKind, CreatureId, SpellKind, Status, TrapKind};
 use ug_shape::Shape;
 
-/// Page and hundredths of a second after the hit. Pages 0 to 5: the attacks, two creatures a row; 6: spells; 7: all else.
+/// Page and hundredths of a second after the hit. Pages 0 to 5: the attacks, two creatures a row; 6: spells; 7: all else; 8: the map that a hero takes home.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct Parade(pub Option<(u8, i16)>);
 
@@ -36,6 +36,7 @@ fn grid(page: u8) -> (usize, usize, Vec2) {
     match page {
         6 => (4, 3, Vec2::new(11.0, 9.0)),
         7 => (6, 5, Vec2::new(6.4, 5.0)),
+        8 => (3, 2, Vec2::new(4.0, 4.0)),
         _ => (6, PER / 6, Vec2::new(5.8, 5.0)),
     }
 }
@@ -56,9 +57,14 @@ pub(crate) fn show(parade: Option<Res<Parade>>, mut was: Local<bool>, mut fx: Re
         return;
     }
     *was = now.is_some();
-    let Effects { pool: p, looks, .. } = &mut *fx;
+    let Effects { pool: p, looks, papers, .. } = &mut *fx;
     p.clear();
+    papers.clear();
     let Some((page, moment)) = now else { return };
+    if page == 8 {
+        papers.push(sheet(f32::from(moment) / 100.0));
+        return;
+    }
     let (columns, rows, _) = grid(page);
     let (rich, most) = (p.rich, p.most);
     (p.rand, p.most, p.now) = (Rand(77), 30_000, 1.0);
@@ -83,6 +89,27 @@ pub(crate) fn show(parade: Option<Res<Parade>>, mut was: Local<bool>, mut fx: Re
     }
     (p.rich, p.most) = (rich, most);
     p.shakes.clear();
+}
+
+/// A made-up dungeon: a hall with an Ember, corridors and rooms.
+fn sheet(age: f32) -> Paper {
+    let square = 0.085;
+    let mut spots = Vec::new();
+    for y in -8..=8i32 {
+        for x in -9..=9i32 {
+            let what = match (x, y) {
+                (3, 2) => Spot::Ember,
+                (1..=5, 0..=4) => Spot::Room,
+                (-6..=-3, 3..=6) | (-7..=-4, -6..=-3) => Spot::Room,
+                (-1, -8..=6) | (-7..=1, 1) | (-3..=6, -4) => Spot::Floor,
+                (6..=7, -5..=-3) => Spot::Danger,
+                _ => continue,
+            };
+            spots.push((x as f32 * square / 1.35, y as f32 * square, what));
+        }
+    }
+    let tiles = spots.len() as u32;
+    Paper { from: PLACE, age, spots, square, tiles, calm: false }
 }
 
 /// One attack as the game sends it: `t` is 0 when the first blow hits.

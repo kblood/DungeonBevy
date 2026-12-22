@@ -20,15 +20,14 @@ pub fn hear(game: Res<Game>, mode: Res<Mode>, rig: Res<Rig>, options: Res<Option
 /// Things that were put off.
 fn cues(fx: &mut Effects, stage: &Stage, bones: &Bones) {
     let dt = fx.pool.dt;
-    let mut due = Vec::new();
-    fx.later.retain_mut(|(wait, cue)| {
+    let mut i = 0;
+    while let Some((wait, _)) = fx.later.get_mut(i) {
         *wait -= dt;
-        if *wait <= 0.0 {
-            due.push(*cue);
+        if *wait > 0.0 {
+            i += 1;
+            continue;
         }
-        *wait > 0.0
-    });
-    for cue in due {
+        let (_, cue) = fx.later.swap_remove(i);
         // A blow that was broken off is not shown.
         let still = |id: CreatureId, slot: Slot| stage.who(id).is_some_and(|c| c.fight.blow.is_some_and(|b| b.slot == slot));
         let (id, slot, nr) = match cue {

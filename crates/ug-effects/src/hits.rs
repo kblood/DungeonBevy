@@ -44,7 +44,9 @@ impl Blow {
 pub fn swing(p: &mut Pool, l: &Look, b: &Blow) {
     let base = Mark { at: b.chest(), turn: b.turn, ink: thin(hot(l.ink, 1.6), 0.9), life: 0.2, ..Mark::default() };
     let other = if b.nr.is_multiple_of(2) { 1.0 } else { -1.0 };
-    let size = l.reach + 0.55;
+    // The blade goes through whom it meets, not past him.
+    let far = Vec3::new(b.aim.x - b.feet.x, 0.0, b.aim.z - b.feet.z).length();
+    let size = (far + 0.3).clamp(0.9, l.reach.max(0.4) + 0.55);
     match l.way {
         Way::Smash => p.mark(Mark { sign: Sign::Arc { from: 2.3, sweep: -2.5, tilt: PI / 2.0 }, size, life: 0.22, ..base }),
         Way::Stab => p.mark(Mark { sign: Sign::Thrust, size, ..base }),

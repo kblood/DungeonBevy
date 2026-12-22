@@ -82,11 +82,14 @@ pub fn mark(m: &Mark, now: f32, to: &mut Brush) {
                     continue;
                 }
                 let (r, c) = (m.size * (0.15 + 0.85 * u), thin(m.ink, m.ink[3] * (1.0 - u)));
-                let rows = (0..=12).map(|k| {
-                    let a = m.turn + wide * (k as f32 / 6.0 - 1.0);
-                    let edge = 1.0 - (k as f32 / 6.0 - 1.0).powi(4);
+                let half = if wide > 1.5 { 24 } else { 7 };
+                let rows = (0..=half * 2).map(|k| {
+                    let side = k as f32 / half as f32 - 1.0;
+                    let a = m.turn + wide * side;
+                    // All the way round there is no end to fade towards.
+                    let edge = if wide > 3.0 { 1.0 } else { 1.0 - side.powi(4) };
                     let p = m.at + ahead(a) * r;
-                    [(p - ahead(a) * 0.22, clear(c)), (p, thin(c, c[3] * edge)), (p + ahead(a) * 0.03 + Vec3::Y * 0.12 * u, clear(c))]
+                    [(p - ahead(a) * 0.15, clear(c)), (p, thin(c, c[3] * edge)), (p + ahead(a) * 0.02 + Vec3::Y * 0.05 * u, clear(c))]
                 });
                 band(to.on(m.add), rows);
             }
@@ -110,8 +113,8 @@ pub fn mark(m: &Mark, now: f32, to: &mut Brush) {
 
 /// A ring that stands anywhere in space, by its two half axes.
 fn circle(to: &mut Brush, add: bool, at: Vec3, a: Vec3, b: Vec3, thick: f32, c: Ink) {
-    let rows = (0..=18).map(|i| {
-        let (sin, cos) = (i as f32 / 18.0 * TAU).sin_cos();
+    let rows = (0..=26).map(|i| {
+        let (sin, cos) = (i as f32 / 26.0 * TAU).sin_cos();
         let out = a * cos + b * sin;
         [(at + out * (1.0 - thick), clear(c)), (at + out, c), (at + out * (1.0 + thick), clear(c))]
     });
@@ -145,9 +148,10 @@ fn column(m: &Mark, high: f32, t: f32, now: f32, to: &mut Brush) {
     let grown = high * ease(t * 2.5);
     let c = thin(m.ink, m.ink[3] * (1.0 - t).powf(0.7));
     let side = Vec3::new(to.right.x, 0.0, to.right.z).normalize_or(Vec3::X) * m.size * (1.0 - 0.45 * t);
-    let rows = (0..=6).map(|i| {
-        let u = i as f32 / 6.0;
-        let (p, a) = (m.at + Vec3::Y * grown * u, c[3] * (1.0 - u).powf(1.3));
+    let rows = (0..=8).map(|i| {
+        // Soft at the foot too, or the floor would cut it off in a straight line.
+        let u = (i as f32 / 8.0).powi(2);
+        let (p, a) = (m.at + Vec3::Y * grown * u, c[3] * (1.0 - u).powf(1.3) * (i as f32 / 3.0).min(1.0));
         [
             (p - side, clear(c)),
             (p - side * 0.35, thin(c, a * 0.35)),
@@ -160,9 +164,9 @@ fn column(m: &Mark, high: f32, t: f32, now: f32, to: &mut Brush) {
     // Two bands wind round it.
     let eye = to.eye;
     for arm in 0..2 {
-        let mut points = [Vec3::ZERO; 18];
+        let mut points = [Vec3::ZERO; 30];
         for (i, p) in points.iter_mut().enumerate() {
-            let u = i as f32 / 17.0;
+            let u = i as f32 / 29.0;
             let a = u * 7.0 + now * 5.0 + arm as f32 * PI;
             *p = m.at + Vec3::new(a.sin(), 0.0, a.cos()) * m.size * (0.85 - 0.3 * u) + Vec3::Y * grown * u * 0.85;
         }
@@ -184,7 +188,8 @@ fn arc(m: &Mark, [from, sweep, tilt]: [f32; 3], t: f32, c: Ink, to: &mut Brush) 
         let a = from + sweep * (tail + (lead - tail) * u);
         let out = q * Vec3::new(a.sin(), 0.0, a.cos()) * m.size;
         // A thin crescent: nothing at the tail, widest shortly before the edge, sharp at the edge itself.
-        let wide = (0.05 + 0.2 * u) * ((1.0 - u) * 7.0 + 0.12).min(1.0);
+        // A long blade is not a broader one.
+        let wide = (0.05 + 0.2 * u).min((0.05 + 0.25 * u) / m.size) * ((1.0 - u) * 7.0 + 0.12).min(1.0);
         let bright = thin(pale(c, 0.35 + 0.55 * u), c[3] * u * u);
         [
             (m.at + out * (1.0 - wide), clear(c)),
