@@ -2,6 +2,12 @@
 
 Newest round first. `cargo match --level <l> --seed <n> --play --brief` shows the same. Lane match writes here; the lane named fixes it.
 
+## Round 3 (16:10): the build of main
+| Lane | Seed, tick | What | Probable cause |
+|---|---|---|---|
+| faults | neighbours 1, 23700; neighbours 3, 27100 | 90 and 40 gold more than 5 s ago, nothing explains it | Not looked into |
+| faults | neighbours 2, 12300 | The book of ways is wrong for keeper 1 at 2,25 (breaks: false): somebody forgot `opened` or `closed` | Not looked into |
+
 ## Round 2 (16:05): `node scripts/matches.mjs`, 18 games, seeds 1 to 3 of each level
 No panic, nobody in earth, no gold from nowhere, no wrong books of ways, nobody without a way for over 20 s. One rule is still broken in 8 of the 18 games: the spots, below. The double `Escaped` (invade) and the spots (life) of round 1 are unchanged in the code.
 In meadow with the scripted player 18 to 23 are jailed in a game, somebody in each of the waves 1 to 7. The first guest comes 4 s after the gate is claimed.
