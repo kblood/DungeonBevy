@@ -114,7 +114,7 @@ pub fn furnish(map: &Map, room: &Room, me: Keeper, rich: u8) -> Vec<Item> {
     for (nr, at) in knots(&p, me, 0).into_iter().enumerate() {
         between(&mut p, at, nr, owner);
     }
-    if matches!(kind, RoomKind::Larder | RoomKind::Forge) {
+    if matches!(kind, RoomKind::Larder | RoomKind::Forge | RoomKind::Parlour) {
         for (nr, at) in knots(&p, me, 1).into_iter().enumerate() {
             beside(&mut p, at, nr);
         }
@@ -240,6 +240,13 @@ fn knots(p: &Plan, me: Keeper, odd: u8) -> Vec<Vec3> {
 /// Smaller things on the corners in between, for rooms that live from being full.
 fn beside(p: &mut Plan, at: Vec3, nr: usize) {
     let (alt, turn) = ((nr % 4) as u8, nr as f32 * 1.7);
+    if p.room.kind == RoomKind::Parlour {
+        if nr % 8 == 2 {
+            p.put(Item::new(Model::SurpriseBox, at, 0.4));
+            p.put(Item::new(Model::Surprise, at + v(0.0, 0.62, 0.0), 0.4).moves(Motion::Swing(0.2)));
+        }
+        return;
+    }
     let (model, size) = match (p.room.kind, nr % 4) {
         (RoomKind::Larder, 0) => (Model::Roots(alt), 0.8),
         (RoomKind::Larder, 1) => (Model::Crates(2), 0.85),
@@ -301,6 +308,8 @@ fn between(p: &mut Plan, at: Vec3, nr: usize, owner: u8) {
             p.put(Item::new(Model::Record, at + ry(0.5) * v(0.12, 0.86, 0.08), 0.0).moves(Motion::Spin(3.4)));
         }
         RoomKind::Den if nr % 2 == 0 => p.put(candle_light(Item::new(Model::RoundTable(2), at, turn), 1.0)),
+        // Before there is any gold one still sees what the room is for. Later the hoard swallows it.
+        RoomKind::Vault if nr % 3 == 0 => p.put(Item::new(Model::Chest(nr == 0), at, 0.3)),
         // Heaps, coffins and cages fill these.
         _ => {}
     }
@@ -484,10 +493,6 @@ fn alone(p: &mut Plan, t: Tile, nr: usize, few: bool) {
         RoomKind::Study if nr % 4 == 2 => p.put(Item::new(Model::Books(pick(t, 21, 3)), at, a * 6.0)),
         RoomKind::Parlour if nr == 0 && few => tickler(p, at, front),
         RoomKind::Parlour if nr == 1 && few => p.put(Item::new(Model::Forms(1), at, front)),
-        RoomKind::Parlour if nr == 3 || nr > 5 && nr % 6 == 3 => {
-            p.put(Item::new(Model::SurpriseBox, at, 0.4));
-            p.put(Item::new(Model::Surprise, at + v(0.0, 0.62, 0.0), 0.4).moves(Motion::Swing(0.2)));
-        }
         RoomKind::Crypt if nr % 3 == 0 => p.put(Item::new(Model::GreenLamp, at, 0.3).lit(1.3, soul(), 7.0, 1.1, 0.2)),
         RoomKind::Crypt if a < 0.4 => p.put(Item::new(Model::Bones(pick(t, 21, 3)), at, a * 30.0)),
         RoomKind::WebNest if nr % 3 == 1 => p.put(Item::new(Model::Spindle, at, a * 30.0).size(0.9)),
