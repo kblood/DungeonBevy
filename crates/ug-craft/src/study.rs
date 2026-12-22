@@ -11,10 +11,11 @@ pub fn menu() -> impl Iterator<Item = Goods> {
 }
 
 /// The cheapest thing not known yet; doors and traps only when there can be a forge to make them.
+/// What costs no study is known from the start, or the level itself teaches it.
 fn next(craft: &Craft, rules: &Rules) -> Option<Goods> {
     let forge = craft.knows.contains(&Goods::Room(RoomKind::Forge));
     menu()
-        .filter(|g| !craft.knows.contains(g) && (forge || !matches!(g, Goods::Device(_))))
+        .filter(|g| !craft.knows.contains(g) && rules.study(*g) > 0 && (forge || !matches!(g, Goods::Device(_))))
         // What was begun is finished first: the rest counts, not the price.
         .min_by_key(|g| rules.study(*g).saturating_sub(craft.done(*g)))
 }
@@ -29,7 +30,7 @@ pub fn choose(w: &mut World, by: Keeper, what: Goods) {
 pub fn step(w: &mut World, rules: &Rules, labour: &Labour, out: &mut Vec<Event>) {
     for k in players(w) {
         let craft = &mut w.keeper(k).craft;
-        if craft.topic.is_none_or(|t| craft.knows.contains(&t)) {
+        if craft.topic.is_none_or(|t| craft.knows.contains(&t) || rules.study(t) == 0) {
             craft.topic = next(craft, rules);
         }
         let Some(topic) = craft.topic else { continue };

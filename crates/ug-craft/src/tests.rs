@@ -99,6 +99,6 @@ fn study_goes_on_by_itself_and_ends() {
         study::step(&mut w, &rules, &[u32::MAX / 1000; OWNERS], &mut out);
     }
     out.retain(|e| matches!(e, Event::Learned(ME, _)));
-    assert_eq!(out.len(), menu().count());
+    assert_eq!(out.len(), menu().filter(|g| rules.study(*g) > 0).count());
     assert_eq!(w.state(ME).craft.topic, None);
 }

@@ -8,6 +8,7 @@
 mod hints;
 mod household;
 mod kinds;
+mod levels;
 mod menus;
 mod names;
 mod panels;
@@ -26,7 +27,8 @@ pub enum Lang {
 
 /// Key, English, Danish. Sorted by key is not needed.
 type Words = &'static [(&'static str, &'static str, &'static str)];
-const ALL: [Words; 6] = [household::WORDS, kinds::WORDS, menus::WORDS, hints::WORDS, panels::WORDS, thoughts::WORDS];
+const ALL: [Words; 7] =
+    [household::WORDS, kinds::WORDS, levels::WORDS, menus::WORDS, hints::WORDS, panels::WORDS, thoughts::WORDS];
 
 fn find(key: &str) -> Option<&'static (&'static str, &'static str, &'static str)> {
     static BOOK: OnceLock<HashMap<&'static str, &'static (&'static str, &'static str, &'static str)>> = OnceLock::new();
@@ -76,7 +78,7 @@ mod tests {
             Device::Trap(t) => key("trap", t),
         }));
         keys.extend(Fate::ALL.map(|f| key("fate", f)));
-        keys.extend(["meadow", "neighbours", "arena", "showcase"].map(|l| format!("level.{l}")));
+        keys.extend(["cellar", "meadow", "whisper", "bones", "neighbours", "siege", "arena", "showcase"].map(|l| format!("level.{l}")));
         keys.extend(kinds::IDS.map(|k| format!("kind.{k}")));
         for k in &keys {
             assert!(knows(k) && knows(&format!("{k}.about")), "{k}");

@@ -33,6 +33,7 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     for (at, find) in [((24, 43), FindKind::Gold(400)), ((5, 21), FindKind::LevelUp), ((26, 5), FindKind::Worker)] {
         b.cave(at, Some(find));
     }
+    b.sleeper("gloop", 2, (9, 11));
     b.mirror = false;
     b.gate(Tile::new(20, 38), ME);
     b.gate(Tile::new(27, 9), OTHER);
@@ -52,7 +53,7 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     story::hints(&mut w.story, rules);
     let mut ways: Vec<Tile> = (32..=36).map(|y| Tile::new(11, y)).collect();
     ways.extend((11..=15).map(|y| Tile::new(36, y)));
-    story::breach(&mut w.story, rules, &ways);
+    story::breach(&mut w.story, rules.base.first_wave, &ways);
     story::say(&mut w.story, vec![When::After(secs(75))], "hint.rival");
     w
 }

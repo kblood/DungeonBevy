@@ -207,6 +207,7 @@ impl Player {
         {
             dig_to(w, me, &field, gate, out);
         }
+        self.errands(w, core, &field, out);
         if self.sites.len() < self.habits.sites && tick >= self.rests {
             let wish = WISHES.iter().enumerate().find(|(i, (kind, ..))| {
                 !self.done.contains(i)
@@ -243,6 +244,26 @@ impl Player {
         if tick >= self.calls && workers < (5 + open).min(self.habits.workers) && gold > 600 {
             self.calls = tick + secs(20);
             out.push(Order::Cast { spell: SpellKind::CallWorker, at: core, whom: None });
+        }
+    }
+
+    /// What the campaign asks for beyond a good dungeon: rooms of an old one, finds and sleepers.
+    fn errands(&self, w: &World, core: Tile, field: &Field, out: &mut Vec<Order>) {
+        // The town shall see the painted vault and no way on from it.
+        let hush = w.story.level == "whisper" && w.story.raids.is_empty();
+        if hush || w.tick < secs(100) || !matches!(w.story.level.as_str(), "cellar" | "whisper" | "bones" | "siege") {
+            return;
+        }
+        let who = Traveller { keeper: self.me, fireproof: false, breaks: false };
+        let cut_off = |t: Tile| !w.links.joined(&w.map, who, core, t);
+        let rooms = w.rooms.iter().filter(|(_, r)| r.owner == self.me).filter_map(|(_, r)| middle(r));
+        let gates = w.rooms.iter().filter(|(_, r)| r.kind == RoomKind::Gate && r.owner != self.me).filter_map(|(_, r)| middle(r));
+        let finds = w.things.iter().filter(|(_, t)| matches!(t.kind, ThingKind::Find(_))).map(|(_, t)| t.at.tile());
+        let sleepers = w.creatures.iter().filter(|(_, c)| c.keeper == NOBODY).map(|(_, c)| c.tile());
+        let near = |t: &Tile| field.cost[w.map.nr(*t)] < 80;
+        let late = w.tick > secs(200);
+        for t in rooms.chain(gates).chain(finds.chain(sleepers).filter(near).filter(|_| late)).filter(|t| cut_off(*t)) {
+            dig_to(w, self.me, field, t, out);
         }
     }
 
@@ -365,7 +386,14 @@ impl Player {
     fn odds_and_ends(&mut self, w: &World, rules: &Rules, core: Tile, out: &mut Vec<Order>) {
         let state = w.state(self.me);
         let parlour = w.rooms_of(self.me, RoomKind::Parlour).next().is_some();
-        let rule = if parlour { Fate::Persuade } else { Fate::Hold };
+        let bones = w.story.level == "bones";
+        let rule = if bones {
+            Fate::Wither
+        } else if parlour {
+            Fate::Persuade
+        } else {
+            Fate::Hold
+        };
         if self.ruled != Some(rule) {
             self.ruled = Some(rule);
             out.push(Order::CellRule { fate: rule });

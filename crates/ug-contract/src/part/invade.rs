@@ -24,6 +24,12 @@ pub struct Town {
     pub next_in: u32,
     /// The last raid found no way in: the next one brings somebody who digs.
     pub needs_digger: bool,
+    /// Who comes with each wave and at which level, as the level wants it; an empty row or none: as usual.
+    pub cast: Vec<Vec<(KindId, u8)>>,
+    /// Hundredths of the usual number of heroes; 0 is 100. From 130 on they are a level higher.
+    pub force: u16,
+    /// Ticks from wave to wave; 0 is [`BaseRow::waves`].
+    pub between: u32,
 }
 impl Town {
     /// Waves that came and of which nobody is left in the dungeon.

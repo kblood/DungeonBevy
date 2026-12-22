@@ -138,3 +138,53 @@ fn a_find_is_taken_by_who_walks_there_and_told_once() {
     }
     assert_eq!((told, w.asks.arrive.len()), (1, 1));
 }
+
+#[test]
+fn a_sleeper_joins_whoever_reaches_him_and_a_captain_is_followed_to_his_end() {
+    let rules = ug_rules::rules();
+    let mut w = start("cellar", 1, &rules);
+    let (id, at) = w.creatures.iter().find(|(_, c)| c.keeper == NOBODY).map(|(id, c)| (id, c.tile())).unwrap();
+    for _ in 0..40 {
+        tick(&mut w, &rules);
+    }
+    assert_eq!(w.creatures.get(id).unwrap().keeper, NOBODY);
+    w.add_creature(&rules, Arrive { kind: rules.worker(), level: 1, keeper: ME, at });
+    let mut came = 0;
+    for _ in 0..100 {
+        came += tick(&mut w, &rules).iter().filter(|e| matches!(e, Event::Came(who, _) if *who == id)).count();
+    }
+    assert_eq!((w.creatures.get(id).unwrap().keeper, came), (ME, 1));
+
+    // The last level is won over the marshal, wherever he falls, and not before.
+    let mut w = start("siege", 1, &rules);
+    let wave = w.story.raids[0].wave;
+    w.tick = 1000;
+    for earlier in 1..wave {
+        w.town.wave = earlier;
+        for _ in 0..20 {
+            tick(&mut w, &rules);
+        }
+    }
+    w.town.wave = wave;
+    let captain = w.story.raids[0].captain;
+    let who = w.add_creature(&rules, Arrive { kind: captain, level: 3, keeper: HEROES, at: Tile::new(30, 8) });
+    for _ in 0..40 {
+        tick(&mut w, &rules);
+    }
+    assert_eq!((w.story.raids[0].who, w.over), (Some(who), None));
+    w.creatures.get_mut(who).unwrap().driver = Driver::Down;
+    let won = (0..40).any(|_| tick(&mut w, &rules).contains(&Event::Over { winner: ME }));
+    assert!(won);
+}
+
+#[test]
+fn the_difficulty_stands_behind_the_key() {
+    let rules = ug_rules::rules();
+    let [easy, fair, hard] = ["meadow:easy", "meadow", "meadow:hard"].map(|key| {
+        let w = start(key, 1, &rules);
+        assert_eq!((key_of(&w).as_str(), w.story.level.as_str()), (key, "meadow"));
+        (w.town.next_wave, w.state(ME).stock.gold)
+    });
+    assert!(easy.0 > fair.0 && fair.0 > hard.0 && easy.1 > fair.1 && fair.1 > hard.1);
+    assert_eq!((next_chapter("cellar"), next_chapter("siege"), next_chapter("arena")), (Some("meadow"), None, None));
+}

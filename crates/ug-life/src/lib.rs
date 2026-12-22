@@ -41,7 +41,8 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     for id in w.creatures.ids() {
         let second = w.turn_of(id.0, HZ);
         let Some(c) = w.creatures.get_mut(id) else { continue };
-        if c.gone {
+        // Those who belong to nobody sleep until `ug-level` wakes them.
+        if c.gone || c.keeper == NOBODY {
             continue;
         }
         let home = c.home(rules);

@@ -34,9 +34,11 @@ const MORE: [&str; 6] = ["levyman", "greenwarden", "stormreaver", "bellfist", "o
 fn compose(seed: u64, town: &Town) -> Vec<&'static str> {
     let wave = usize::from(town.wave.max(1));
     let nr = if wave <= WAVES.len() { wave - 1 } else { 4 + (wave - 1) % 4 };
-    let mut who = WAVES[nr].to_vec();
+    // A level that names its heroes only gets those who answer the bounty and what the town knows.
+    let named = town.cast.get(wave - 1).map_or(0, Vec::len);
+    let mut who = if named > 0 { Vec::new() } else { WAVES[nr].to_vec() };
     let mut dice = Dice::new(seed ^ (wave as u64).wrapping_mul(0x9E37_79B9));
-    if wave <= 2 && dice.chance(500) {
+    if named == 0 && wave <= 2 && dice.chance(500) {
         who.push("levyman");
     }
     for _ in 0..town.bounty / HEAD {
@@ -54,8 +56,18 @@ fn compose(seed: u64, town: &Town) -> Vec<&'static str> {
     if town.needs_digger && !who.contains(&"powderbeard") {
         who.push("powderbeard");
     }
-    who.truncate(MOST);
+    // Easy games have fewer, hard ones more.
+    let force = if town.force == 0 { 100 } else { usize::from(town.force) };
+    let heads = ((named + who.len()) * force).div_ceil(100).clamp(1, MOST.max(named));
+    while named + who.len() < heads {
+        who.push(dice.pick(&MORE).copied().unwrap_or("levyman"));
+    }
+    who.truncate(heads.saturating_sub(named));
     who
+}
+/// The heroes of the next wave whom the level has named.
+fn named(town: &Town) -> &[(KindId, u8)] {
+    town.cast.get(usize::from(town.wave.max(1)) - 1).map_or(&[], Vec::as_slice)
 }
 
 /// The map pays: in the place of levymen come those who fit what is drawn on it. The party grows no larger by it, but better.
@@ -86,7 +98,7 @@ pub fn next(w: &World) -> Option<(u32, u8)> {
     if w.town.entrance.is_none() || w.town.next_wave == u32::MAX {
         return None;
     }
-    Some((w.town.next_wave.saturating_sub(w.tick), compose(w.seed, &w.town).len() as u8))
+    Some((w.town.next_wave.saturating_sub(w.tick), (named(&w.town).len() + compose(w.seed, &w.town).len()) as u8))
 }
 
 /// Sets out a wave when it is time, and lets its heroes in one by one.
@@ -120,10 +132,12 @@ pub fn come(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
 fn set_out(w: &mut World, rules: &Rules, entrance: Tile, out: &mut Vec<Event>) {
     crate::eyes::count(w);
     let wave = w.town.wave;
+    let more = w.town.bounty / VETERANS + u16::from(w.town.force >= 130);
     let learned = LEVELS.get(usize::from(wave - 1)).copied().unwrap_or(LEVELS[7] + wave.saturating_sub(8) / 2);
-    let level = (learned + w.town.bounty / VETERANS).min(10) as u8;
+    let level = (learned + more).min(10) as u8;
     let who = compose(w.seed, &w.town);
-    let mut heroes: Vec<(KindId, u8)> = who.iter().filter_map(|id| rules.find(id)).map(|k| (k, level)).collect();
+    let mut heroes: Vec<(KindId, u8)> = named(&w.town).iter().map(|(k, l)| (*k, l.saturating_add(more as u8).clamp(1, 10))).collect();
+    heroes.extend(who.iter().filter_map(|id| rules.find(id)).map(|k| (k, level)));
     heroes.reverse();
     let targets: Vec<Keeper> = (0..4).map(Keeper).filter(|k| w.state(*k).plays && w.core(*k).is_some()).collect();
     let against = targets.get(usize::from(wave - 1) % targets.len().max(1)).copied().unwrap_or_default();
@@ -134,7 +148,8 @@ fn set_out(w: &mut World, rules: &Rules, entrance: Tile, out: &mut Vec<Event>) {
     w.town.needs_digger = false;
     w.town.parties.push(Party { wave, against, since: w.tick, ..Party::default() });
     w.town.wave = wave.saturating_add(1);
-    w.town.next_wave = w.tick + rules.base.waves.max(secs(30));
+    let between = if w.town.between > 0 { w.town.between } else { rules.base.waves };
+    w.town.next_wave = w.tick + between.max(secs(30));
 }
 
 /// What a hero has in his pocket; it falls out when he is beaten. So nobody who can still win a fight is ever without gold.

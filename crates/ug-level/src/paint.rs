@@ -67,6 +67,88 @@ impl<'a> Brush<'a> {
             }
         }
     }
+    /// A way from point to point, as wide as said to the south and east. Water and lava stay what they are when a way crosses them.
+    pub fn way(&mut self, points: &[(i32, i32)], wide: i32, ground: Ground) {
+        for leg in points.windows(2) {
+            let ((mut x, mut y), (x1, y1)) = (leg[0], leg[1]);
+            loop {
+                for (dx, dy) in (0..wide * wide).map(|i| (i % wide, i / wide)) {
+                    let wet = self.w.map.at(x + dx, y + dy).is_some_and(|t| matches!(self.w.map[t].ground, Ground::Water | Ground::Lava));
+                    if !wet {
+                        self.put(x + dx, y + dy, ground);
+                    }
+                }
+                let (dx, dy) = (x1 - x, y1 - y);
+                if (dx, dy) == (0, 0) {
+                    break;
+                }
+                // The longer way first, a step at a time: slanting ways become stairs that hang together by their sides.
+                if dx.abs() >= dy.abs() { x += dx.signum() } else { y += dy.signum() }
+            }
+        }
+    }
+    /// A hall somebody has built: corners cut, pillars every fourth tile.
+    pub fn hall(&mut self, (x0, y0): (i32, i32), (x1, y1): (i32, i32), pillars: bool) {
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                let corner = (x == x0 || x == x1) && (y == y0 || y == y1);
+                let pillar = pillars && (x - x0) % 3 == 2 && x < x1 - 1 && (y == y0 + 2 || y == y1 - 2);
+                if !corner {
+                    self.put(x, y, if pillar { Ground::Rock } else { Ground::Path });
+                }
+            }
+        }
+    }
+    /// Somebody asleep in a hollow of his own. He belongs to nobody until he is found.
+    pub fn sleeper(&mut self, id: &str, level: u8, (x, y): (i32, i32)) {
+        for (dx, dy) in [(0, 0), (1, 0), (0, 1), (-1, 0), (0, -1), (1, 1)] {
+            if self.w.map.at(x + dx, y + dy).is_some_and(|t| self.w.map[t].ground.diggable()) {
+                self.put(x + dx, y + dy, Ground::Path);
+            }
+        }
+        let Some(kind) = self.rules.find(id) else { return };
+        for at in self.spots(x, y) {
+            let who = self.w.add_creature(self.rules, Arrive { kind, level, keeper: NOBODY, at });
+            if let Some(c) = self.w.creatures.get_mut(who) {
+                c.driver = Driver::Life;
+                c.act = Act::Sleep;
+            }
+        }
+    }
+    /// Floor somebody owns: what is left of an old dungeon.
+    pub fn floor(&mut self, (x0, y0): (i32, i32), (x1, y1): (i32, i32), owner: Keeper) {
+        for y in y0..=y1 {
+            for x in x0..=x1 {
+                for t in self.spots(x, y) {
+                    set(&mut self.w.map[t], self.rules, Ground::Land, owner);
+                }
+            }
+        }
+    }
+    pub fn room(&mut self, kind: RoomKind, (x0, y0): (u8, u8), (x1, y1): (u8, u8), owner: Keeper) {
+        let tiles: Vec<Tile> = (y0..=y1).flat_map(|y| (x0..=x1).map(move |x| Tile::new(x, y))).collect();
+        room(&mut self.w, self.rules, kind, owner, &tiles);
+    }
+    /// A door or trap that stands already, on somebody's floor.
+    pub fn device(&mut self, what: Device, (x, y): (u8, u8), owner: Keeper) {
+        let (at, row) = (Tile::new(x, y), self.rules.device(what));
+        let kind = match what {
+            Device::Door(kind) => {
+                self.w.map[at].latch = Latch::Shut;
+                ThingKind::Door { kind, health: row.health }
+            }
+            Device::Trap(kind) => ThingKind::Trap { kind, health: row.health, shots: row.shots, ready_at: 0 },
+        };
+        self.w.add_thing(kind, at.middle(), owner);
+    }
+    /// Seams this near (ten for a tile) shine through the earth.
+    pub fn shine(&mut self, k: Keeper, from: Tile, far: u32) {
+        for t in self.w.map.tiles() {
+            if self.w.map[t].ground == Ground::Gold && t.far(from) <= far {
+                self.w.map[t].seen.set(k, true);
+            }
+        }
+    }
     /// A gate nobody owns yet. The keeper knows that it is there: it is what he digs for first.
     pub fn gate(&mut self, middle: Tile, known_to: Keeper) {
         let tiles = square(&self.w.map, middle, 1);
@@ -127,6 +209,18 @@ pub fn square(map: &Map, middle: Tile, r: i32) -> Vec<Tile> {
 pub fn see(w: &mut World, k: Keeper, middle: Tile, r: i32) {
     for t in square(&w.map, middle, r) {
         w.map[t].seen.set(k, true);
+    }
+}
+
+/// Rooms that stand from the start shall find their furniture. Land forgets the list of changed tiles before rooms reads it, so a
+/// corner of each room is still dark and seen in the first tick: that makes it a changed tile, and rooms finds the whole room again.
+pub fn furnish(w: &mut World) {
+    let built = |r: &&Room| r.owner < HEROES && RoomKind::BUILT.contains(&r.kind);
+    let corners: Vec<(Tile, Keeper)> =
+        w.rooms.iter().map(|r| r.1).filter(built).filter_map(|r| Some((*r.tiles.first()?, r.owner))).collect();
+    for (at, by) in corners {
+        w.map[at].seen.set(by, false);
+        w.asks.land.push(LandAsk::See { at, radius: 1, by });
     }
 }
 

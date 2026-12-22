@@ -45,6 +45,7 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     ] {
         b.cave(at, find);
     }
+    b.sleeper("lanternjaw", 2, (36, 26));
     b.gate(Tile::new(15, 20), ME);
     b.base(ME, Tile::new(14, 30));
     // The nearest seams shine through the earth.
@@ -57,7 +58,7 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     let mut w = b.w;
     story::tasks(&mut w.story, 8);
     story::hints(&mut w.story, rules);
-    story::breach(&mut w.story, rules, &(17..=22).map(|x| Tile::new(x, 31)).collect::<Vec<_>>());
+    story::breach(&mut w.story, rules.base.first_wave, &(17..=22).map(|x| Tile::new(x, 31)).collect::<Vec<_>>());
     story::rule(&mut w.story, vec![When::Waves(8)], vec![Then::Win(ME)]);
     w
 }

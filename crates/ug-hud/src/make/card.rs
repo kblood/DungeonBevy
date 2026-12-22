@@ -4,7 +4,7 @@ use super::{Make, small, thousandths};
 use crate::clicks::Do;
 use ug_canvas::{Card, Choice, Ink, Line, Need, Tip, skin};
 use ug_contract::{
-    AttackKind, AttackRow, Creature, CreatureId, Driver, Element, Goods, HEROES, KindRow, Plan, Reason, SpellKind, Status, Task,
+    AttackKind, AttackRow, Creature, CreatureId, Driver, Element, Goods, HEROES, KindRow, NOBODY, Plan, Reason, SpellKind, Status, Task,
 };
 
 impl Make<'_> {
@@ -20,6 +20,7 @@ impl Make<'_> {
             _ if captive.is_some() => Some("card.captive"),
             _ if mine => None,
             _ if c.keeper == HEROES => Some("card.hero"),
+            _ if c.keeper == NOBODY => Some("card.asleep"),
             _ => Some("card.rival"),
         };
         let mut kind_tip = self.tip(&kind_key);

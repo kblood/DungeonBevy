@@ -11,6 +11,8 @@ const NOBODY_CAME: u32 = secs(15);
 const TOO_LONG: u32 = secs(600);
 /// From middle to middle.
 const PICK: i32 = ONE * 7 / 10;
+/// So near somebody has to come to wake a sleeper.
+const WAKES: i32 = ONE * 3 / 2;
 
 pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     if w.over.is_some() {
@@ -27,7 +29,9 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     }
     if w.tick.is_multiple_of(EVERY) {
         waves(w);
+        raids(w);
         pick_up(w, rules);
+        wake(w, rules, out);
         count(w, rules);
         triggers(w, rules, out);
     }
@@ -83,6 +87,42 @@ fn waves(w: &mut World) {
         };
         let age = tick - note.came;
         note.beaten = if note.members.is_empty() { age > NOBODY_CAME } else { age > TOO_LONG || !note.members.iter().any(up) };
+    }
+}
+
+/// How it goes with the captains of the raids a level has called.
+fn raids(w: &mut World) {
+    let Story { raids, waves, .. } = &mut w.story;
+    for raid in raids.iter_mut().filter(|r| r.end == RaidEnd::Coming) {
+        let Some(note) = waves.get(usize::from(raid.wave.max(1)) - 1) else { continue };
+        if raid.who.is_none() {
+            raid.who = note.members.iter().copied().find(|id| w.creatures.get(*id).is_some_and(|c| c.kind == raid.captain));
+        }
+        // He lies for a while before he is gone: whoever is not there any more has walked home.
+        raid.end = match raid.who.map(|id| w.creatures.get(id)) {
+            Some(None) => RaidEnd::Home,
+            Some(Some(c)) if c.driver == Driver::Down || c.captive.is_some() || c.keeper != HEROES => RaidEnd::Beaten,
+            _ => continue,
+        };
+    }
+}
+
+/// Those who sleep in caves join whoever finds them.
+fn wake(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
+    let sleepers: Vec<(CreatureId, Pos)> = w.creatures.iter().filter(|(_, c)| c.keeper == NOBODY).map(|(id, c)| (id, c.walk.at)).collect();
+    for (id, at) in sleepers {
+        let finder = |c: &Creature| c.keeper < HEROES && c.about();
+        let found = w.crowd.near(at, WAKES).filter_map(|(id, _)| w.creatures.get(id)).find(|c| finder(c)).map(|c| c.keeper);
+        let (Some(keeper), tick) = (found, w.tick) else { continue };
+        let Some(c) = w.creatures.get_mut(id) else { continue };
+        c.keeper = keeper;
+        c.life = Life { mood: 800, joy: tick + secs(5), ..Life::default() };
+        c.does(Act::Stand, tick);
+        c.driver = c.home(rules);
+        out.push(Event::Came(id, keeper));
+        if keeper == ME {
+            set_flag(&mut w.story, FLAG_WOKEN, 1);
+        }
     }
 }
 
@@ -152,6 +192,9 @@ fn count(w: &mut World, rules: &Rules) {
     let health = core_health(w, ME).unwrap_or(0).max(0);
     let hurt = 100 - (i64::from(health) * 100 / i64::from(rules.base.core.max(1))) as i32;
     let gate = i32::from(w.rooms_of(ME, RoomKind::Gate).next().is_some());
+    let (bones, turned) = (jail.withered.into(), jail.turned.into());
+    let ember = w.core(ME).is_some_and(|t| w.town.known.get(w.map.nr(t)) == Some(&Rumour::Room(RoomKind::Core)));
+    let last = w.story.raids.last().map_or(RaidEnd::Coming, |r| r.end);
     for (nr, value) in [
         (FLAG_WAVES_BEATEN, beaten),
         (FLAG_WAVES_COME, w.story.waves.len() as i32),
@@ -160,6 +203,11 @@ fn count(w: &mut World, rules: &Rules) {
         (FLAG_ESCAPED, w.town.escaped.into()),
         (FLAG_CORE_HURT, hurt),
         (FLAG_GATE, gate),
+        (FLAG_BONES, bones),
+        (FLAG_TURNED, turned),
+        (FLAG_EMBER_KNOWN, ember.into()),
+        (FLAG_RAID_BEATEN, (last == RaidEnd::Beaten).into()),
+        (FLAG_RAID_HOME, (last == RaidEnd::Home).into()),
     ] {
         set_flag(&mut w.story, nr, value);
     }
@@ -182,6 +230,10 @@ fn holds(w: &World, rules: &Rules, when: &When) -> bool {
         When::Waves(n) => flag(FLAG_WAVES_BEATEN) >= i32::from(n),
         When::Flag { nr, at_least } => flag(nr) >= at_least,
         When::FlagBelow { nr, limit } => flag(nr) < limit,
+        When::Known(t) => {
+            let known = w.map.at(t.x.into(), t.y.into()).and_then(|t| w.town.known.get(w.map.nr(t)));
+            !matches!(known, None | Some(Rumour::Unknown | Rumour::Solid))
+        }
     }
 }
 
@@ -236,7 +288,31 @@ fn act(w: &mut World, rules: &Rules, row: usize, what: Then, out: &mut Vec<Event
             }
         }
         Then::Win(k) => end(w, k, out),
+        Then::Raid { who, after } => {
+            let (nr, tick) = (w.town.wave.max(1), w.tick);
+            raid(w, rules, nr, &who);
+            w.town.next_wave = tick + after;
+        }
+        Then::Show { at, radius } => w.asks.land.push(LandAsk::See { at, radius, by: ME }),
     }
+}
+
+/// This wave shall be these; the first of them is the captain on whom it hangs.
+pub fn raid<S: AsRef<str>>(w: &mut World, rules: &Rules, wave: u16, who: &[(S, u8)]) {
+    let nr = usize::from(wave.max(1)) - 1;
+    if w.town.cast.len() <= nr {
+        w.town.cast.resize(nr + 1, Vec::new());
+    }
+    let heroes: Vec<(KindId, u8)> = who.iter().filter_map(|(id, level)| Some((rules.find(id.as_ref())?, *level))).collect();
+    if let Some((captain, _)) = heroes.first().copied() {
+        w.story.raids.push(Raid { wave: wave.max(1), captain, ..Raid::default() });
+    }
+    w.town.cast[nr] = heroes;
+}
+/// The waves from the first one on, as the level wants them.
+pub fn cast(w: &mut World, rules: &Rules, waves: &[&[(&str, u8)]]) {
+    let row = |row: &&[(&str, u8)]| row.iter().filter_map(|(id, level)| Some((rules.find(id)?, *level))).collect();
+    w.town.cast = waves.iter().map(row).collect();
 }
 
 // ---- for the levels ------------------------------------------------------------------------------------------------------------
@@ -247,20 +323,26 @@ pub fn rule(story: &mut Story, when: Vec<When>, then: Vec<Then>) {
 pub fn say(story: &mut Story, when: Vec<When>, key: &str) {
     rule(story, when, vec![Then::Say(key.into())]);
 }
-fn flag(nr: u8, at_least: i32) -> When {
+pub fn flag(nr: u8, at_least: i32) -> When {
     When::Flag { nr, at_least }
 }
-fn has(kind: RoomKind, tiles: u16) -> When {
+pub fn not_yet(nr: u8) -> When {
+    When::FlagBelow { nr, limit: 1 }
+}
+pub fn has(kind: RoomKind, tiles: u16) -> When {
     When::Room { keeper: ME, kind, tiles }
+}
+
+/// One line of the list in the HUD, ticked off when all this holds.
+pub fn task(story: &mut Story, key: &str, when: Vec<When>) {
+    let nr = story.tasks.len() as u8;
+    story.tasks.push((key.into(), false));
+    rule(story, when, vec![Then::Task { nr, done: true }]);
 }
 
 /// What the HUD lists; the last one is to live through so many waves.
 pub fn tasks(story: &mut Story, waves: u16) {
-    let mut task = |key: String, when: When| {
-        let nr = story.tasks.len() as u8;
-        story.tasks.push((key, false));
-        rule(story, vec![when], vec![Then::Task { nr, done: true }]);
-    };
+    let mut task = |key: String, when: When| self::task(story, &key, vec![when]);
     task("task.dig".into(), flag(FLAG_DUG, 1));
     task("task.vault".into(), has(RoomKind::Vault, 4));
     task("task.den".into(), has(RoomKind::Den, 4));
@@ -274,7 +356,6 @@ pub fn tasks(story: &mut Story, waves: u16) {
 
 /// A voice for the first quarter of an hour. Each once, and only as long as it is news.
 pub fn hints(story: &mut Story, rules: &Rules) {
-    let not_yet = |nr| When::FlagBelow { nr, limit: 1 };
     let creature = || When::Creatures { keeper: ME, at_least: 1 };
     let omen = rules.base.first_wave.saturating_sub(secs(60));
     say(story, vec![When::After(secs(2))], "hint.welcome");
@@ -294,8 +375,16 @@ pub fn hints(story: &mut Story, rules: &Rules) {
     finds(story);
 }
 
+/// For levels whose player has done all this before: danger and news only.
+pub fn few_hints(story: &mut Story, rules: &Rules) {
+    say(story, vec![When::After(rules.base.first_wave.saturating_sub(secs(60)))], "hint.wave_soon");
+    say(story, vec![flag(FLAG_CORE_HURT, 50)], "hint.core");
+    finds(story);
+}
+
 pub fn finds(story: &mut Story) {
-    for (i, key) in ["hint.find.gold", "hint.find.level", "hint.find.map", "hint.find.worker"].into_iter().enumerate() {
+    let keys = ["hint.find.gold", "hint.find.level", "hint.find.map", "hint.find.worker", "hint.find.sleeper"];
+    for (i, key) in keys.into_iter().enumerate() {
         let nr = FLAG_FIND + i as u8;
         let then = vec![Then::Say(key.into()), Then::SetFlag { nr, to: 0 }];
         story.rows.push(Trigger { when: vec![flag(nr, 1)], then, again: 1, done_at: None });
@@ -304,8 +393,8 @@ pub fn finds(story: &mut Story) {
 
 /// Before the first wave comes, the heroes have dug the last tiles towards the player, unless he has closed them with walls:
 /// a wave that can't get in would be no game.
-pub fn breach(story: &mut Story, rules: &Rules, tiles: &[Tile]) {
+pub fn breach(story: &mut Story, first_wave: u32, tiles: &[Tile]) {
     let mut then = vec![Then::Say("hint.breach".into())];
     then.extend(tiles.iter().map(|at| Then::Turn { at: *at, ground: Ground::Path, owner: NOBODY }));
-    rule(story, vec![When::After(rules.base.first_wave)], then);
+    rule(story, vec![When::After(first_wave)], then);
 }

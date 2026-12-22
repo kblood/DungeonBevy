@@ -18,6 +18,37 @@ pub struct Story {
     /// [`Town::wave`] when last looked at.
     #[serde(default)]
     pub town_wave: u16,
+    #[serde(default)]
+    pub difficulty: Difficulty,
+    /// Raids the level has called by name, the newest last.
+    #[serde(default)]
+    pub raids: Vec<Raid>,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum Difficulty {
+    Easy,
+    #[default]
+    Normal,
+    Hard,
+}
+impl Difficulty {
+    pub const ALL: [Difficulty; 3] = [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard];
+}
+/// A raid with a captain: it is over when he lies, and not won when he gets home.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Raid {
+    /// Number of the wave it comes as.
+    pub wave: u16,
+    pub captain: KindId,
+    pub who: Option<CreatureId>,
+    pub end: RaidEnd,
+}
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub enum RaidEnd {
+    #[default]
+    Coming,
+    Beaten,
+    Home,
 }
 /// Flags that `ug-level` keeps up to date by itself; levels use numbers from [`FLAG_FREE`] on for their own.
 pub const FLAG_WAVES_BEATEN: u8 = 0;
@@ -34,7 +65,17 @@ pub const FLAG_CORE_HURT: u8 = 5;
 pub const FLAG_GATE: u8 = 6;
 /// And the next three: set when keeper 0 picks up a find, in the order of [`FindKind`].
 pub const FLAG_FIND: u8 = 8;
-pub const FLAG_FREE: u8 = 16;
+/// Set when keeper 0 wakes one of those who sleep in caves (creatures of [`NOBODY`]).
+pub const FLAG_WOKEN: u8 = 12;
+/// Captives of keeper 0 that fell to bones, and those talked round.
+pub const FLAG_BONES: u8 = 13;
+pub const FLAG_TURNED: u8 = 14;
+/// 1 while the town knows where the core of keeper 0 is.
+pub const FLAG_EMBER_KNOWN: u8 = 15;
+/// 1 when the captain of the last raid a level has called lies beaten, and when he got home.
+pub const FLAG_RAID_BEATEN: u8 = 16;
+pub const FLAG_RAID_HOME: u8 = 17;
+pub const FLAG_FREE: u8 = 24;
 
 /// Who came with a wave, to know when it is beaten.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -92,6 +133,8 @@ pub enum When {
         nr: u8,
         limit: i32,
     },
+    /// The town has this tile on its map as something open.
+    Known(Tile),
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum Then {
@@ -126,4 +169,14 @@ pub enum Then {
         done: bool,
     },
     Win(Keeper),
+    /// The next wave is this one, after so many ticks, and the first named leads it.
+    Raid {
+        who: Vec<(String, u8)>,
+        after: u32,
+    },
+    /// Shows keeper 0 a part of the land.
+    Show {
+        at: Tile,
+        radius: u8,
+    },
 }

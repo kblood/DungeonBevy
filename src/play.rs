@@ -129,7 +129,7 @@ impl Plugin for PlayPlugin {
             times::build(app);
         }
         let script = value("--hands");
-        let plays = matches!(level, "meadow" | "neighbours") && !args.iter().any(|a| a == "--idle") && script.is_none();
+        let plays = lived_in(level) && !args.iter().any(|a| a == "--idle") && script.is_none();
         if let Some(script) = script {
             app.insert_resource(Hands::new(script, self.out.clone())).add_plugins(HandsPlugin);
         }
@@ -234,6 +234,11 @@ fn look_named(s: &str) -> Option<Look> {
     Some(look)
 }
 
+/// Levels that somebody has to play; the others go on by themselves.
+fn lived_in(level: &str) -> bool {
+    !level.starts_with("arena") && !level.starts_with("showcase")
+}
+
 fn looks_of(level: &str) -> Vec<Look> {
     use Look::*;
     match level {
@@ -287,7 +292,7 @@ fn run(
     }
     if since == 1 && run.skip > 0 && !run.title {
         // With scripted hands the scripted person builds the dungeon they find.
-        if hands.is_some() && matches!(run.start.level.as_str(), "meadow" | "neighbours") {
+        if hands.is_some() && lived_in(&run.start.level) {
             run.player = Some(Player::new(ug_contract::Keeper(0)));
         }
         while game.sim.tick < run.skip * HZ && game.sim.over.is_none() {
