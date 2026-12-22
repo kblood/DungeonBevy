@@ -7,7 +7,7 @@ use crate::{
     point::height,
     signs::sign,
     solid,
-    tools::{Drag, Task, devices, within},
+    tools::{Drag, Task, aim, devices, within},
 };
 use bevy::{camera::visibility::NoFrustumCulling, light::NotShadowCaster, prelude::*};
 use ug_contract::{Creature, Device, Goods, ThingKind, Tile};
@@ -38,6 +38,7 @@ struct Key {
     /// Whether the mouse is on somebody one can take: then the tile stays plain.
     on_creature: bool,
     full_hand: bool,
+    whom: Option<ug_contract::CreatureId>,
     /// The map and the gold move on under a still mouse.
     round: u32,
     beat: u32,
@@ -98,6 +99,7 @@ pub(crate) fn marks(
         to,
         on_creature: pointer.creature.is_some_and(|id| mine(&game, id)),
         full_hand: !magic.hand.is_empty() || magic.hand_gold > 0,
+        whom: pointer.creature.filter(|_| matches!(*tool, Tool::Cast(_))),
         round: game.round,
         beat: game.sim.tick / 10,
     };
@@ -148,7 +150,7 @@ fn sketch(game: &Game, key: &Key) -> Sketch {
     };
     let on_floor = |t: Tile| FLOOR + if solid(game, t) { WALL } else { 0.0 };
     match key.tool {
-        Tool::Hand if key.task.is_none() => {
+        Tool::Hand if key.task.is_none() || key.from == key.to && !solid(game, key.to) => {
             let t = key.to;
             if key.on_creature {
                 return out;
@@ -160,7 +162,8 @@ fn sketch(game: &Game, key: &Key) -> Sketch {
                 }
             } else {
                 let (x, z) = square(t, 0.1);
-                let c = if key.full_hand { alpha(ink(hue::GOOD), 0.8) } else { alpha(ink(hue::PLAIN), 0.32) };
+                let lands = ug_magic::may_drop(w, me, t);
+                let c = if key.full_hand { alpha(ink(if lands { hue::GOOD } else { hue::BAD }), 0.8) } else { alpha(ink(hue::PLAIN), 0.32) };
                 outlines::corners(s, x, z, FLOOR, 0.07, 0.42, c);
                 if key.full_hand {
                     outlines::plate(s, x, z, FLOOR, alpha(c, 0.14));
@@ -176,11 +179,12 @@ fn sketch(game: &Game, key: &Key) -> Sketch {
                 block(game, s, t, |o| !(within(o, key.from, key.to) && fits(o)), c, 0.3);
                 count += 1;
             }
-            outlines::frame(s, x, z, WALL + FLOOR + 0.03, 0.1, alpha(c, 0.95));
             if key.from != key.to {
+                let y = if solid(game, key.from) { WALL } else { 0.0 };
+                outlines::frame(s, x, z, y + FLOOR + 0.03, 0.1, alpha(c, 0.95));
                 out.text = count.to_string();
+                out.bad = count == 0;
             }
-            out.bad = count == 0;
         }
         Tool::Build(room) => {
             let (fit, cost) = ug_rooms::plan(w, &game.rules, me, room, key.from, key.to);
@@ -244,9 +248,9 @@ fn sketch(game: &Game, key: &Key) -> Sketch {
         }
         Tool::Cast(spell) => {
             let t = key.to;
-            let good = ug_magic::allowed(w, &game.rules, me, spell, t, None);
+            let good = aim(game, spell, t, key.whom);
             // One that needs a creature says so by the ring under it, not by red floor.
-            let bad = good.is_err_and(|why| !matches!(why, ug_contract::Why::NotThere));
+            let bad = good.is_err_and(|why| !matches!(why, ug_contract::Why::NotThere | ug_contract::Why::NotYours));
             let c = ink(if bad { hue::BAD } else { hue::SPELL });
             let ((x, z), y) = (square(t, 0.1), on_floor(t));
             outlines::corners(s, x, z, y, 0.09, 0.5, alpha(c, 0.9));

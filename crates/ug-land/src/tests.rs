@@ -112,10 +112,11 @@ fn marks_digs_claims_and_makes_strong() {
     let mut w = draw(&["RRRRRR", "R,##.R", "R###.R", "RRRRRR"]);
     let (a, b) = (Tile::new(2, 1), Tile::new(3, 1));
     w.map[b].seen = Keepers::default();
-    assert!(can_mark(&w, ME, a) && !can_mark(&w, ME, b) && !can_mark(&w, ME, Tile::new(250, 9)));
+    assert!(can_mark(&w, ME, a) && can_mark(&w, ME, b) && !can_mark(&w, ME, Tile::new(5, 1)) && !can_mark(&w, ME, Tile::new(250, 9)));
     w.queue.push(Command { tick: 1, by: ME, order: Order::Mark { from: Tile::new(255, 1), to: Tile::new(0, 1), on: true } });
     run(&mut w, &rules, 1);
-    assert!(w.map[a].marked.has(ME) && !w.map[b].marked.has(ME));
+    assert!(w.map[a].marked.has(ME) && w.map[b].marked.has(ME) && !w.map[Tile::new(4, 1)].marked.has(ME));
+    w.map[b].marked = Keepers::default();
     let mut out = Vec::new();
     w.asks.land.push(LandAsk::Claim { at: Tile::new(4, 1), by: ME, points: 9999 });
     w.asks.land.push(LandAsk::Dig { at: a, by: ME, points: 100 });

@@ -150,18 +150,25 @@ pub(crate) fn show(
         panes.set(Board::Banner, desk.log.banner.as_ref().map(|b| Model::Banner(b.0.clone())));
     }
 
-    let tile = pointer.tile.filter(|_| !pointer.on_panel && *tool == Tool::Hand && pointer.creature.is_none() && eyes.is_none());
+    let tile = pointer.tile.filter(|_| !pointer.on_panel && eyes.is_none());
     if desk.rest.0 != tile {
         desk.rest = (tile, now);
     }
     let tip = if let Some(said) = &desk.log.refused {
         Some(Tip { warn: said.text.clone(), ..Tip::default() })
+    } else if let Some((key, true)) = pointer.say.filter(|_| *mode == Mode::Play) {
+        Some(Tip { warn: ug_text::text(lang, key), ..Tip::default() })
     } else if let (Some((pane, hit)), since) = desk.over {
         let hit = panes.all.get(pane).filter(|p| p.seen()).and_then(|p| p.sheet.hits.get(hit));
         hit.filter(|h| now - since > TIP && !h.tip.is_empty()).map(|h| h.tip.clone())
     } else {
         let make = Make { game: &game, desk, lang, tool: *tool, town: town.0, now, w: size.x, h: size.y };
-        tile.filter(|_| now - desk.rest.1 > TIP_WORLD && *mode == Mode::Play).and_then(|t| make.place(t, pointer.thing))
+        let tile = tile.filter(|_| now - desk.rest.1 > TIP_WORLD && *mode == Mode::Play);
+        if let (Some(_), Some((key, _))) = (tile, pointer.say) {
+            Some(Tip { body: ug_text::text(lang, key), ..Tip::default() })
+        } else {
+            tile.filter(|_| *tool == Tool::Hand && pointer.creature.is_none()).and_then(|t| make.place(t, pointer.thing))
+        }
     };
     panes.set(Board::Tip, tip.map(|t| Model::Tip(Bubble(t))));
 

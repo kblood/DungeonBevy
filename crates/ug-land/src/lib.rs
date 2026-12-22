@@ -63,11 +63,15 @@ pub fn settle(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     out.extend(w.changed.iter().map(|t| Event::Tile(*t)));
 }
 
-/// Whether an order to dig this tile is obeyed: he has seen it, it can be dug, and it is not another's strong wall.
+/// Whether an order to dig this tile is obeyed: it can be dug, and it is not another's strong wall. Of a tile he has not seen he may
+/// hope so, except for the rim of the map: long tunnels go off into the dark, and are dug as far as they go.
 pub fn can_mark(w: &World, by: Keeper, t: Tile) -> bool {
     let Some(t) = w.map.at(i32::from(t.x), i32::from(t.y)) else { return false };
     let cell = &w.map[t];
-    cell.seen.has(by) && cell.ground.diggable() && (cell.ground != Ground::Wall || cell.owner == by)
+    if !cell.seen.has(by) {
+        return t.x > 0 && t.y > 0 && t.x + 1 < w.map.w && t.y + 1 < w.map.h;
+    }
+    cell.ground.diggable() && (cell.ground != Ground::Wall || cell.owner == by)
 }
 
 /// Whether `by` may mark this tile, as far as he knows. For the preview under the mouse, too: the same answer as the order gets.

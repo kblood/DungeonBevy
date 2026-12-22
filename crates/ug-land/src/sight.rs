@@ -18,6 +18,10 @@ fn mark(w: &mut World, t: Tile, by: Keeper) {
         return;
     }
     cell.seen.set(by, true);
+    if cell.marked.has(by) && (!cell.ground.diggable() || cell.ground == Ground::Wall && cell.owner != by) {
+        // Marked in the dark, and now one sees that there is nothing to dig.
+        cell.marked.set(by, false);
+    }
     if by != HEROES {
         // What the heroes see changes nothing in the pictures.
         w.changed.push(t);

@@ -2,7 +2,7 @@
 
 use crate::{Input, Live, eyes_of, solid};
 use bevy::prelude::*;
-use ug_contract::{Keeper, Latch, Order, RoomKind, SpellKind, ThingKind, Tile, World};
+use ug_contract::{CreatureId, Keeper, Latch, Order, RoomKind, SpellKind, ThingKind, Tile, Why, World};
 use ug_view::{Game, Pointer, Ring, Tool, WALL};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +18,8 @@ pub(crate) struct Drag {
     pub task: Option<Task>,
     pub from: Tile,
     pub to: Tile,
+    /// Height of the level the rectangle lies on.
+    high: f32,
     /// Seconds the lantern still shakes.
     pub scold: f32,
 }
@@ -30,10 +32,10 @@ impl Drag {
     }
     /// Height of the level the rectangle lies on.
     pub fn level(&self) -> Option<f32> {
-        self.task.map(|t| if matches!(t, Task::Mark(_)) { WALL } else { 0.0 })
+        self.task.map(|_| self.high)
     }
-    fn begin(&mut self, task: Task, at: Tile) {
-        (self.task, self.from, self.to) = (Some(task), at, at);
+    fn begin(&mut self, task: Task, at: Tile, high: f32) {
+        (self.task, self.from, self.to, self.high) = (Some(task), at, at, high);
     }
 }
 
@@ -115,22 +117,26 @@ pub(crate) fn tools(
     match *tool {
         Tool::Hand => {
             if let Some(on) = grasp(&mut game, &pointer, at, input.shift()) {
-                drag.begin(Task::Mark(on), at);
+                // On the tops of the blocks, or on the floor when one draws from there into the earth.
+                let high = if solid(&game, at) { WALL } else { 0.0 };
+                drag.begin(Task::Mark(on), at, high);
                 pointer.from = Some(at);
             }
         }
         Tool::Build(room) => {
-            drag.begin(Task::Build(room), at);
+            drag.begin(Task::Build(room), at, 0.0);
             pointer.from = Some(at);
         }
         Tool::Sell => {
-            drag.begin(Task::Sell, at);
+            drag.begin(Task::Sell, at, 0.0);
             pointer.from = Some(at);
         }
         // The order goes out even if the preview is red: the answer says why not.
         Tool::Place(what) => game.order(Order::Place { what, at }),
         Tool::Cast(spell) => {
-            game.order(Order::Cast { spell, at, whom: pointer.creature });
+            // Even a refused one goes out: the answer says why.
+            let whom = aim(&game, spell, at, pointer.creature).unwrap_or(pointer.creature);
+            game.order(Order::Cast { spell, at, whom });
             if spell == SpellKind::Possess {
                 *tool = Tool::Hand;
             }
@@ -143,8 +149,16 @@ pub(crate) fn tools(
     }
 }
 
+/// Whom a spell would hit. In a crowd the one right under the mouse is often of the wrong side; then the nearest who fits is meant.
+pub(crate) fn aim(game: &Game, spell: SpellKind, at: Tile, whom: Option<CreatureId>) -> Result<Option<CreatureId>, Why> {
+    let may = |whom| ug_magic::allowed(&game.sim, &game.rules, game.me, spell, at, whom).map(|()| whom);
+    may(whom).or_else(|why| if whom.is_some() { may(None).map_err(|_| why) } else { Err(why) })
+}
+
 fn finish(game: &mut Game, task: Task, from: Tile, to: Tile) {
     match task {
+        // A click on bare floor: nothing was meant.
+        Task::Mark(true) if from == to && !solid(game, from) => {}
         Task::Mark(on) => game.order(Order::Mark { from, to, on }),
         Task::Build(room) => game.order(Order::Build { room, from, to }),
         Task::Sell => {
@@ -189,8 +203,10 @@ fn grasp(game: &mut Game, pointer: &Pointer, at: Tile, all: bool) -> Option<bool
     if cell.latch != Latch::None && cell.owner == me {
         let on = cell.latch != Latch::Locked;
         game.order(Order::Lock { door: at, on });
+        return None;
     }
-    None
+    // One may begin on the floor and draw into the earth.
+    Some(true)
 }
 
 /// Right click with the empty tool: lets the last one go, else shakes the lantern at whom it hangs over.

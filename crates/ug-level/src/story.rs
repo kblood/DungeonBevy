@@ -282,7 +282,7 @@ pub fn hints(story: &mut Story, rules: &Rules) {
     say(story, vec![flag(FLAG_DUG, 4)], "hint.vault");
     say(story, vec![has(RoomKind::Vault, 4)], "hint.den");
     say(story, vec![has(RoomKind::Den, 4)], "hint.larder");
-    say(story, vec![When::After(secs(120)), not_yet(FLAG_GATE)], "hint.gate");
+    say(story, vec![When::After(secs(80)), not_yet(FLAG_GATE)], "hint.gate");
     say(story, vec![creature()], "hint.creature");
     say(story, vec![creature(), When::After(secs(240))], "hint.train");
     say(story, vec![When::After(omen)], "hint.wave_soon");

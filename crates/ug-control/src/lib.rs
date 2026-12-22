@@ -3,9 +3,9 @@
 //! Owner: lane `control`. Its task and docs/PLAN.md say the rest. Systems go into `Update`, in `Show::Control`.
 //!
 //! Keys: WASD or arrows, edges and middle mouse button move; Ctrl + middle button and Q, E turn; wheel zooms to the mouse; Shift is
-//! faster. F1 rooms, F2 spells, F3 devices, digits choose from the group of the tool in hand ([`choice`], [`key_name`]); X sell, F flag
-//! (again: take it down), P possess whom the mouse is on. Space halts time, + and - change it. Tab the town's map, H home, G last alarm.
-//! F5 save, F9 load, F11 full screen, Esc lays the tool down, then the menu.
+//! faster. Page up and down zoom, too. F1 rooms, F2 spells, F3 devices, digits choose from the group of the tool in hand
+//! ([`choice`], [`key_name`]); X sell, F flag (again: take it down), P possess whom the mouse is on. Space halts time, + and - change
+//! it. Tab the town's map, H home, G last alarm. F5 save, F9 load, F11 full screen, Esc lays the tool down, then the menu.
 
 #![forbid(unsafe_code)]
 
@@ -18,6 +18,7 @@ mod marks;
 mod outlines;
 mod pick;
 mod point;
+mod say;
 mod signs;
 mod tools;
 
@@ -51,6 +52,7 @@ impl Plugin for ControlPlugin {
                     camera::camera,
                     point::point,
                     tools::tools,
+                    say::say,
                     marks::marks,
                     marks::ring,
                     lantern::swing,

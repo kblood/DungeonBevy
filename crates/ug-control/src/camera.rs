@@ -12,7 +12,7 @@ const NEAR: f32 = 0.1;
 const NEAR_EYES: f32 = 0.04;
 /// Metres from the focus.
 const CLOSEST: f32 = 8.0;
-const FARTHEST: f32 = 46.0;
+const FARTHEST: f32 = 38.0;
 /// Seconds of the flight into a head and out again.
 const FLIGHT: f32 = 0.6;
 
@@ -68,9 +68,9 @@ impl View {
     }
 }
 
-/// Steeper from far away: a map; flatter when near: a stage.
+/// Steeper from far away: a map; flatter when near: a stage. Never so steep that one sees only hats and tops of walls.
 fn tilt(far: f32) -> f32 {
-    0.74 + 0.38 * ((far - CLOSEST) / (34.0 - CLOSEST)).clamp(0.0, 1.0)
+    0.74 + 0.26 * ((far - CLOSEST) / (34.0 - CLOSEST)).clamp(0.0, 1.0)
 }
 fn inside(game: &Game, p: Vec3) -> Vec3 {
     let (w, h) = (f32::from(game.map().w) * TILE, f32::from(game.map().h) * TILE);
@@ -79,16 +79,16 @@ fn inside(game: &Game, p: Vec3) -> Vec3 {
 /// My Ember; without one, or in the arena, where most creatures are.
 fn first_look(game: &Game) -> Spot {
     let core = game.sim.core(game.me).map(middle).filter(|_| game.level != "arena");
-    let far = if game.level == "showcase" { 30.0 } else { 24.0 };
+    let far = if game.level == "showcase" { 27.0 } else { 22.0 };
     let (focus, far) = core.map(|c| (c, far)).unwrap_or_else(|| {
         let all: Vec<Vec3> = game.sim.creatures.iter().map(|(_, c)| place(c.walk.at)).collect();
         if all.is_empty() {
             let (w, h) = (f32::from(game.map().w), f32::from(game.map().h));
-            return (Vec3::new(w, 0.0, h) * TILE * 0.5, 30.0);
+            return (Vec3::new(w, 0.0, h) * TILE * 0.5, FARTHEST);
         }
         let mean = all.iter().sum::<Vec3>() / all.len() as f32;
         let wide = all.iter().map(|p| p.distance(mean)).fold(0.0, f32::max);
-        (mean, (wide * 1.7).clamp(20.0, 38.0))
+        (mean, (wide * 1.5).clamp(18.0, 30.0))
     });
     Spot { focus: inside(game, focus), yaw: 0.0, pitch: tilt(far), far }
 }
@@ -126,7 +126,7 @@ pub(crate) fn camera(
         view.eyes = None;
         view.flight = 0.0;
         view.glide = Vec2::ZERO;
-        let start = Spot { far: view.want.far * 1.45, pitch: 1.15, ..view.want };
+        let start = Spot { far: view.want.far * 1.5, pitch: 1.05, ..view.want };
         (rig.focus, rig.yaw, rig.pitch, rig.far, rig.shake) = (start.focus, start.yaw, start.pitch, start.far, 0.0);
         looks.clear();
     } else if Spot::of(&rig) != view.wrote {
@@ -253,13 +253,19 @@ fn steer_rig(view: &mut View, rig: &Rig, input: &Input, pointer: &Pointer, scree
         MouseScrollUnit::Line => input.scroll.delta.y,
         MouseScrollUnit::Pixel => input.scroll.delta.y / 60.0,
     };
-    if lines != 0.0 && !pointer.on_panel {
+    // A wheel is not on every keyboard; the keys zoom to the middle, for the mouse may be anywhere.
+    let keyed = (f32::from(input.keys.pressed(PageUp)) - f32::from(input.keys.pressed(PageDown))) * 9.0 * dt;
+    let wheel = if pointer.on_panel { 0.0 } else { lines };
+    if wheel != 0.0 || keyed != 0.0 {
+        let lines = wheel + keyed;
         let was = view.want.far;
         let far = (was * 0.87_f32.powf(lines.clamp(-6.0, 6.0))).clamp(CLOSEST, FARTHEST);
         view.want.pitch = (view.want.pitch + tilt(far) - tilt(was)).clamp(0.5, 1.45);
         view.want.far = far;
         // What is under the mouse stays there.
-        if let Some(g) = pointer.ground {
+        if wheel != 0.0
+            && let Some(g) = pointer.ground
+        {
             let g = Vec3::new(g.x, 0.0, g.z);
             view.want.focus = g + (view.want.focus - g) * (far / was);
         }

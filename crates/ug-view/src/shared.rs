@@ -58,6 +58,8 @@ pub struct Pointer {
     pub thing: Option<ThingId>,
     /// Where a drag began, while the button is down.
     pub from: Option<Tile>,
+    /// What the player ought to know about a click here with this tool: key of a text, and whether nothing would come of the click.
+    pub say: Option<(&'static str, bool)>,
 }
 
 /// What a click does. `ug-hud` sets it from its buttons, `ug-control` from keys and to `Hand` on a right click.

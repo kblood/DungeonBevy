@@ -23,8 +23,8 @@ pub(crate) fn point(
     mut pointer: ResMut<Pointer>,
 ) {
     let on_panel = pointer.on_panel;
-    let from = pointer.from;
-    *pointer = Pointer { on_panel, from, ..default() };
+    let (from, say) = (pointer.from, pointer.say);
+    *pointer = Pointer { on_panel, from, say, ..default() };
     let beam = || {
         let (at, lens) = eye.single().ok()?;
         let fov = if let Projection::Perspective(p) = lens { p.fov } else { FOV };
@@ -55,7 +55,9 @@ pub(crate) fn point(
     pointer.ground = Some(at);
     pointer.tile = game.map().at(tile.x, tile.y);
     let far = at.distance(beam.from);
-    pointer.creature = creature(&game, &beam, far, &bodies, &figures);
+    // Workers dig close to the walls; whoever aims at the wall means the wall.
+    let walls = diggable(&game, pointer.tile);
+    pointer.creature = creature(&game, &beam, far, &bodies, &figures, walls);
     if let Some(t) = pointer.tile
         && !solid(&game, t)
     {
@@ -63,7 +65,19 @@ pub(crate) fn point(
     }
 }
 
-fn creature(game: &Game, beam: &Beam, far: f32, bodies: &Bodies, figures: &Query<&Transform, With<Body>>) -> Option<CreatureId> {
+/// Whether the mouse is on earth that can be marked.
+fn diggable(game: &Game, tile: Option<Tile>) -> bool {
+    tile.is_some_and(|t| solid(game, t) && ug_land::markable(&game.sim, game.me, t))
+}
+
+fn creature(
+    game: &Game,
+    beam: &Beam,
+    far: f32,
+    bodies: &Bodies,
+    figures: &Query<&Transform, With<Body>>,
+    walls: bool,
+) -> Option<CreatureId> {
     let mut best = (1.0, None);
     for (id, c) in game.sim.creatures.iter() {
         if c.gone || c.driver == Driver::Hand {
@@ -76,7 +90,8 @@ fn creature(game: &Game, beam: &Beam, far: f32, bodies: &Bodies, figures: &Query
             None => continue,
         };
         // Generous, because a small thing that runs is hard to hit.
-        let wide = metres(game.rules.kind(c.kind).radius).max(0.35) + 0.12;
+        let kind = game.rules.kind(c.kind);
+        let wide = metres(kind.radius).max(0.35) + if walls && kind.worker { -0.08 } else { 0.12 };
         let (miss, along) = beam.passes(feet, height(game, c));
         let share = miss / wide;
         if share < best.0 && along < far + 1.5 {
