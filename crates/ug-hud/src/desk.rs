@@ -38,7 +38,7 @@ pub(crate) struct Desk {
     /// The tile the mouse rests on.
     rest: (Option<Tile>, f32),
     tool: Tool,
-    round: Option<u32>,
+    pub round: Option<u32>,
     size: IVec2,
 }
 impl Desk {

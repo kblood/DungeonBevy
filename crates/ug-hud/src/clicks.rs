@@ -56,8 +56,9 @@ pub(crate) struct Reach<'w> {
 
 pub(crate) fn hands(input: Input, mut reach: Reach, mut desk: ResMut<Desk>, mut panes: ResMut<Panes>, mut pointer: ResMut<Pointer>) {
     let (desk, panes) = (&mut *desk, &mut *panes);
-    // `awake`: a click that closed a menu is not meant for us too.
-    if *input.mode != Mode::Play || !desk.awake || reach.game.mine().magic.eyes.is_some() {
+    // `awake`: a click that closed a menu is not meant for us too. After loading, the pointer still speaks of the old map.
+    let ours = *input.mode == Mode::Play && desk.awake && desk.round == Some(reach.game.round);
+    if !ours || reach.game.mine().magic.eyes.is_some() {
         desk.point(None, input.time.elapsed_secs());
         desk.scrolls = false;
         return;

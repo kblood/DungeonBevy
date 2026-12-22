@@ -4,9 +4,12 @@
 //! `--skip <seconds>` plays so long without drawing first, `--idle` nobody gives orders (else a scripted person plays keeper 0
 //! on the levels that need one), `--coarse` long steps between two pictures and small ones only just before each: for computers
 //! without a graphics card.
+//! `--title` stays on the start screen; `--hands "<script>"` lets scripted hands play with mouse and keys (see `hands.rs`), which
+//! also take pictures of their own and move the camera.
 //!
 //! Owner: lane `match`.
 
+use crate::hands::{Hands, HandsPlugin};
 use bevy::{
     prelude::*,
     render::renderer::RenderAdapterInfo,
@@ -81,6 +84,7 @@ struct Run {
     busy: u32,
     /// Frames since the time was up.
     ending: u32,
+    title: bool,
 }
 const FRAMES: f32 = 30.0;
 /// With `--coarse`: one frame far from a picture, one near it, and how near that is. In seconds.
@@ -104,13 +108,18 @@ impl Plugin for PlayPlugin {
         if looks.is_empty() {
             looks = looks_of(level);
         }
-        let plays = matches!(level, "meadow" | "neighbours") && !args.iter().any(|a| a == "--idle");
+        let script = value("--hands");
+        let plays = matches!(level, "meadow" | "neighbours") && !args.iter().any(|a| a == "--idle") && script.is_none();
+        if let Some(script) = script {
+            app.insert_resource(Hands::new(script, self.out.clone())).add_plugins(HandsPlugin);
+        }
         app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / FRAMES)))
             .insert_resource(Run {
                 start: self.start.clone(),
                 out: self.out.clone(),
                 seconds: self.seconds,
-                every: self.every.max(0.2),
+                // Hands take their own pictures, unless both are asked for.
+                every: if script.is_some() && value("--every").is_none() { f32::INFINITY } else { self.every.max(0.2) },
                 frames: 0,
                 clock: 0.0,
                 step: 1.0 / FRAMES,
@@ -125,6 +134,7 @@ impl Plugin for PlayPlugin {
                 last: None,
                 busy: 0,
                 ending: 0,
+                title: args.iter().any(|a| a == "--title"),
             })
             .add_systems(Update, run.before(Show::Sim))
             // After ug-control, which keeps the camera within what a player may do.
@@ -184,6 +194,7 @@ fn run(
     mut game: ResMut<Game>,
     mut time: ResMut<TimeUpdateStrategy>,
     mut cameras: Query<&mut Camera>,
+    mut hands: Option<ResMut<Hands>>,
     mode: Res<Mode>,
     adapter: Option<Res<RenderAdapterInfo>>,
     mut start: MessageWriter<StartGame>,
@@ -195,18 +206,30 @@ fn run(
         // Drawing nothing yet: give the loader threads some real time.
         std::thread::sleep(Duration::from_millis(15));
     }
-    if run.frames == LOAD {
+    if run.frames == LOAD && !run.title {
         start.write(run.start.clone());
     }
     let since = run.frames.saturating_sub(LOAD);
     if since == 0 {
         return;
     }
-    if since == 1 && run.skip > 0 {
+    if let Some(hands) = &mut hands
+        && !hands.go
+    {
+        hands.go = true;
+    }
+    if since == 1 && run.skip > 0 && !run.title {
+        // With scripted hands the scripted person builds the dungeon they find.
+        if hands.is_some() && matches!(run.start.level.as_str(), "meadow" | "neighbours") {
+            run.player = Some(Player::new(ug_contract::Keeper(0)));
+        }
         while game.sim.tick < run.skip * HZ && game.sim.over.is_none() {
             ask(run, &mut game);
             let game = &mut *game;
             ug_sim::step(&mut game.sim, &game.rules);
+        }
+        if hands.is_some() {
+            run.player = None;
         }
         // Whoever draws has missed all that; this lets them begin anew.
         game.round += 1;
@@ -241,6 +264,7 @@ fn run(
     }
     if run.coarse {
         let left = if due { run.every } else { next - run.clock };
+        let left = left.min(hands.as_ref().and_then(|h| h.next()).unwrap_or(f32::INFINITY));
         run.step = if left > NEAR + LONG { LONG } else { SHORT };
         *time = TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(run.step));
         // Far from a picture nothing is drawn at all.
@@ -253,6 +277,9 @@ fn run(
     }
     run.ending += u32::from(over);
     if run.ending > LAST {
+        let shots = hands.as_ref().map(|h| h.shots.clone()).unwrap_or_default();
+        run.taken += shots.len() as u32;
+        run.names.extend(shots);
         let sim = &game.sim;
         run.times.sort_by(f32::total_cmp);
         let at = |hundredths: usize| run.times.get((run.times.len() * hundredths / 100).min(run.times.len().saturating_sub(1))).copied();
@@ -305,9 +332,10 @@ fn aim(
     mode: Res<Mode>,
     mut rig: ResMut<Rig>,
     mut town: ResMut<TownView>,
+    hands: Option<Res<Hands>>,
     mut eye: Query<&mut Transform, With<Eye>>,
 ) {
-    if *mode == Mode::Title {
+    if *mode == Mode::Title || hands.is_some() {
         return;
     }
     let look = run.look();

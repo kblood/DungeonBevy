@@ -2,6 +2,19 @@
 
 Newest round first. `cargo match --level <l> --seed <n> --play --brief` shows the same. Lane match writes here; the lane named fixes it.
 
+## Round 2 (16:05): `node scripts/matches.mjs`, 18 games, seeds 1 to 3 of each level
+No panic, nobody in earth, no gold from nowhere, no wrong books of ways, nobody without a way for over 20 s. One rule is still broken in 8 of the 18 games: the spots, below. The double `Escaped` (invade) and the spots (life) of round 1 are unchanged in the code.
+In meadow with the scripted player 18 to 23 are jailed in a game, somebody in each of the waves 1 to 7. The first guest comes 4 s after the gate is claimed.
+
+| Lane | Seed, tick | What | Probable cause |
+|---|---|---|---|
+| life | neighbours 1, 14200 (29 times); showcase 1, 10500 (13 times); neighbours 2 and 3, meadow 2 | As in round 1: two with `Plan::Rally` in one `spot` | `ug-life/src/plans.rs:111`: the place comes from `places::round_flag`, and `spot` is set for it when it lies in a room |
+| rival | meadow 1 to 3 `--two` | It wins, but jails 2, 0 and 2 in 9 waves, where the scripted player jails 18 to 23 | Study and cells too late in `ug-rival/src/house.rs`; the player builds the study third and has cells at 5:20 |
+| rival | neighbours 1 to 3 `--two` | No trap goes off in any of the games | Not looked into: does it set traps at all, or not on the way? |
+| level | arena 1 to 3 | The first twelve heroes are beaten after 31, 34 and 41 s; 40 to 90 was the plan | As in round 1: two of every hero but the marshal |
+
+Withdrawn from round 1: the waves without anybody jailed (work). It went away when the scripted player built study and cells earlier. Two in one place in the cells (cells / work) has not come back either; the gap in `lay_down` is still there.
+
 ## Round 1 (15:50): arena, showcase, neighbours, meadow to the end, 7 games
 Nothing panics, nobody stands in earth, no gold comes from nowhere, nobody is without a way for over 20 s. Meadow lasts 31 to 32 minutes.
 
@@ -10,6 +23,6 @@ Nothing panics, nobody stands in earth, no gold comes from nowhere, nobody is wi
 | invade | meadow 2, 35180 | One hero counts twice: `Escaped` and `Left` are sent two times (149 tiles, then 0), `town.escaped` rises by 2 | `ug-invade/src/eyes.rs` `escape` runs again for one who is `gone` already (called in `hero.rs:339`); return at once when `c.gone` |
 | life | neighbours 1, 14500 (37 times); neighbours 2; showcase 1, 10700 | Two creatures have the same `spot`, always both with `Plan::Rally` | `ug-life/src/plans.rs`, `begin`: the place round the flag happens to be a spot of a room, and `spot` is set for it. Add `Plan::Rally` to the plans that take no spot |
 | cells / work | meadow 1, 38200 | Two in one place in the cells: 28,24, captive 55 and captive 97 | `lay_down` asks `free_places`, but one who came back from a guard or was moved by `cells/src/lib.rs:192` takes the next place in between |
-| work | meadow 1, waves 1 to 4 | Nobody jailed though cells are free: the beaten lie 30 tiles off and are gone after 40 s. `down` is 60 s now | A worker who goes for a fallen one should run (`walk.hurry` 1500) and set out at once |
+| work (withdrawn) | meadow 1, waves 1 to 4 | Nobody jailed though cells are free: the beaten lie 30 tiles off and are gone after 40 s. `down` is 60 s now | A worker who goes for a fallen one should run (`walk.hurry` 1500) and set out at once |
 | rival | meadow 3 `--two`, whole game | It knows the cells from 6:08 but builds them at 13:48, and jails nobody in 8 waves (54 heroes gone) | Cells before the second den and the forge; are its workers sent for the fallen at all? |
 | level | arena | First battle is over after 38 s: 12 heroes against 21 | Two of every hero but the marshal at the start would make it 50 to 90 s, and fuller |

@@ -1,5 +1,6 @@
 //! The program's parts: one line for each picture crate. The coordinator owns this file.
 
+pub mod hands;
 pub mod play;
 
 use bevy::{app::PluginGroupBuilder, audio::AudioPlugin, audio::AudioSource, prelude::*};

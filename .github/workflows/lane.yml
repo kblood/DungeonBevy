@@ -29,7 +29,7 @@ jobs:
         run: |
           mkdir -p test-results
           printf '%s\n' "$WISHES" | tr -d '\r' | grep -E '^play [a-z0-9-]+: ' | while read -r _ name args; do
-            name=${name%:}; mkdir -p test-results/$name; read -ra words <<< "$args"
+            name=${name%:}; mkdir -p test-results/$name; eval "words=($args)"
             timeout 400 ./target/release/DungeonBevy --smoke --coarse --size 1280x720 "${words[@]}" --out test-results/$name < /dev/null > test-results/$name/log.txt 2>&1 || echo "$name: exit $?"
             echo "== $name"; tail -40 test-results/$name/log.txt | cut -c1-600
           done
@@ -50,7 +50,7 @@ jobs:
             cargo build --release --locked -p ug-sim --bin match --message-format=short || exit 1
             printf '%s\n' "$WISHES" | tr -d '\r' | grep -E '^match [a-z0-9-]+: ' > wishes.txt
             while read -r _ name args; do
-              name=${name%:}; read -ra words <<< "$args"
+              name=${name%:}; eval "words=($args)"
               (timeout 600 ./target/release/match "${words[@]}" < /dev/null > test-results/$name.log 2>&1 || echo "$name: exit $?") &
               while [ "$(jobs -r | wc -l)" -ge 4 ]; do sleep 0.2; done
             done < wishes.txt

@@ -37,6 +37,7 @@ fn main() -> ExitCode {
         let mut broken: BTreeMap<String, (u32, u32, String)> = BTreeMap::new();
         let mut times: BTreeMap<&str, (u64, u64)> = BTreeMap::new();
         let mut slowest = (0u64, 0u32);
+        let mut gates = 0;
         while w.over.is_none() && w.tick < ticks {
             if let Some(p) = &mut player {
                 for order in p.think(&w, &rules) {
@@ -67,6 +68,11 @@ fn main() -> ExitCode {
                     row.0 += 1;
                 }
             }
+            let mine = w.rooms_of(ME, RoomKind::Gate).count();
+            if brief && mine != gates {
+                println!("  {:2}:{:02} keeper 0 has {mine} gates", w.tick / HZ / 60, w.tick / HZ % 60);
+            }
+            gates = mine;
             if brief && w.tick.is_multiple_of(60 * HZ) {
                 minute(&w, &rules);
             }

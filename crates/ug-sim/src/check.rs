@@ -46,14 +46,14 @@ impl Watch {
 
     pub fn look(&mut self, w: &World, rules: &Rules) -> Vec<String> {
         let mut bad = Vec::new();
-        self.gold(w, &mut bad);
+        self.gold(w, rules, &mut bad);
         self.creatures(w, rules, &mut bad);
         land(w, &mut bad);
         bad
     }
 
-    fn gold(&mut self, w: &World, bad: &mut Vec<String>) {
-        let now = all_gold(w);
+    fn gold(&mut self, w: &World, rules: &Rules, bad: &mut Vec<String>) {
+        let now = all_gold(w, rules);
         if let Some(was) = self.gold
             && now > was + self.allowed
         {
@@ -157,7 +157,7 @@ impl Watch {
 }
 
 /// All gold there is, wherever it lies.
-pub fn all_gold(w: &World) -> u64 {
+pub fn all_gold(w: &World, rules: &Rules) -> u64 {
     let stocks: u64 = w.keepers.iter().map(|k| u64::from(k.stock.gold) + u64::from(k.magic.hand_gold)).sum();
     let seams: u64 = w.map.cells.iter().filter(|c| c.ground == Ground::Gold).map(|c| u64::from(c.left)).sum();
     let loose: u64 = w
@@ -165,6 +165,8 @@ pub fn all_gold(w: &World) -> u64 {
         .iter()
         .map(|(_, t)| match t.kind {
             ThingKind::Gold(n) | ThingKind::Find(FindKind::Gold(n)) => u64::from(n),
+            // Paid back in full when it loses its ground.
+            ThingKind::Blueprint { what, .. } => u64::from(rules.device(what).cost),
             _ => 0,
         })
         .sum();
@@ -190,12 +192,15 @@ fn land(w: &World, bad: &mut Vec<String>) {
     // The books of who can go where, against new ones.
     let mut fresh = Links::default();
     fresh.refresh(&w.map);
+    // What was closed in this tick is drawn anew at the next one; only a call that was forgotten is a fault.
+    let mut books = w.links.clone();
+    books.refresh(&w.map);
     for k in (0..2).map(Keeper) {
         let Some(core) = w.core(k) else { continue };
         for breaks in [false, true] {
             let who = Traveller { keeper: k, fireproof: false, breaks };
-            let wrong = w.map.tiles().find(|t| w.links.joined(&w.map, who, core, *t) != fresh.joined(&w.map, who, core, *t));
-            if let Some(t) = wrong.filter(|_| !w.asks.land.iter().any(|a| matches!(a, LandAsk::Latch { .. }))) {
+            let wrong = w.map.tiles().find(|t| books.joined(&w.map, who, core, *t) != fresh.joined(&w.map, who, core, *t));
+            if let Some(t) = wrong {
                 bad.push(format!("links: keeper {} to {},{} is wrong (breaks: {breaks}); somebody forgot opened or closed", k.0, t.x, t.y));
             }
         }
