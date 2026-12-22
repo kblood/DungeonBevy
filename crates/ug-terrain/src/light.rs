@@ -150,6 +150,10 @@ pub fn shine(
             }
             None => l.wanted = false,
         }
+        // One that is out and stays out is left alone.
+        if !l.wanted && l.strength <= 0.0 && *visible == Visibility::Hidden {
+            continue;
+        }
         let goal = if l.wanted { 1.0 } else { 0.0 };
         l.strength += (goal - l.strength).clamp(-step, step);
         if l.strength <= 0.0 {

@@ -186,7 +186,8 @@ pub(crate) fn dot_of(size: UVec2, wanted: u8) -> i32 {
 
 fn blank(size: UVec2, dots: Vec<u8>) -> Image {
     let size = Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 };
-    let usage = RenderAssetUsages::RENDER_WORLD | RenderAssetUsages::MAIN_WORLD;
+    // The canvas keeps the dots; a second copy of them is of no use.
+    let usage = RenderAssetUsages::RENDER_WORLD;
     let mut image = Image::new(size, TextureDimension::D2, dots, TextureFormat::Rgba8UnormSrgb, usage);
     image.sampler = ImageSampler::nearest();
     image

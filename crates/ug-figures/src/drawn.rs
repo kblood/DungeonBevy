@@ -46,6 +46,18 @@ fn nothing() -> Shape {
     s
 }
 
+fn roomy((places, corners): (usize, usize)) -> Shape {
+    let mut s = nothing();
+    if places > 3 {
+        let more = places + places / 4;
+        s.places.reserve(more);
+        s.normals.reserve(more);
+        s.colours.reserve(more);
+        s.corners.reserve(corners + corners / 4);
+    }
+    s
+}
+
 pub fn draw(
     game: Res<Game>,
     mode: Res<Mode>,
@@ -57,9 +69,11 @@ pub fn draw(
     mut sheets: Query<(&Sheet, &Mesh3d, &mut Transform, &mut Visibility)>,
     mut order: Local<Vec<(f32, Entity)>>,
     bodies: Query<(Entity, &Moves), With<Body>>,
+    mut room: Local<[(usize, usize); 2]>,
 ) {
     let on = *mode != Mode::Title;
-    let (mut floor, mut over) = (nothing(), nothing());
+    // The buffers go to the graphics card for good; made at once as large as the last ones they never have to grow.
+    let (mut floor, mut over) = (roomy(room[0]), roomy(room[1]));
     let from = eye.translation;
     let (ahead, right, up) = (*eye.forward(), *eye.right(), *eye.up());
     // See-through things are drawn far ones first, by the middle of their mesh: so rings come after the water and signs after rings.
@@ -115,6 +129,7 @@ pub fn draw(
         let (at, shape) = if *sheet == Sheet::Floor { (low, &mut floor) } else { (base, &mut over) };
         spot.translation = at;
         let shape = std::mem::take(shape);
+        room[usize::from(*sheet == Sheet::Over)] = (shape.places.len(), shape.corners.len());
         if let Some(mut m) = meshes.get_mut(&mesh.0) {
             *m = ug_view::mesh(shape);
         }

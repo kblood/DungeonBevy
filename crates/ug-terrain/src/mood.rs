@@ -154,6 +154,9 @@ pub fn haze(rig: Res<Rig>, town: Res<TownView>, mut fog: Query<&mut DistanceFog,
         (rig.far * 1.35 + 8.0, rig.far * 3.4 + 40.0)
     };
     for mut fog in &mut fog {
-        fog.falloff = FogFalloff::Linear { start, end };
+        let same = matches!(fog.falloff, FogFalloff::Linear { start: s, end: e } if (s - start).abs() + (e - end).abs() < 0.01);
+        if !same {
+            fog.falloff = FogFalloff::Linear { start, end };
+        }
     }
 }

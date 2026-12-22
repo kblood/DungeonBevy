@@ -288,7 +288,9 @@ pub fn follow(
         actor.awake = m.shown && in_view && (far < near || (*frame).wrapping_add(id.0).is_multiple_of(2));
 
         // ---- Put it there
-        *spot = Transform { translation: m.floor + Vec3::Y * m.high, rotation: Quat::from_rotation_y(m.yaw), scale: Vec3::ONE };
+        // Whoever stands still wakes none of his bones.
+        let there = Transform { translation: m.floor + Vec3::Y * m.high, rotation: Quat::from_rotation_y(m.yaw), scale: Vec3::ONE };
+        spot.set_if_neq(there);
         if m.shown
             && let Ok(mut model) = holders.get_mut(actor.holder)
         {
