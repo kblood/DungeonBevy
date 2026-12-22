@@ -21,7 +21,7 @@ Working title "Let One Go" (the constant `TITLE` and the text `title`); the owne
 Start screen, choose level, dig out from the 5 by 5 floor round the Ember, mine gold, build vault, den, larder, yard, study, forge;
 reach the gate; creatures come, sleep, eat, train, are paid; heroes come at minute 6 and then every 3 to 4 minutes with all attacks;
 doors and traps; six or more spells; pick up and drop; map view of the town; win after wave 8 or lose the Ember; result page; save.
-Levels: `meadow` (heroes only), `neighbours` (one computer keeper and heroes), `arena` (both casts meet at once in a lit hall, for looking at).
+Levels, in the order of the campaign: `cellar` (one thing at a time), `meadow` (eight raids), `whisper` (feed the town a lie), `bones` (ten boneguards), `neighbours` (one computer keeper and heroes), `siege` (the marshal). Outside it `arena` (both casts meet at once in a lit hall, for looking at) and `showcase`. `:easy` or `:hard` behind the key changes the difficulty.
 
 `showcase` is a finished dungeon with every room, door and trap, all creatures at their business and some captives: for looking at.
 

@@ -1,4 +1,4 @@
-//! Ten chairs: the last keeper left a jail behind, and somebody has ordered ten boneguards.
+//! Ten chairs: the last keeper left a jail and a crypt behind, and somebody has ordered ten boneguards, all at once.
 
 use crate::{paint::Brush, story::*};
 use ug_contract::{RoomKind as R, *};
@@ -66,7 +66,10 @@ pub fn make(seed: u64, rules: &Rules) -> World {
         with(vec![("oathguard", 3), ("starscribe", 2)], &boys(6, 3)),
         with(vec![("oathguard", 3), ("dawnpriest", 3)], &boys(7, 3)),
     ];
-    cast(&mut w, rules, &waves.iter().map(Vec::as_slice).collect::<Vec<_>>());
+    // Whoever takes his time meets the last one again and again, not worse.
+    let last = &waves[waves.len() - 1];
+    let more = std::iter::repeat_n(last, 20);
+    cast(&mut w, rules, &waves.iter().chain(more).map(Vec::as_slice).collect::<Vec<_>>());
     let first = w.town.next_wave;
     let s = &mut w.story;
     say(s, vec![When::After(secs(3))], "hint.bones.order");
@@ -75,8 +78,11 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     say(s, vec![flag(FLAG_BONES, 1)], "hint.bones.first");
     // Halfway the town hears of it.
     let priests = [("dawnpriest", 4), ("oathguard", 3), ("oathguard", 2), ("dawnpriest", 2), ("levyman", 2), ("levyman", 2)];
-    let who = priests.iter().map(|(id, level)| ((*id).into(), *level)).collect();
-    rule(s, vec![flag(FLAG_BONES, ORDERED / 2)], vec![Then::Say("hint.bones.half".into()), Then::Raid { who, after: secs(75) }]);
+    let who: Vec<(String, u8)> = priests.iter().map(|(id, level)| ((*id).into(), *level)).collect();
+    let first_try = Then::Raid { who: who.clone(), after: secs(75) };
+    rule(s, vec![flag(FLAG_BONES, ORDERED / 2)], vec![Then::Say("hint.bones.half".into()), first_try]);
+    let back = vec![Then::Say("hint.raid.home".into()), Then::Raid { who, after: secs(120) }];
+    s.rows.push(Trigger { when: vec![flag(FLAG_RAID_HOME, 1)], then: back, again: 1, done_at: None });
     say(s, vec![flag(FLAG_BONES, ORDERED - 1)], "hint.bones.last");
     say(s, vec![flag(FLAG_ESCAPED, 1)], "hint.escaped");
     few_hints(s, rules);
@@ -85,12 +91,13 @@ pub fn make(seed: u64, rules: &Rules) -> World {
         ("task.captive", flag(FLAG_CAPTIVES, 1)),
         ("task.bones.first", flag(FLAG_BONES, 1)),
         ("task.bones.half", flag(FLAG_BONES, ORDERED / 2)),
+        ("task.bones.priest", flag(FLAG_RAID_BEATEN, 1)),
         ("task.bones.all", flag(FLAG_BONES, ORDERED)),
     ] {
         task(s, key, vec![when]);
     }
     let way = [(14, 15), (15, 15), (16, 15), (16, 16), (16, 17), (16, 18), (17, 18), (18, 18)];
     breach(s, first, &way.map(|(x, y)| Tile::new(x, y)));
-    rule(s, vec![flag(FLAG_BONES, ORDERED)], vec![Then::Win(ME)]);
+    rule(s, vec![flag(FLAG_BONES, ORDERED), flag(FLAG_RAID_BEATEN, 1)], vec![Then::Win(ME)]);
     w
 }

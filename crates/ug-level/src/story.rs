@@ -192,7 +192,10 @@ fn count(w: &mut World, rules: &Rules) {
     let health = core_health(w, ME).unwrap_or(0).max(0);
     let hurt = 100 - (i64::from(health) * 100 / i64::from(rules.base.core.max(1))) as i32;
     let gate = i32::from(w.rooms_of(ME, RoomKind::Gate).next().is_some());
-    let (bones, turned) = (jail.withered.into(), jail.turned.into());
+    let turned = jail.turned.into();
+    // Those on their feet now, out of a cell or out of a grave.
+    let guard = rules.kinds.iter().position(|r| r.has(Trick::OnlyRises)).map(|i| KindId(i as u8));
+    let bones = w.creatures.iter().filter(|(_, c)| c.keeper == ME && !c.gone && Some(c.kind) == guard).count() as i32;
     let ember = w.core(ME).is_some_and(|t| w.town.known.get(w.map.nr(t)) == Some(&Rumour::Room(RoomKind::Core)));
     let last = w.story.raids.last().map_or(RaidEnd::Coming, |r| r.end);
     for (nr, value) in [

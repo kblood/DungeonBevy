@@ -25,8 +25,8 @@ pub(crate) const WORDS: Words = &[
     ("level.bones", "Ten chairs", "Ti stole"),
     (
         "level.bones.about",
-        "An old jail stands empty, and ten boneguards are on order. The town delivers the rest.",
-        "Et gammelt fængsel står tomt, og der er bestilt ti knoglevagter. Resten leverer byen selv.",
+        "An old jail stands empty, and ten boneguards are on order. The town delivers the bones.",
+        "Et gammelt fængsel står tomt, og der er bestilt ti knoglevagter. Knoglerne leverer byen selv.",
     ),
     ("level.siege", "The marshal's drum", "Marskallens tromme"),
     (
@@ -91,13 +91,13 @@ pub(crate) const WORDS: Words = &[
     ),
     (
         "hint.bones.order",
-        "The Bone Clerk has ten chairs and nobody to sit in them. He wants ten boneguards. Those are made of prisoners who are left alone with their thoughts.",
-        "Knogleskriveren har ti stole og ingen til at sidde på dem. Han vil have ti knoglevagter. De laves af fanger, der får lov at være alene med deres tanker.",
+        "The Bone Clerk has ten chairs and nobody to sit in them. He wants ten boneguards on their feet at once. A prisoner left alone with his thoughts makes one; so does a grave in a crypt.",
+        "Knogleskriveren har ti stole og ingen til at sidde på dem. Han vil have ti knoglevagter på benene på én gang. Man kan lave dem af fanger, der er alene med deres tanker, eller af en grav i en krypt.",
     ),
     (
         "hint.bones.jail",
-        "The last keeper left his jail behind, east of you, on the road the heroes take. Dig to it, and claim it before they come.",
-        "Den forrige hersker har efterladt sit fængsel øst for dig, på den vej heltene kommer. Grav hen til det, og indtag det, før de er her.",
+        "The last keeper left his jail and his crypt behind, east of you, on the road the heroes take. Dig to it, and claim it before they come.",
+        "Den forrige hersker har efterladt sit fængsel og sin krypt øst for dig, på den vej heltene kommer. Grav hen til det, og indtag det, før de er her.",
     ),
     (
         "hint.bones.wither",
@@ -144,8 +144,9 @@ pub(crate) const WORDS: Words = &[
     ("task.whisper.told", "Let one get home who saw the painted vault", "Lad én slippe hjem, som har set det malede skatkammer"),
     ("task.whisper.captain", "Beat the captain who comes for it", "Slå anføreren, der kommer efter det"),
     ("task.bones.first", "Let a prisoner wither into a boneguard", "Lad en fange visne til knoglevagt"),
-    ("task.bones.half", "Raise five boneguards", "Få fem knoglevagter"),
-    ("task.bones.all", "Raise ten boneguards", "Få ti knoglevagter"),
+    ("task.bones.half", "Have five boneguards", "Hav fem knoglevagter"),
+    ("task.bones.priest", "Beat the priest who comes to fetch them", "Slå præsten, der vil hente dem hjem"),
+    ("task.bones.all", "Have ten boneguards at the same time", "Hav ti knoglevagter på samme tid"),
     ("task.siege.gates", "Claim both Hollow Ways", "Tag begge Hulveje i brug"),
     ("task.siege.marshal", "Beat the Lion Marshal", "Slå løvemarskallen"),
 ];

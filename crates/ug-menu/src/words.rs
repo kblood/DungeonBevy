@@ -137,6 +137,7 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("level.siege.kind", "The marshal himself", "Marskallen selv"),
     ("level.won", "Won", "Vundet"),
     ("level.locked", "After the one above", "Efter den ovenfor"),
+    ("difficulty", "How hard", "Sværhed"),
     ("next", "Next level", "Næste bane"),
     ("level.neighbours.kind", "A rival, and raids on both", "En rival og angreb på begge"),
     ("level.arena.kind", "Just look: everybody fights", "Bare kig: alle slås"),

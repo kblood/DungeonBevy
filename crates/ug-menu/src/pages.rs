@@ -258,7 +258,7 @@ fn new_game(s: &mut Paper, b: &Book) {
     }
     let how = format!("difficulty.{:?}", b.difficulty);
     let plate = Area::new(a.x + 98, a.y + a.h - 20, a.w - 98 - 196, 20);
-    if button(s, plate, Some(Act::Harder), &word(l, &how), "ui.fight", 1) {
+    if button(s, plate, Some(Act::Harder), &format!("{}: {}", word(l, "difficulty"), word(l, &how)), "ui.fight", 1) {
         about = format!("{how}.about");
     }
     // What the page says about the level, or about the button under the mouse.
