@@ -205,7 +205,7 @@ impl Ear<'_> {
         if melee {
             self.here(if big { Cue::Heave } else { Cue::Swing }, at, 0.4);
         }
-        if slot == Slot::Special || self.chance(0.22) {
+        if slot == Slot::Special || self.chance(0.15) {
             self.say_kind(kind, at, if slot == Slot::Special { 0.65 } else { 0.4 }, 1.05);
         }
     }
@@ -291,7 +291,7 @@ impl Ear<'_> {
             self.here(Cue::Bones, at, loud * 0.8);
         }
         self.element(element, at, loud, plain);
-        if self.chance(if worst { 0.5 } else { 0.25 }) {
+        if self.chance(if worst { 0.4 } else { 0.16 }) {
             self.say_kind(kind, at, 0.5, 1.12);
         }
     }

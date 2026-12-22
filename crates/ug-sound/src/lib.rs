@@ -99,13 +99,17 @@ impl Bank {
 pub(crate) struct Sounding(Cue);
 
 /// Sounds at a time, without the music; the last few places are kept for signals.
-const MOST: usize = 24;
+const MOST: usize = 20;
+/// With so many already heard, only louder ones than this are added: the near and the weighty stay clear in a crowd.
+const CROWD: [(usize, f32); 3] = [(15, 0.34), (10, 0.2), (6, 0.1)];
 
 #[derive(Resource)]
 struct Mind {
     dice: Chance,
     /// When each sound was last begun.
     last: HashMap<Cue, f64>,
+    /// How much of each sound of work there has been lately: ears stop minding it.
+    tired: HashMap<Cue, f32>,
     round: u32,
     /// Doors with somebody in them.
     open: BTreeSet<ThingId>,
@@ -120,6 +124,7 @@ impl Default for Mind {
         Mind {
             dice: Chance::new(4711),
             last: HashMap::new(),
+            tired: HashMap::new(),
             round: u32::MAX,
             open: BTreeSet::new(),
             next_door: 0.0,
@@ -141,7 +146,7 @@ fn take_in(mut bank: ResMut<Bank>, mut sources: ResMut<Assets<AudioSource>>) {
 
 /// Of the player's choice from 0 to 10: ears hear in powers.
 pub(crate) fn loudness(choice: u8) -> f32 {
-    (f32::from(choice.min(10)) / 10.0).powi(2)
+    (f32::from(choice.min(10)) / 10.0).powf(1.5)
 }
 
 fn listen(
@@ -182,8 +187,18 @@ fn listen(
     if *mode == Mode::Play && game.speed > 0 {
         around(mind, &game, &mut ear, now);
     }
+    // On the start screen a fire burns in a cave.
+    if *mode == Mode::Title && now >= mind.next_heart {
+        mind.next_heart = now + 2.0;
+        ear.play(Cue::Heart, None, 0.16, 1.0);
+        if ear.dice.unit() < 0.3 {
+            ear.play(Cue::Drip, None, 0.07, 1.0);
+        }
+    }
     let Ear { out: plays, .. } = ear;
     mind.dice = dice;
+    let rest = (-time.delta_secs() / 4.0).exp();
+    mind.tired.values_mut().for_each(|t| *t *= rest);
     if options.sound == 0 || plays.is_empty() {
         return;
     }
@@ -204,6 +219,7 @@ fn listen(
             pan = (from.dot(right) / near).clamp(-1.0, 1.0) * 0.8;
             p.loud *= closeness / (1.0 + from.length_squared() / (near * near));
         }
+        p.loud /= 1.0 + 0.12 * mind.tired.get(&p.cue).copied().unwrap_or(0.0);
         if p.loud > 0.03 {
             ready.push((p, pan));
         }
@@ -218,18 +234,22 @@ fn listen(
         total += 1;
     }
     // In a crowd everybody is a little quieter, so that the sum stays below what the device can do.
-    let volume = loudness(options.sound) * 2.0 / (1.0 + total as f32 / 14.0).sqrt();
+    let volume = loudness(options.sound) * 1.5 / (1.0 + total as f32 / 9.0).sqrt();
     for (p, pan) in ready {
         let (gap, most) = p.cue.limits();
         let same = count.entry(p.cue).or_default();
         let room = if p.at.is_none() { MOST } else { MOST - 4 };
-        if total >= room || *same >= most || mind.last.get(&p.cue).is_some_and(|t| now - t < gap) {
+        let drowned = CROWD.iter().find(|c| total >= c.0).is_some_and(|c| p.loud < c.1);
+        if total >= room || drowned && p.at.is_some() || *same >= most || mind.last.get(&p.cue).is_some_and(|t| now - t < gap) {
             continue;
         }
         let pitch = p.pitch * if p.at.is_some() { mind.dice.between(0.94, 1.06) } else { 1.0 };
         let pan = p.at.map(|_| pan);
         if !bank.sound(&mut commands, tape.as_deref_mut(), &mut mind.dice, p.cue, p.loud * volume, pitch, pan, now) {
             continue;
+        }
+        if p.cue.is_work() {
+            *mind.tired.entry(p.cue).or_default() += 1.0;
         }
         *same += 1;
         total += 1;

@@ -207,11 +207,21 @@ impl Logo {
     }
 }
 
-/// Dark from the left edge, so that the buttons can be read over the picture.
+/// Dark from the left edge, so that the buttons can be read over the picture, and a little from the others: all eyes on the fire.
 pub fn curtain(c: &mut Canvas, wide: i32) {
-    let high = c.height as i32;
+    let (w, h) = (c.width as i32, c.height as i32);
+    let ink = |part: f32, most: f32| [12, 6, 10, (most * part * part * (3.0 - 2.0 * part)) as u8];
     for x in 0..wide {
-        let part = 1.0 - x as f32 / wide as f32;
-        c.rect(Area::new(x, 0, 1, high), [12, 6, 10, (215.0 * part * part * (3.0 - 2.0 * part)) as u8]);
+        c.rect(Area::new(x, 0, 1, h), ink(1.0 - x as f32 / wide as f32, 238.0));
+    }
+    let (above, below, right) = (h / 4, h * 2 / 5, w / 5);
+    for n in 0..above {
+        c.rect(Area::new(0, n, w, 1), ink(1.0 - n as f32 / above as f32, 190.0));
+    }
+    for n in 0..below {
+        c.rect(Area::new(0, h - 1 - n, w, 1), ink(1.0 - n as f32 / below as f32, 215.0));
+    }
+    for n in 0..right {
+        c.rect(Area::new(w - 1 - n, 0, 1, h), ink(1.0 - n as f32 / right as f32, 170.0));
     }
 }

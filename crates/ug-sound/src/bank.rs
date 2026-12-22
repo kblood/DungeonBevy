@@ -129,7 +129,7 @@ pub fn make_all(mut give: impl FnMut(Cue, Vec<u8>) -> bool) {
         }
     }
     for throat in Throat::ALL {
-        for take in 0..3 {
+        for take in 0..4 {
             if !give(Cue::Say(throat), wav(&even(voices::voice(throat, take), RATE), RATE)) {
                 return;
             }
@@ -142,10 +142,14 @@ pub fn make_all(mut give: impl FnMut(Cue, Vec<u8>) -> bool) {
 }
 
 impl Cue {
+    /// Heard all day long.
+    pub fn is_work(self) -> bool {
+        matches!(self, Cue::Pick | Cue::Mine | Cue::Tile | Cue::Hammer | Cue::Anvil | Cue::Page)
+    }
     /// Seconds until the same may be heard again, and how many of it at a time.
     pub fn limits(self) -> (f64, usize) {
         match self {
-            Cue::Pick | Cue::Mine | Cue::Tile | Cue::Hammer | Cue::Anvil | Cue::Page => (0.09, 3),
+            Cue::Pick | Cue::Mine | Cue::Tile | Cue::Hammer | Cue::Anvil | Cue::Page => (0.13, 2),
             Cue::Swing | Cue::Heave | Cue::Bow | Cue::Zap => (0.07, 3),
             Cue::Thud | Cue::Clang | Cue::Fire | Cue::Frost | Cue::Splat => (0.05, 4),
             Cue::Say(_) => (0.12, 3),

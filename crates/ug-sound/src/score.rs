@@ -66,7 +66,7 @@ pub(crate) fn conduct(
     let ease = (passed * 1.2).min(1.0);
     score.bed += (want - score.bed) * ease;
     score.tension += ((score.fight * 1.6 - 0.25).clamp(0.0, 1.0) - score.tension) * ease;
-    let loud = |layer: Layer| music * if layer == Layer::Bed { score.bed * 0.83 } else { score.tension * 0.94 };
+    let loud = |layer: Layer| music * if layer == Layer::Bed { score.bed * 0.6 } else { score.tension * 0.68 };
     for (layer, mut sink) in &mut layers {
         sink.set_volume(Volume::Linear(loud(*layer)));
     }
@@ -92,7 +92,7 @@ pub(crate) fn conduct(
     let gap = if score.left == 0 { score.dice.between(4.0, 9.0) } else { beat * [1.0, 1.0, 2.0, 1.5][score.dice.below(4)] };
     score.next = now + f64::from(gap);
     let cue = if score.plucked { Cue::Pluck } else { Cue::Bell };
-    let loud = score.dice.between(0.14, 0.3) * music * (1.0 - 0.7 * score.tension);
+    let loud = score.dice.between(0.1, 0.21) * music * (1.0 - 0.7 * score.tension);
     if loud > 0.004 {
         bank.sound(&mut commands, tape.as_deref_mut(), &mut score.dice, cue, loud, TONES[score.tone], None, now);
     }

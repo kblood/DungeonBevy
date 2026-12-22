@@ -11,6 +11,10 @@ pub enum Throat {
     Grumble,
     /// People: effort without words.
     Gruff,
+    /// Young and quick ones: hey, hup, ha.
+    Clear,
+    /// Old and learned ones, a little out of breath: hm, oho.
+    Elder,
     /// Four legs and horns.
     Roar,
     Stone,
@@ -25,10 +29,12 @@ pub enum Throat {
     Moan,
 }
 impl Throat {
-    pub const ALL: [Throat; 10] = [
+    pub const ALL: [Throat; 12] = [
         Throat::Squeak,
         Throat::Grumble,
         Throat::Gruff,
+        Throat::Clear,
+        Throat::Elder,
         Throat::Roar,
         Throat::Stone,
         Throat::Croak,
@@ -50,12 +56,12 @@ pub fn throat_of(id: &str, hero: bool, radius: i32) -> (Throat, f32) {
         "levyman" => (Throat::Gruff, 1.15),
         "oathguard" => (Throat::Gruff, 0.92),
         "stormreaver" => (Throat::Gruff, 0.78),
-        "greenwarden" => (Throat::Gruff, 1.55),
-        "starscribe" => (Throat::Gruff, 0.98),
-        "dawnpriest" => (Throat::Gruff, 1.05),
-        "lockfinger" => (Throat::Gruff, 1.3),
-        "bellfist" => (Throat::Gruff, 1.22),
-        "boltwright" => (Throat::Gruff, 1.42),
+        "greenwarden" => (Throat::Clear, 1.12),
+        "starscribe" => (Throat::Elder, 1.0),
+        "dawnpriest" => (Throat::Elder, 1.28),
+        "lockfinger" => (Throat::Clear, 0.92),
+        "bellfist" => (Throat::Clear, 0.78),
+        "boltwright" => (Throat::Grumble, 0.72),
         "horncaller" => (Throat::Gruff, 0.86),
         "lionmarshal" => (Throat::Gruff, 0.7),
         "slagmaw" => (Throat::Roar, 1.1),
@@ -75,7 +81,7 @@ pub fn throat_of(id: &str, hero: bool, radius: i32) -> (Throat, f32) {
         "graveknight" => (Throat::Moan, 0.78),
         "hollowregent" => (Throat::Moan, 0.6),
         "boneguard" => (Throat::Moan, 1.7),
-        "boneclerk" => (Throat::Moan, 1.55),
+        "boneclerk" => (Throat::Elder, 0.7),
         _ if hero => (Throat::Gruff, 1.0),
         _ if radius < 300 => (Throat::Squeak, 0.9),
         _ if radius < 450 => (Throat::Grumble, 1.0),
@@ -149,6 +155,7 @@ pub fn voice(throat: Throat, take: u32) -> Wave {
                 (0.0, 0.8, one(0.1, [700.0, 760.0, 640.0], [EH, EE], 1.7, 0.1, 0.1, (0.0, 0.0))),
                 (0.13, 1.0, one(0.14, [760.0, 980.0, 820.0], [EE, EH], 1.7, 0.1, 0.1, (0.0, 0.0))),
             ]),
+            2 => one(0.2, [560.0, 700.0, 1040.0], [OO, EE], 1.7, 0.1, 0.1, (0.0, 0.0)),
             _ => one(0.24, [820.0, 640.0, 520.0], [EE, OO], 1.7, 0.15, 0.1, (24.0, 0.4)),
         },
         Throat::Grumble => match take {
@@ -157,9 +164,11 @@ pub fn voice(throat: Throat, take: u32) -> Wave {
                 (0.0, 0.8, one(0.13, [220.0, 250.0, 210.0], [AH, EH], 1.25, 0.7, 0.2, (0.0, 0.0))),
                 (0.16, 1.0, one(0.2, [240.0, 200.0, 140.0], [EH, OO], 1.25, 0.7, 0.2, (0.0, 0.0))),
             ]),
+            2 => one(0.17, [150.0, 300.0, 280.0], [OH, EE], 1.25, 0.7, 0.25, (0.0, 0.0)),
             _ => one(0.38, [170.0, 260.0, 160.0], [OO, AH], 1.25, 0.8, 0.2, (17.0, 0.35)),
         },
         // Breath and effort, mouth half shut: no language.
+        Throat::Gruff if take == 3 => one(0.14, [110.0, 185.0, 170.0], [OO, AH], 1.0, 0.3, 0.4, (0.0, 0.0)),
         Throat::Gruff => one(
             0.17 + 0.06 * n,
             [135.0 + 12.0 * n, 160.0 + 8.0 * n, 100.0],
@@ -169,6 +178,28 @@ pub fn voice(throat: Throat, take: u32) -> Wave {
             0.35,
             (0.0, 0.0),
         ),
+        Throat::Clear => match take {
+            0 => one(0.2, [250.0, 330.0, 290.0], [EH, EE], 1.16, 0.08, 0.25, (0.0, 0.0)),
+            1 => one(0.13, [240.0, 380.0, 360.0], [OO, AH], 1.16, 0.08, 0.3, (0.0, 0.0)),
+            2 => all(&[
+                (0.0, 0.7, one(0.09, [260.0, 290.0, 270.0], [AH, AH], 1.16, 0.08, 0.35, (0.0, 0.0))),
+                (0.12, 1.0, one(0.17, [310.0, 340.0, 230.0], [AH, EH], 1.16, 0.08, 0.25, (0.0, 0.0))),
+            ]),
+            _ => one(0.24, [330.0, 270.0, 200.0], [AH, OH], 1.16, 0.12, 0.35, (0.0, 0.0)),
+        },
+        Throat::Elder => match take {
+            0 => one(0.42, [150.0, 170.0, 125.0], [OO, OO], 1.06, 0.2, 0.2, (6.5, 0.45)),
+            1 => all(&[
+                (0.0, 0.7, one(0.16, [165.0, 160.0, 150.0], [OH, OO], 1.06, 0.2, 0.3, (0.0, 0.0))),
+                (0.2, 1.0, one(0.4, [160.0, 215.0, 135.0], [OH, AH], 1.06, 0.2, 0.3, (7.0, 0.4))),
+            ]),
+            2 => one(0.36, [190.0, 180.0, 130.0], [AH, OO], 1.06, 0.25, 0.4, (7.5, 0.5)),
+            _ => all(&[
+                (0.0, 1.0, one(0.14, [150.0, 175.0, 140.0], [EH, EH], 1.06, 0.2, 0.3, (0.0, 0.0))),
+                (0.17, 0.9, one(0.13, [155.0, 180.0, 140.0], [EH, EH], 1.06, 0.2, 0.3, (0.0, 0.0))),
+                (0.34, 0.8, one(0.22, [150.0, 160.0, 115.0], [EH, OH], 1.06, 0.2, 0.3, (0.0, 0.0))),
+            ]),
+        },
         Throat::Roar => {
             let deep = one(0.5 + 0.12 * n, [85.0, 125.0 + 12.0 * n, 62.0], [OO, AH], 0.72, 1.0, 0.7, (31.0 + 3.0 * n, 0.45));
             room(&deep, RATE, 0.2, 0.2)
@@ -203,6 +234,10 @@ pub fn voice(throat: Throat, take: u32) -> Wave {
             }
             out
         }
+        Throat::Caw if take % 2 == 1 => all(&[
+            (0.0, 0.8, one(0.15, [450.0, 540.0, 380.0], [EH, AH], 1.35, 1.0, 0.5, (41.0, 0.3))),
+            (0.2, 1.0, one(0.24, [440.0, 510.0, 290.0], [EH, AH], 1.35, 1.0, 0.5, (37.0, 0.35))),
+        ]),
         Throat::Caw => one(0.2 + 0.07 * n, [430.0, 520.0 + 40.0 * n, 330.0], [EH, AH], 1.35, 1.0, 0.5, (41.0, 0.3)),
         Throat::Moan => {
             let sigh = one(0.8 + 0.15 * n, [140.0, 175.0 + 12.0 * n, 105.0], [OO, OH], 0.9, 0.15, 0.9, (5.0, 0.35));
