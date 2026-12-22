@@ -192,28 +192,37 @@ fn plan(w: &mut World, rules: &Rules, p: &mut Party, out: &mut Vec<Event>) {
         // On their way, and nothing has shown yet that it is wrong.
         return;
     }
+    let known = eyes::shared(w, &p.members);
+    let edge = |t: Tile| known[w.map.nr(t)] != Rumour::Unknown && w.map.sides(t).any(|s| known[w.map.nr(s)] == Rumour::Unknown);
+    if p.dig.is_none() && !p.way.is_empty() && p.aim.is_some_and(|t| t != core && edge(t)) {
+        // The map ends there, and they still want to know what comes after.
+        return;
+    }
     p.route.clear();
     p.way.clear();
-    let known = eyes::shared(w, &p.members);
     let new = |t: Tile| known.get(w.map.nr(t)) == Some(&Rumour::Unknown);
     let reach = |t: Tile| w.links.joined(&w.map, who, from, t);
     let traps: Vec<Tile> = known.iter().enumerate().filter(|(_, r)| matches!(r, Rumour::Trap(_))).map(|(nr, _)| w.map.tile(nr)).collect();
     let knows_core = known[w.map.nr(core)] == Rumour::Room(RoomKind::Core);
     let (mut wary, mut believed) = (false, None);
-    if p.wave > 0 && knows_core {
+    if p.wave > 0 {
         let dream = dig::dream(&w.map, &known);
-        let to_core = |map: &Map| search(map, who, from, 100_000, |t| t.far(core), |t, _| t == core).map(|way| way.tiles);
-        believed = to_core(&dream);
+        // They follow the map to the core, or to where it ends, also when it is not true any more.
+        let follow = |map: &Map| match knows_core {
+            true => search(map, who, from, 100_000, |t| t.far(core), |t, _| t == core).map(|way| way.tiles),
+            false => search(map, who, from, 100_000, |_| 0, |t, _| edge(t)).map(|way| way.tiles),
+        };
+        believed = follow(&dream);
         if !p.wary && !traps.is_empty() && believed.is_some() {
             // Where they would go if they had not heard of the traps.
             let mut bold = dream;
             traps.iter().for_each(|t| bold[*t].latch = Latch::None);
             let on_trap = |way: &Vec<Tile>| way.iter().any(|t| traps.contains(t));
-            wary = to_core(&bold).is_some_and(|way| on_trap(&way)) && believed.as_ref().is_some_and(|way| !on_trap(way));
+            wary = follow(&bold).is_some_and(|way| on_trap(&way)) && believed.as_ref().is_some_and(|way| !on_trap(way));
         }
     }
     if let Some(way) = believed {
-        (p.aim, p.dig) = (Some(core), None);
+        (p.aim, p.dig) = (way.last().copied(), None);
         p.doors = way.iter().filter(|t| known[w.map.nr(**t)] == Rumour::Door).count().min(255) as u8;
         p.route = way.iter().skip(3).step_by(3).copied().collect();
         p.route.reverse();

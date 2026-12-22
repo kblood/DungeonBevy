@@ -271,9 +271,9 @@ fn chronicle(w: &World, rules: &Rules, news: &[Event], raids: &mut Vec<Raid>) {
 /// The player's best trick: what the town has on its map is no longer true.
 fn lie(w: &mut World, rules: &Rules) {
     let (Some(from), Some(core)) = (w.town.entrance, w.core(ME)) else { return };
-    if w.town.known.get(w.map.nr(core)) != Some(&Rumour::Room(RoomKind::Core)) {
-        return;
-    }
+    let heard = w.town.known.iter().filter(|r| !matches!(r, Rumour::Unknown | Rumour::Solid)).count();
+    let ember = w.town.known.get(w.map.nr(core)) == Some(&Rumour::Room(RoomKind::Core));
+    println!("  {:2}:{:02} the town knows {heard} tiles, the Ember: {ember}", w.tick / HZ / 60, w.tick / HZ % 60);
     let who = Traveller { keeper: HEROES, fireproof: false, breaks: true };
     let Some(way) = way_to(&w.map, &w.links, who, from, core) else { return };
     let good = |t: &&Tile| {
