@@ -1,0 +1,4 @@
+target/
+__pycache__/
+*.npz
+art/previews/*/look.png
