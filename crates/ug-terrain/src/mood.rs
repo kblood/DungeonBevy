@@ -11,7 +11,7 @@ use bevy::{
 use ug_view::{Eye, Mode, Options, Rig, TownView};
 
 /// What lies behind everything: the unseen in the distance. A little darker than [`crate::look::DARK`] under its light.
-pub const HAZE: Color = Color::linear_rgb(0.013, 0.012, 0.022);
+pub const HAZE: Color = Color::linear_rgb(0.0085, 0.0080, 0.0155);
 
 /// Candela for a square metre that lies in no light at all. The exposure of the camera makes 1 of 1000.
 const AIR: f32 = 1000.0;
