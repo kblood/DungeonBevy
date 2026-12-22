@@ -227,7 +227,7 @@ def sag(p, bone, k=1.0, wind=(0, 0, 0), keep=None, turn=None):
     if g.length < .05: g = Vector((0, 0, -1))
     q = Quaternion().slerp((tl - h).normalized().rotation_difference(g.normalized()), k); p[bone] = Pose(q) * turn if turn else Pose(q)
 def core(v):
-    p = {'root': P(v['root']), 'hips': P(v['hips']) * size(v['S']), 'chest': R(v['chest']) * size(v['CS'])}
+    p = {'root': P(v['root']) * size(v['RS']), 'hips': P(v['hips']) * size(v['S']), 'chest': R(v['chest']) * size(v['CS'])}
     p['head'] = R(v['head']) * size(HEAD / v['CS']); fr = v['free']; O = m.deltas(p, 'root')['root']; oq = quat(O)
     if fr < 1:
         for g, o, s in zip(LEGS, (v['FL'], v['FR']), (1, -1)):
@@ -246,7 +246,7 @@ def build(f, t, secs, loop):
     dress(p, v, t, vel)
     if 'post' in v: v['post'](p)
     return p
-STD = dict(root=Z6, S=1.0, CS=1.0, free=0.0, TL=Z3, TR=Z3, KL=0.0, KR=0.0, AL=0.0, AR=0.0, FL=Z4, FR=Z4, wL=0.0, wR=0.0, gL=0.0, gR=0.0,
+STD = dict(root=Z6, RS=1.0, S=1.0, CS=1.0, free=0.0, TL=Z3, TR=Z3, KL=0.0, KR=0.0, AL=0.0, AR=0.0, FL=Z4, FR=Z4, wL=0.0, wR=0.0, gL=0.0, gR=0.0,
            EL=(.7, .5, -.5), ER=(-.7, .5, -.5), order=('_r', '_l'), eyes=1.0, brow=(0, 0))
 def clip(name, secs, f, speed=None): m.clip(name, secs, lambda t: build(f, t, secs, name in LOOPS), speed=speed)
 def check():

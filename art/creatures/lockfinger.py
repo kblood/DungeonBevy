@@ -165,7 +165,7 @@ for i in range(7):                                                              
     a = 2 * pi * i / 7; c = Vector((-.04, .36, 1.33)); o = Vector((cos(a), sin(a), 0)); thorn('loot', c + o * .100, c + o * .125 + Vector((0, 0, .125)), .046, GOLD, seg=3, metal=True)
 m.lathe('loot', (-.04, .36, 1.315), [(.098, 0), (.112, .01), (.114, .05), (.10, .055)], GOLD, seg=9, metal=True); m.ball('loot', (-.04, .245, 1.345), .026, '#e0324a', seg=5, rings=4)
 m.tube([(.10, .38, 1.27), (.20, .40, 1.50)], [.022, .020], GOLD, 'loot', seg=5, metal=True); m.lathe('loot', (.20, .40, 1.50), [(.03, 0), (.062, .02), (.055, .035)], GOLD, seg=7, metal=True, rot=ry(20)); m.tube([(.21, .40, 1.52), (.24, .405, 1.62)], [.022, .020], '#fff6e2', 'loot', seg=5)      # candlestick
-m.tube([(-.13, .44, 1.26), (-.20, .47, 1.44)], [.014, .014], STEEL, 'loot', seg=4, metal=True); m.ball('loot', (-.215, .475, 1.49), (.040, .016, .058), STEEL, seg=7, rings=4, rot=ry(-20), metal=True)     # silver spoon
+m.tube([(-.13, .44, 1.26), (-.20, .47, 1.44)], [.014, .014], STEEL, 'loot', seg=4, metal=True); m.ball('loot', (-.215, .475, 1.49), (.040, .016, .058), STEEL, seg=6, rings=4, rot=ry(-20), metal=True)     # silver spoon
 
 # ---- daggers
 def dagger(bone, x):
@@ -189,7 +189,7 @@ for i in range(N + 1):
 m.raw(v, [[2 * i, 2 * i + 1, 2 * i + 3, 2 * i + 2] for i in range(N)] + [[2 * i + 2, 2 * i + 3, 2 * i + 1, 2 * i] for i in range(N)], 'swish', '#ff9cc4', glow=2.5)
 p0 = Vector((*G, .86)); m.box('pad', p0, (.19, .09, .17), GOLD, metal=True); m.ball('pad', p0 + Vector((0, -.045, .01)), (.022, .012, .022), MASK, seg=6, rings=4); cube('pad', p0 + Vector((0, -.048, -.03)), (.016, .012, .05), MASK)
 m.tube([p0 + Vector((-.06, 0, .07)), p0 + Vector((-.06, 0, .15)), p0 + Vector((0, 0, .20)), p0 + Vector((.06, 0, .15)), p0 + Vector((.06, 0, .07))], .018, STEEL, 'shackle', seg=5, metal=True)
-ap = Vector((-G[0], G[1], 1.13)); m.ball('apple', ap, (.088, .088, .080), '#e63a3a', seg=8, rings=6); m.tube([ap + Vector((0, 0, .06)), ap + Vector((.02, 0, .13))], .012, LEATH, 'apple', seg=4); m.plate('apple', [(0, 0), (.05, -.01), (.09, .03), (.04, .035)], .015, '#5cb83c', at=ap + Vector((.01, 0, .10)))
+ap = Vector((-G[0], G[1], 1.13)); m.ball('apple', ap, (.088, .088, .080), '#e63a3a', seg=7, rings=5); m.tube([ap + Vector((0, 0, .06)), ap + Vector((.02, 0, .13))], .012, LEATH, 'apple', seg=4); m.plate('apple', [(0, 0), (.05, -.01), (.09, .03), (.04, .035)], .015, '#5cb83c', at=ap + Vector((.01, 0, .10)))
 m.tube([(0, -.24, .0), (0, -.24, 3.8)], .022, CANVAS, 'rope', seg=5)
 
 # ---------- animation: a clip gives values for channels; build() makes the pose with reach, planted feet and overlap
@@ -233,7 +233,7 @@ def sag(p, bone, k=1.0, wind=(0, 0, 0), keep=None, turn=None):
     if g.length < .05: g = Vector((0, 0, -1))
     q = Quaternion().slerp((tl - h).normalized().rotation_difference(g.normalized()), k); p[bone] = Pose(q) * turn if turn else Pose(q)
 def core(v):
-    p = {'root': P(v['root']), 'hips': P(v['hips']) * size(v['S']), 'chest': R(v['chest']) * size(v['CS'])}
+    p = {'root': P(v['root']) * size(v['RS']), 'hips': P(v['hips']) * size(v['S']), 'chest': R(v['chest']) * size(v['CS'])}
     p['head'] = R(v['head']) * size(HEAD / v['CS']); fr = v['free']; O = m.deltas(p, 'root')['root']; oq = quat(O)
     if fr < 1:
         for g, o, s in zip(LEGS, (v['FL'], v['FR']), (1, -1)):
@@ -252,7 +252,7 @@ def build(f, t, secs, loop):
     dress(p, v, t, vel)
     if 'post' in v: v['post'](p)
     return p
-STD = dict(root=Z6, S=1.0, CS=1.0, free=0.0, TL=Z3, TR=Z3, KL=0.0, KR=0.0, AL=0.0, AR=0.0, FL=Z4, FR=Z4, wL=0.0, wR=0.0, gL=0.0, gR=0.0,
+STD = dict(root=Z6, RS=1.0, S=1.0, CS=1.0, free=0.0, TL=Z3, TR=Z3, KL=0.0, KR=0.0, AL=0.0, AR=0.0, FL=Z4, FR=Z4, wL=0.0, wR=0.0, gL=0.0, gR=0.0,
            EL=(.7, .5, -.5), ER=(-.7, .5, -.5), order=('_r', '_l'), eyes=1.0, brow=(0, 0))
 def clip(name, secs, f, speed=None): m.clip(name, secs, lambda t: build(f, t, secs, name in LOOPS), speed=speed)
 def check():
@@ -268,14 +268,14 @@ def check():
                     if z < lo[0]: lo = (z, i, max(w, key=w.get))
         print(f'FORGE: low {c} {lo[0]:.3f} at {lo[1]}/24 {lo[2]}, a foot misses by {MISS[0]:.3f}')
 HELD = {}
-BASE = dict(STD, hips=(0, .03, -.13, -10, 0, 0), chest=(-13, 0, 0), head=(19, 0, 0), RH=(-.31, -.34, .90, -52, 0, 18), LH=(.33, -.26, .84, -38, 0, -14), EL=(.9, .5, -.1), ER=(-.9, .5, -.1),
+BASE = dict(STD, hips=(0, .03, -.13, -10, 0, 0), chest=(-13, 0, 0), head=(26, 0, 0), RH=(-.31, -.34, .90, -52, 0, 18), LH=(.33, -.26, .84, -38, 0, -14), EL=(.9, .5, -.1), ER=(-.9, .5, -.1),
             KS=(1.0, 1.0), mouth=1.0, wind=0.0, sack=(0, 0), loot=0.0, bomb=0.0, cloud=0.0, cloud2=0.0, swish=0.0, sspin=0.0, pad=0.0, shackle=0.0, apple=0.0, rope=0.0, ropez=0.0, nose=0.0, tail=0.0, FL=(.03, -.06, 0, 0), FR=(-.03, .08, 0, 0))
 def dress(p, v, t, vel):
     c = vel('chest', (0, .1, 1.1)); hd = vel('head', (0, 0, 1.45)); w = Vector((-c.x * .5, -c.y * .5 + v['wind'], -c.z * .25)); hw = Vector((-hd.x * .5, -hd.y * .5 + v['wind'], -hd.z * .35))
     p['sack'] = rx(clamp(c.y * 10 + c.z * 12, -14, 14) + v['sack'][0]) * ry(clamp(-c.x * 14, -14, 14) + v['sack'][1]); p['loot'] = rx(clamp(c.z * 16 + c.y * 8, -18, 18)) * ry(clamp(-c.x * 18, -18, 18) + v['loot'])
     k = 1 - v['tail']
     sag(p, 'tail1', .75 * k, w * 1.3 + Vector((.12, .12, 0)), keep=(.2, 1, 0)); sag(p, 'tail2', .85 * k, w * 2.1 + Vector((.08 * wave(t, .1, 2), .10, .10 * abs(v['wind']) * wave(t, .3, 2))), keep=(.2, 1, 0))
-    sag(p, 'tip1', .28 * k, hw + Vector((.9, 0, .2))); sag(p, 'tip2', .80 * k, hw * 1.6 + Vector((.25 + .05 * wave(t), .0, 0)), keep=(1, 0, 0)); sag(p, 'keys', .9 * k, w * 1.2)
+    sag(p, 'tip1', .28 * k, hw + Vector((.9, 0, .2))); sag(p, 'tip2', .38 * k, hw * 1.6 + Vector((.25 + .05 * wave(t), .0, 0)), keep=(1, 0, 0)); sag(p, 'keys', .9 * k, w * 1.2)
     p['lock'] = rx(clamp(hd.y * 14 + hd.z * 8, -14, 22)) * ry(clamp(-hd.x * 16, -18, 18))
     p['eyes'] = size(1, 1, v['eyes']); p['brow'] = move(0, 0, v['brow'][0]) * ry(v['brow'][1]); p['nose'] = rx(v['nose'] + clamp(-hd.z * 8, -10, 10)); p['mouth'] = size(v['mouth'])
     for b, x in zip(('knife_l', 'knife_r'), v['KS']): p[b] = size(x) if x > .02 else size(.001)
@@ -290,7 +290,7 @@ def dress(p, v, t, vel):
 def idle(t):
     """Looks over one shoulder, then the other; the right dagger gets a spin in between."""
     c = wave(t, 0, 2); look = track(t, (0, 0), (.10, 0), (.18, 42), (.34, 46), (.44, -40), (.62, -44), (.72, 0), (1, 0)); sp = 360 * ramp(t, .72, .88)
-    return dict(hips=(.018 * wave(t), .03, -.13 + .012 * c, -10, 0, look * .10), chest=(-13 + 1.5 * c, 0, look * .16), head=(19 - c, 0, look), RH=add(BASE['RH'], 0, 0, .014 * c + .03 * bump(t, .70, .78, .90), -sp), LH=add(BASE['LH'], 0, 0, .014 * c, 5 * c), eyes=1 - .9 * max(bump(t, .38, .40, .43), 0) - .35 * bump(t, .18, .28, .36), brow=(.010 * bump(t, .72, .80, .92), 0), nose=4 * wave(t, 0, 6) * bump(t, .18, .27, .36), loot=2 * wave(t, .1))
+    return dict(hips=(.018 * wave(t), .03, -.13 + .012 * c, -10, 0, look * .10), chest=(-13 + 1.5 * c, 0, look * .16), head=(26 - c, 0, look), RH=add(BASE['RH'], 0, 0, .014 * c + .03 * bump(t, .70, .78, .90), -sp), LH=add(BASE['LH'], 0, 0, .014 * c, 5 * c), eyes=1 - .9 * max(bump(t, .38, .40, .43), 0) - .35 * bump(t, .18, .28, .36), brow=(.010 * bump(t, .72, .80, .92), 0), nose=4 * wave(t, 0, 6) * bump(t, .18, .27, .36), loot=2 * wave(t, .1))
 def walk(t):
     """On tiptoe: knees high, body low, a short stop at each step."""
     s = wave(t, .25); c = wave(t, .08, 2); f = feet(t, .46, .17, .56, .02); f = {k: (v[0], v[1], v[2] + .070, v[3] - 26) for k, v in f.items()}
@@ -360,7 +360,7 @@ def cheer(t):
 def spawn(t):
     """Down a rope from the dark above, a jump off, a look round."""
     z = track(t, (0, 2.5), (.34, .42), (.44, 0), (1, 0)) if t > .34 else lerp(2.5, .42, (t / .34) ** .8); on = 1 - ramp(t, .32, .40); land = bump(t, .41, .50, .64); look = track(t, (0, 0), (.58, 0), (.66, 44), (.74, 44), (.84, -40), (.90, -40), (1, 0))
-    v = dict(root=(0, 0, z, 0, 0, 50 * wave(t, 0, 2) * on), hips=(0, .03 + .08 * on, -.13 - .20 * land + .06 * on, -10 - 6 * land + 6 * on, 0, 0), chest=(-13 - 12 * land + 8 * on, 0, 0), head=(19 + 8 * land - 14 * on, 0, look), free=on, TL=(64 + 6 * wave(t, 0, 5), 8, 0), TR=(50 - 6 * wave(t, 0, 5), -8, 0), KL=-92, KR=-78, AL=-10, AR=-10, RH=mix(BASE['RH'], (-.035, -.30, 1.46, 0, -80, 0), on), LH=mix(BASE['LH'], (.035, -.30, 1.32, 0, 80, 0), on), EL=(.9, .1, -.5), ER=(-.9, .1, -.5),
+    v = dict(root=(0, 0, z, 0, 0, 50 * wave(t, 0, 2) * on), hips=(0, .03 + .08 * on, -.13 - .20 * land + .06 * on, -10 - 6 * land + 6 * on, 0, 0), chest=(-13 - 12 * land + 8 * on, 0, 0), head=(26 + 4 * land - 14 * on, 0, look), free=on, TL=(64 + 6 * wave(t, 0, 5), 8, 0), TR=(50 - 6 * wave(t, 0, 5), -8, 0), KL=-92, KR=-78, AL=-10, AR=-10, RH=mix(BASE['RH'], (-.035, -.30, 1.46, 0, -80, 0), on), LH=mix(BASE['LH'], (.035, -.30, 1.32, 0, 80, 0), on), EL=(.9, .1, -.5), ER=(-.9, .1, -.5),
              rope=1.0 if t < .56 else 0.0, ropez=4.0 * ramp(t, .38, .56), KS=(1 - on, 1 - on), eyes=1 - .5 * land, brow=(.012 * on, 0))
     return v
 
