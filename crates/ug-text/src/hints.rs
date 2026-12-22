@@ -179,7 +179,7 @@ pub(crate) const WORDS: Words = &[
     ("why.NoGold", "Not enough gold.", "Ikke guld nok."),
     ("why.NoMana", "Not enough mana.", "Ikke mana nok."),
     ("why.NotKnown", "Nobody here knows how to do that yet.", "Det er der endnu ingen her, der kan."),
-    ("why.NotThere", "That can't go there.", "Det kan ikke være dér."),
+    ("why.NotThere", "That won't work there.", "Det går ikke dér."),
     ("why.HandFull", "Your hand is full.", "Hånden er fuld."),
     ("say.solid", "Solid ground. Dig it out first.", "Massiv jord. Grav den ud først."),
     ("say.dark", "Nobody has seen what is there.", "Ingen har set, hvad der er dér."),

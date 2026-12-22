@@ -124,7 +124,8 @@ impl Make<'_> {
         let has_cells = game.sim.rooms_of(game.me, RoomKind::Cells).next().is_some();
         let [turned, withered, fled] = [jail.turned, jail.withered, jail.fled].map(|n| n.to_string());
         let total = self.with("cells.total", &[("a", &turned), ("b", &withered), ("c", &fled)]);
-        let count = self.with("cells.count", &[("n", &all.len().to_string()), ("m", &jail.places_free.to_string())]);
+        let key = if all.len() == 1 { "cells.count.one" } else { "cells.count" };
+        let count = self.with(key, &[("n", &all.len().to_string()), ("m", &jail.places_free.to_string())]);
         let more = (all.len() > page).then(|| Choice {
             label: self.count("cells.more", all.len() - page),
             act: Some(Do::Page),

@@ -66,7 +66,7 @@ pub struct Town<A> {
 }
 impl<A: Clone> Town<A> {
     pub fn draw(&self, s: &mut Sheet<A>) {
-        let (first, second) = (width(&self.knows) + 36, width(&self.wave) + 44 + width(&self.bounty) + 24 + 46);
+        let (first, second) = (width(&self.knows) + 46, width(&self.wave) + 44 + width(&self.bounty) + 24 + 46);
         let (w, h) = ((first.max(second).max(230) + 3) / 4 * 4, 46);
         s.begin(w, h);
         let all = s.canvas.whole();

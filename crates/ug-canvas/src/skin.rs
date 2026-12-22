@@ -3,7 +3,7 @@
 use crate::{Area, Canvas, DARK, Ink, Picture, icon, width};
 
 pub const WOOD: Ink = [58, 38, 27, 250];
-pub const LEATHER: Ink = [38, 23, 21, 250];
+pub const LEATHER: Ink = [38, 23, 21, 255];
 pub const BRASS: Ink = [196, 146, 66, 255];
 pub const BRASS_LIGHT: Ink = [255, 222, 140, 255];
 pub const BRASS_DARK: Ink = [104, 68, 30, 255];

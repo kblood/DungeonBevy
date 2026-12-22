@@ -269,6 +269,7 @@ pub(crate) const WORDS: Words = &[
         "Hvad der skal ske med dem, der bliver låst inde fra nu af.",
     ),
     ("cells.count", "Prisoners: {n}, free places: {m}", "Fanger: {n}, ledige pladser: {m}"),
+    ("cells.count.one", "One prisoner, {m} free places", "Én fange, {m} ledige pladser"),
     (
         "cells.none",
         "No prisoners. Beaten heroes are carried to the cells, when there are any.",

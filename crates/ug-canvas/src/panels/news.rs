@@ -133,6 +133,9 @@ impl Tasks {
     }
 }
 
+/// So wide that a card has room beside it on the smallest screen.
+const GUIDE: i32 = 276;
+
 /// What the tool in hand does, above the bar. The mouse goes through it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Guide {
@@ -144,8 +147,8 @@ pub struct Guide {
 }
 impl Guide {
     pub fn draw<A>(&self, s: &mut Sheet<A>) {
-        let lines = wrap(&self.text, 300);
-        let warn = if self.warn.is_empty() { Vec::new() } else { wrap(&self.warn, 300) };
+        let lines = wrap(&self.text, GUIDE);
+        let warn = if self.warn.is_empty() { Vec::new() } else { wrap(&self.warn, GUIDE) };
         let wide = lines.iter().chain(&warn).map(|l| width(l)).max().unwrap_or(0).max(width(&self.title));
         let rows = 1 + (lines.len() + warn.len()) as i32;
         s.begin(wide + 42, (rows * LINE + 12).max(30));

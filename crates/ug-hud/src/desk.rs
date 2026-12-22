@@ -166,7 +166,7 @@ pub(crate) fn show(
         hit.filter(|h| now - since > TIP && !h.tip.is_empty()).map(|h| h.tip.clone())
     } else {
         let make = Make { game: &game, desk, lang, tool: *tool, town: town.0, now, w: size.x, h: size.y };
-        let tile = tile.filter(|_| now - desk.rest.1 > TIP_WORLD && *mode == Mode::Play);
+        let tile = tile.filter(|_| (TIP_WORLD..TIP_WORLD + 8.0).contains(&(now - desk.rest.1)) && *mode == Mode::Play);
         if let (Some(_), Some((key, _))) = (tile, pointer.say) {
             Some(Tip { body: ug_text::text(lang, key), ..Tip::default() })
         } else {
