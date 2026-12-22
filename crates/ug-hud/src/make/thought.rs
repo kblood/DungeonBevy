@@ -9,6 +9,10 @@ impl Make<'_> {
         let w = &self.game.sim;
         let row = self.game.rules.kind(c.kind);
         let other = |id: Option<CreatureId>| id.and_then(|o| w.creatures.get(o)).map_or_else(|| "?".to_owned(), |o| self.name(o));
+        if let Some(cell) = c.captive {
+            // Who is about to break out says so, for those who look.
+            return self.text(&if cell.nerve > 600 { "think.cell.nerve".into() } else { ug_text::key("think.cell", cell.fate) });
+        }
         // What has just come into its head goes first. At home that is a plan of its own.
         if let Some(whim) = c.life.whim.filter(|_| c.driver == Driver::Life) {
             return self.with(&ug_text::key("think", whim), &[("other", &other(c.life.whom))]);
@@ -26,6 +30,7 @@ impl Make<'_> {
             Driver::Down if c.keeper == self.game.me => "think.down".into(),
             Driver::Raid => return self.hero_thinks(id, c, other),
             Driver::Life => self.at_home(c, row),
+            Driver::Work if row.worker => format!("think.work.{}", (w.tick / secs(20) + id.0) % 5),
             _ => return String::new(),
         };
         self.text(&key)
