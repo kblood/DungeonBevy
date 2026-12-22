@@ -1,0 +1,42 @@
+name: diag
+on: { push: { branches: ["diag/**"] } }
+permissions: { contents: read, actions: read }
+jobs:
+  start:
+    runs-on: windows-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: film, words: "", run: "51115433536" }
+          - { name: meadow, words: "--level meadow", run: "51115433536" }
+          - { name: meadow-1711, words: "--level meadow", run: "51105912593" }
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: LetOneGo-windows, path: out, run-id: "${{ matrix.run }}", github-token: "${{ github.token }}" }
+      - shell: pwsh
+        timeout-minutes: 10
+        env: { RUST_LOG: "info,bevy_render=debug,bevy_asset=debug,wgpu_hal=warn,naga=warn" }
+        run: |
+          mkdir seen | Out-Null
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Set-DisplayResolution -Width 1920 -Height 1080 -Force -ErrorAction SilentlyContinue
+          [System.Windows.Forms.Cursor]::Position = New-Object System.Drawing.Point 900, 520
+          $exe = Resolve-Path out/LetOneGo/DungeonBevy.exe
+          $words = @('${{ matrix.words }}'.Split(' ', [StringSplitOptions]::RemoveEmptyEntries)) + '--size', '1280x720'
+          $p = Start-Process $exe -ArgumentList $words -PassThru -RedirectStandardError seen/err.txt -RedirectStandardOutput seen/out.txt
+          $t = Get-Date
+          foreach ($at in 30, 75, 120, 180, 240, 300, 360) {
+            $left = $at - ((Get-Date) - $t).TotalSeconds
+            if ($left -gt 0 -and $p.WaitForExit([int]($left * 1000))) { "ended at $at, exit $($p.ExitCode)"; break }
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $pic = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($pic).CopyFromScreen(0, 0, 0, 0, $pic.Size)
+            $pic.Save("$pwd\seen\$('{0:d3}' -f $at).png")
+            $p.Refresh(); "$at s: cpu $([int]$p.TotalProcessorTime.TotalSeconds) s, memory $([int]($p.WorkingSet64 / 1MB)) MB, threads $($p.Threads.Count)" | Tee-Object -Append seen/cpu.txt
+          }
+          if (-not $p.HasExited) { $p.Kill(); $p.WaitForExit() }
+          Get-Content seen/err.txt | Select-Object -Last 40
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "start-${{ matrix.name }}", path: seen }
