@@ -1,0 +1,65 @@
+name: build
+on:
+  push:
+    branches: [main, "try/**"]
+    paths-ignore: ["art/**", "docs/**", "viewer/**", "**.md"]
+  workflow_dispatch:
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+permissions:
+  contents: read
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: never
+jobs:
+  # Errors of every crate as fast as possible.
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev libx11-dev libxkbcommon-dev
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: check, save-if: "true" }
+      - run: cargo check --workspace --locked --keep-going --message-format=short
+  # The simulation: tests, and whole games without pictures.
+  rules:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: rules, save-if: "true" }
+      - run: cargo sim-test
+  # The program with pictures drawn by the processor (Mesa's lavapipe).
+  pictures:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev libx11-dev libxkbcommon-dev mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: linux-release, save-if: "true" }
+      - run: cargo build --release --locked
+      - name: Play and take pictures
+        run: |
+          for level in arena showcase meadow; do
+            timeout 420 ./target/release/DungeonBevy --smoke --level $level --seconds 24 --every 6 --size 1280x720 --out test-results/$level > $level.log 2>&1 || echo "$level: exit $?"
+            tail -25 $level.log
+            mkdir -p test-results/$level && cp $level.log test-results/$level/
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: pictures, path: test-results, if-no-files-found: ignore }
+  # What a player on Windows starts.
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: windows-release, save-if: "true" }
+      - run: cargo build --release --locked
+      - name: Pack
+        shell: bash
+        run: |
+          mkdir -p out/LetOneGo && cp target/release/DungeonBevy.exe out/LetOneGo/ && cp -r assets out/LetOneGo/ && cp LICENSE-* out/LetOneGo/
+      - uses: actions/upload-artifact@v4
+        with: { name: LetOneGo-windows, path: out }
