@@ -4,7 +4,8 @@
 //! Each step is a second of game time (counted from the start of the run, or `+1` after the step before) and what is done:
 //! `key F1` pressed and let go (names as in Bevy's KeyCode), `hold KeyW`, `free KeyW`;
 //! `at 640 360` the mouse on a dot of the picture, `tile 24 20` on a tile's floor, `top 24 20` on the top of its block,
-//! `creature goblin` on the nearest of that kind to the middle, `core`; `down`, `up`, `click`, and `right` for the right button;
+//! `creature goblin` on the nearest of that kind to the middle (or `mine`, `worker`, `hero`, `captive`), `room den` on the middle of my
+//! largest one, `core`; `go` moves the camera to where the mouse is, as a click on the map does; `down`, `up`, `click`, and `right` for the right button;
 //! `wheel -3`; `shot <name>` takes a picture.
 //! The camera is left to the player as soon as there is a script.
 
@@ -18,8 +19,8 @@ use bevy::{
     render::view::screenshot::{Screenshot, save_to_disk},
 };
 use std::{collections::VecDeque, path::PathBuf};
-use ug_contract::{Keeper, Tile};
-use ug_view::{Eye, Game, Mouse, Screen, middle, place};
+use ug_contract::{Creature, HEROES, Tile};
+use ug_view::{Eye, Game, LookAt, Mouse, Screen, middle, place};
 
 #[derive(Clone, Debug, PartialEq)]
 enum Deed {
@@ -30,6 +31,8 @@ enum Deed {
     Top(Tile),
     Creature(String),
     Core,
+    Room(String),
+    Go,
     Wheel(f32),
     Shot(String),
 }
@@ -86,6 +89,8 @@ fn read(step: &str, before: f32) -> Option<Vec<(f32, Deed)>> {
         "top" => vec![(at, Deed::Top(tile()?))],
         "creature" => vec![(at, Deed::Creature((*words.get(2)?).to_owned()))],
         "core" => vec![(at, Deed::Core)],
+        "room" => vec![(at, Deed::Room((*words.get(2)?).to_owned()))],
+        "go" => vec![(at, Deed::Go)],
         "down" => vec![(at, Deed::Button(MouseButton::Left, Pressed))],
         "up" => vec![(at, Deed::Button(MouseButton::Left, Released))],
         "click" => press(MouseButton::Left),
@@ -218,6 +223,9 @@ fn work(
     mut keys: MessageWriter<KeyboardInput>,
     mut buttons: MessageWriter<MouseButtonInput>,
     mut wheel: MessageWriter<MouseWheel>,
+    game: Res<Game>,
+    eye: Query<&Transform, With<Eye>>,
+    mut look: MessageWriter<LookAt>,
 ) {
     // Nobody looks at it: there is no window in these runs.
     let window = Entity::PLACEHOLDER;
@@ -255,6 +263,9 @@ fn work(
                     hands.shots.push(name);
                 }
             }
+            Deed::Go => {
+                look.write_batch(hands.on.as_ref().and_then(|on| spot(on, &game, eye.single().ok()?)).map(LookAt));
+            }
             place => (hands.on, moved) = (Some(place), true),
         }
     }
@@ -269,30 +280,12 @@ fn point(
     eye: Query<(&Transform, &Projection), With<Eye>>,
 ) {
     let Some(on) = &hands.on else { return };
-    let spot = match on {
-        Deed::Dot(dot) => {
-            mouse.0 = Some(*dot);
-            return;
-        }
-        Deed::Floor(t) => middle(*t),
-        // Blocks are 2.4 m high.
-        Deed::Top(t) => middle(*t) + Vec3::Y * 2.4,
-        Deed::Core => match game.sim.core(Keeper(0)) {
-            Some(t) => middle(t),
-            None => return,
-        },
-        Deed::Creature(key) => {
-            let Ok((at, _)) = eye.single() else { return };
-            let of_kind = game.sim.creatures.iter().filter(|(_, c)| !c.gone && game.rules.kind(c.kind).id == key.as_str());
-            let ahead = |p: Vec3| ((p - at.translation).normalize_or_zero().dot(*at.forward()) * -1000.0) as i32;
-            match of_kind.map(|(_, c)| place(c.walk.at) + Vec3::Y * 0.5).min_by_key(|p| ahead(*p)) {
-                Some(p) => p,
-                None => return,
-            }
-        }
-        _ => return,
-    };
+    if let Deed::Dot(dot) = on {
+        mouse.0 = Some(*dot);
+        return;
+    }
     let Ok((at, Projection::Perspective(lens))) = eye.single() else { return };
+    let Some(spot) = spot(on, &game, at) else { return };
     let local = at.compute_affine().inverse().transform_point3(spot);
     if local.z > -0.1 {
         return;
@@ -300,4 +293,38 @@ fn point(
     let (size, up) = (screen.size.as_vec2(), 1.0 / (lens.fov * 0.5).tan());
     let flat = Vec2::new(local.x * up / (size.x / size.y), local.y * up) / -local.z;
     mouse.0 = Some(Vec2::new((flat.x + 1.0) * 0.5 * size.x, (1.0 - flat.y) * 0.5 * size.y));
+}
+
+/// The place in the world; `None` for a dot of the picture and for what is not there.
+fn spot(on: &Deed, game: &Game, eye: &Transform) -> Option<Vec3> {
+    Some(match on {
+        Deed::Floor(t) => middle(*t),
+        // Blocks are 2.4 m high.
+        Deed::Top(t) => middle(*t) + Vec3::Y * 2.4,
+        Deed::Core => middle(game.sim.core(game.me)?),
+        Deed::Room(key) => {
+            let mine = |r: &&ug_contract::Room| r.owner == game.me && format!("{:?}", r.kind).eq_ignore_ascii_case(key);
+            let room = game.sim.rooms.iter().map(|(_, r)| r).filter(mine).max_by_key(|r| r.tiles.len())?;
+            let mean = room.tiles.iter().map(|t| middle(*t)).sum::<Vec3>() / room.tiles.len().max(1) as f32;
+            // A room may be bent round something.
+            middle(*room.tiles.iter().min_by_key(|t| (middle(**t).distance(mean) * 100.0) as i32)?)
+        }
+        Deed::Creature(key) => {
+            let fits = |c: &Creature| {
+                let kind = game.rules.kind(c.kind);
+                let free = c.captive.is_none();
+                match key.as_str() {
+                    "mine" => c.keeper == game.me && free && !kind.worker,
+                    "worker" => c.keeper == game.me && free && kind.worker,
+                    "hero" => c.keeper == HEROES && free && game.sees(c.tile()),
+                    "captive" => !free,
+                    id => kind.id == id,
+                }
+            };
+            let ahead = |p: Vec3| ((p - eye.translation).normalize_or_zero().dot(*eye.forward()) * -1000.0) as i32;
+            let all = game.sim.creatures.iter().filter(|(_, c)| !c.gone && fits(c));
+            all.map(|(_, c)| place(c.walk.at) + Vec3::Y * 0.5).min_by_key(|p| ahead(*p))?
+        }
+        _ => return None,
+    })
 }
