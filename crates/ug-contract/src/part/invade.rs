@@ -88,6 +88,9 @@ pub struct Party {
     pub doors: u8,
     /// Has gone round a trap the town knew of.
     pub wary: bool,
+    /// They have stared at a foe nobody can get at: until then only a real fight stops them.
+    #[serde(default)]
+    pub bored_until: u32,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub enum PartyMood {
