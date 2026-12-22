@@ -130,6 +130,13 @@ impl Make<'_> {
             "task.study" => "hint.study",
             "task.captive" => "hint.cells",
             "task.rival" => "hint.rival",
+            "task.yard" => "hint.train",
+            "task.whisper.told" => "hint.whisper.plan",
+            "task.whisper.captain" => "hint.whisper.come",
+            "task.bones.first" => "hint.bones.wither",
+            "task.bones.half" | "task.bones.all" => "hint.bones.order",
+            "task.siege.gates" => "hint.siege.gates",
+            "task.siege.marshal" => "hint.siege.marshal",
             _ => "hint.wave_soon",
         };
         Tip::new(self.text(task), self.text(hint))
