@@ -2,7 +2,7 @@
 //!
 //! Owner: lane `figures`.
 //! Pure: `choice` (which clip), `sight` (who is seen), `marks` (rings on the floor), `signs` (what hangs over a head), `states`
-//! (flames, ice and the like), `models_by_hand` (stand-in and stage). With the engine: `cast` (loading), `actor` (one model that
+//! (flames, ice and the like), `models_by_hand` (stand-in and stage). With the engine: `cast` (loading), `fewer` (three meshes a model), `actor` (one model that
 //! moves), `people` (creatures of the simulation), `drawn` (one mesh each for rings and signs), `title` (parade of the start screen).
 
 #![forbid(unsafe_code)]
@@ -11,6 +11,7 @@ mod actor;
 mod cast;
 mod choice;
 mod drawn;
+mod fewer;
 mod marks;
 mod models_by_hand;
 mod people;

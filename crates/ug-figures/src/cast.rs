@@ -2,6 +2,7 @@
 
 use crate::{
     choice::{CLIPS, Gait},
+    fewer::{self, Common},
     models_by_hand,
 };
 use bevy::{prelude::*, world_serialization::WorldAsset};
@@ -70,7 +71,16 @@ pub fn load(mut commands: Commands, game: Res<Game>, server: Res<AssetServer>, m
 }
 
 /// Files that have come in: takes the scene and the clips out of them.
-pub fn arrive(mut cast: ResMut<Cast>, server: Res<AssetServer>, gltfs: Res<Assets<Gltf>>, mut graphs: ResMut<Assets<AnimationGraph>>) {
+pub fn arrive(
+    mut cast: ResMut<Cast>,
+    server: Res<AssetServer>,
+    gltfs: Res<Assets<Gltf>>,
+    mut graphs: ResMut<Assets<AnimationGraph>>,
+    mut scenes: ResMut<Assets<WorldAsset>>,
+    mut meshes: ResMut<Assets<Mesh>>,
+    mut materials: ResMut<Assets<StandardMaterial>>,
+    mut common: Local<Common>,
+) {
     if !cast.parts.iter().any(|p| matches!(p.role, Role::Loading(_))) {
         return;
     }
@@ -79,6 +89,11 @@ pub fn arrive(mut cast: ResMut<Cast>, server: Res<AssetServer>, gltfs: Res<Asset
         if let Some(gltf) = gltfs.get(handle) {
             let role = match (gltf.scenes.first(), gltf.named_animations.get("idle")) {
                 (Some(scene), Some(idle)) => {
+                    if let Some(mut model) = scenes.get_mut(scene)
+                        && fewer::join(&mut model.world, &mut meshes, &mut materials, &mut common).is_none()
+                    {
+                        warn!("a model keeps all its pieces");
+                    }
                     let mut graph = AnimationGraph::new();
                     let root = graph.root;
                     let nodes = CLIPS.map(|name| {
