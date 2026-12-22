@@ -1,0 +1,19 @@
+[package]
+name = "ug-fight"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+ug-contract.workspace = true
+
+[dev-dependencies]
+ug-level.workspace = true
+ug-rules.workspace = true
+ug-sim.workspace = true
+
+[lints]
+workspace = true

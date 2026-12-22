@@ -1,0 +1,10 @@
+# The engine-free half. These never compile Bevy; plain `cargo check` would.
+[alias]
+sim-check = "check -j 4 -p ug-contract -p ug-rules -p ug-land -p ug-rooms -p ug-work -p ug-life -p ug-cells -p ug-fight -p ug-invade -p ug-rival -p ug-magic -p ug-craft -p ug-level -p ug-sim -p ug-shape -p ug-canvas -p ug-text"
+sim-clippy = "clippy -j 4 -p ug-contract -p ug-rules -p ug-land -p ug-rooms -p ug-work -p ug-life -p ug-cells -p ug-fight -p ug-invade -p ug-rival -p ug-magic -p ug-craft -p ug-level -p ug-sim -p ug-shape -p ug-canvas -p ug-text"
+sim-test = "test -j 4 -p ug-contract -p ug-rules -p ug-land -p ug-rooms -p ug-work -p ug-life -p ug-cells -p ug-fight -p ug-invade -p ug-rival -p ug-magic -p ug-craft -p ug-level -p ug-sim -p ug-shape -p ug-canvas -p ug-text"
+match = "run -j 4 -p ug-sim --bin match --"
+
+# The Windows program carries its C runtime, so it starts on a PC without the Visual C++ redistributable.
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

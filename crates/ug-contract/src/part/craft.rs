@@ -1,0 +1,58 @@
+//! Owner: lane `craft` (crate ug-craft). Research, and what the forge works on.
+use crate::*;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct Craft {
+    /// Rooms, spells and devices this keeper may use.
+    pub knows: BTreeSet<Goods>,
+    /// What the study works on.
+    pub topic: Option<Goods>,
+    /// Points done, kept when the topic changes.
+    pub points: BTreeMap<String, u32>,
+    /// Blueprint the forge works on now.
+    pub job: Option<ThingId>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Goods {
+    Room(RoomKind),
+    Spell(SpellKind),
+    Device(Device),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum DoorKind {
+    Wood,
+    Iron,
+    Rune,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum TrapKind {
+    /// Calls free fighters, does no harm.
+    Gong,
+    Dart,
+    Gas,
+    Frost,
+    /// Rolls straight until a wall and hurts everybody, friends too.
+    Boulder,
+    /// Holds feet; what a kobold drops.
+    Snap,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+pub enum Device {
+    Door(DoorKind),
+    Trap(TrapKind),
+}
+impl Device {
+    pub const ALL: [Device; 9] = [
+        Device::Door(DoorKind::Wood),
+        Device::Door(DoorKind::Iron),
+        Device::Door(DoorKind::Rune),
+        Device::Trap(TrapKind::Gong),
+        Device::Trap(TrapKind::Dart),
+        Device::Trap(TrapKind::Snap),
+        Device::Trap(TrapKind::Gas),
+        Device::Trap(TrapKind::Frost),
+        Device::Trap(TrapKind::Boulder),
+    ];
+}

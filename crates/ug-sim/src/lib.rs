@@ -1,0 +1,92 @@
+//! One tick of everything, in a fixed order. The game and the match program both call this and nothing else.
+//!
+//! Owner: lane `match`; the order of the systems is the coordinator's.
+
+#![forbid(unsafe_code)]
+
+use ug_contract::*;
+
+pub fn step(w: &mut World, rules: &Rules) -> Vec<Event> {
+    let mut out = Vec::new();
+    if w.over.is_some() {
+        return out;
+    }
+    let o = &mut out;
+    w.begin();
+    ug_level::step(w, rules, o);
+    ug_invade::step(w, rules, o);
+    ug_rival::step(w, rules, o);
+    ug_land::orders(w, rules, o);
+    ug_rooms::orders(w, rules, o);
+    ug_craft::step(w, rules, o);
+    ug_magic::step(w, rules, o);
+    ug_life::step(w, rules, o);
+    ug_cells::step(w, rules, o);
+    ug_work::step(w, rules, o);
+    ug_fight::step(w, rules, o);
+    ug_land::walk(w, rules, o);
+    ug_land::settle(w, rules, o);
+    ug_rooms::settle(w, rules, o);
+    tally(&mut w.story.tally, o);
+    w.end();
+    out
+}
+
+fn tally(t: &mut Tally, events: &[Event]) {
+    const ME: Keeper = Keeper(0);
+    for e in events {
+        match *e {
+            Event::Dug(_, ME) => t.dug += 1,
+            Event::GoldBanked(ME, gold, _) => t.gold += u32::from(gold),
+            Event::Came(_, ME) => t.came += 1,
+            Event::Died { keeper: ME, .. } => t.lost += 1,
+            Event::Died { keeper, .. } if keeper != ME => t.slain += 1,
+            _ => {}
+        }
+    }
+}
+
+/// A number that differs as soon as anything in the world differs. FNV-1a over the save.
+pub fn print_of(w: &World) -> u64 {
+    ug_level::save(w).iter().fold(0xcbf2_9ce4_8422_2325, |h, b| (h ^ u64::from(*b)).wrapping_mul(0x0100_0000_01b3))
+}
+
+/// So many ticks with recorded commands, without any drawing.
+pub fn play(w: &mut World, rules: &Rules, commands: &[Command], ticks: u32) {
+    w.queue.extend(commands.iter().copied().filter(|c| c.tick > w.tick));
+    for _ in 0..ticks {
+        step(w, rules);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_same_game_twice_is_the_same() {
+        let rules = ug_rules::rules();
+        let run = || {
+            let mut w = ug_level::start("neighbours", 7, &rules);
+            play(
+                &mut w,
+                &rules,
+                &[Command { tick: 5, by: Keeper(0), order: Order::Mark { from: Tile::new(12, 28), to: Tile::new(12, 31), on: true } }],
+                1200,
+            );
+            print_of(&w)
+        };
+        assert_eq!(run(), run());
+    }
+
+    #[test]
+    fn a_loaded_game_goes_on_as_the_saved_one() {
+        let rules = ug_rules::rules();
+        let mut w = ug_level::start("neighbours", 3, &rules);
+        play(&mut w, &rules, &[], 600);
+        let mut again = ug_level::load(&ug_level::save(&w)).unwrap();
+        play(&mut w, &rules, &[], 600);
+        play(&mut again, &rules, &[], 600);
+        assert_eq!(print_of(&w), print_of(&again));
+    }
+}

@@ -1,0 +1,22 @@
+[package]
+name = "ug-control"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[dependencies]
+bevy.workspace = true
+ug-contract.workspace = true
+ug-rules.workspace = true
+ug-view.workspace = true
+ug-shape.workspace = true
+ug-land.workspace = true
+ug-rooms.workspace = true
+ug-craft.workspace = true
+ug-magic.workspace = true
+
+[lints]
+workspace = true
