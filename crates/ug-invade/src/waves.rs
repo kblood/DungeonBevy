@@ -21,7 +21,7 @@ const WAVES: [&[&str]; 8] = [
     &["lionmarshal", "oathguard", "oathguard", "horncaller", "bellfist", "stormreaver", "stormreaver", "levyman", "levyman", "starscribe", "dawnpriest", "dawnpriest", "greenwarden", "powderbeard"],
 ];
 /// What they have learned by then; after the last one a level more for every second wave.
-const LEVELS: [u16; 8] = [1, 1, 2, 2, 3, 4, 5, 6];
+const LEVELS: [u16; 8] = [1, 1, 2, 2, 3, 3, 4, 5];
 /// One more hero for so much of the bounty, and one level more for so much of it.
 const HEAD: u16 = 170;
 const VETERANS: u16 = 600;
