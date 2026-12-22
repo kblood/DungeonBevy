@@ -1,11 +1,13 @@
 //! Two meshes made anew in each frame: marks on the floor, and everything over heads and round bodies. Two draws for any number.
 
 use crate::{
+    actor::Actor,
     marks::{self, Ring, owner},
     muster::Stands,
     people::Moves,
     signs::{self, Pen, Thought},
     states::{self, Ailing},
+    title::Walker,
 };
 use bevy::{
     camera::visibility::NoFrustumCulling,
@@ -72,6 +74,7 @@ pub fn draw(
     bodies: Query<(Entity, &Moves), With<Body>>,
     mut room: Local<[(usize, usize); 2]>,
     muster: Query<(&Stands, &Transform, &InheritedVisibility), (Without<Sheet>, Without<Eye>)>,
+    parade: Query<(&Actor, &Transform), (With<Walker>, Without<Sheet>, Without<Eye>)>,
 ) {
     let on = *mode != Mode::Title;
     // The buffers go to the graphics card for good; made at once as large as the last ones they never have to grow.
@@ -128,7 +131,12 @@ pub fn draw(
         let ring = Ring { at: at - low, r, yaw: 0.0, high: 0.0, ink, worker: kind.worker, hover: false, far: at.distance(from) };
         marks::ring(&mut floor, &ring);
     }
+    for (actor, at) in &parade {
+        let r = game.rules.kinds.get(usize::from(actor.kind.0)).map_or(0.4, |k| ug_view::metres(k.radius)).max(0.25);
+        marks::shadow(&mut floor, at.translation + Vec3::Y * 0.03 - low, r * 1.15, 0.0, 28);
+    }
     for (sheet, mesh, mut spot, mut visible) in &mut sheets {
+        let on = on || *sheet == Sheet::Floor;
         let wish = if on { Visibility::Visible } else { Visibility::Hidden };
         if *visible != wish {
             *visible = wish;

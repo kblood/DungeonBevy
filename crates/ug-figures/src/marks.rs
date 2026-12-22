@@ -34,22 +34,29 @@ pub struct Ring {
     pub far: f32,
 }
 
+/// A place on a circle that is made of so many sides.
+fn round(at: Vec3, yaw: f32, sides: u32, i: u32, r: f32) -> Vec3 {
+    let a = i as f32 / sides as f32 * TAU + yaw;
+    at + Vec3::new(a.sin() * r, 0.0, a.cos() * r)
+}
+/// Dark under the feet and soft towards the edge, wider and paler the higher it flies.
+pub fn shadow(s: &mut Shape, at: Vec3, r: f32, high: f32, sides: u32) {
+    let rim = |i: u32, r: f32| round(at, 0.0, sides, i, r);
+    let lift = 1.0 / (1.0 + high * 1.5);
+    let shade = |alpha: f32| [0.0, 0.0, 0.004, alpha * lift];
+    let (core, soft) = (r * (0.62 + 0.3 * high.min(1.5)), r * (1.45 + 0.4 * high.min(1.5)));
+    let (dark, mid, none) = (shade(0.78), shade(0.60), shade(0.0));
+    for i in 0..sides {
+        fan(s, [at, rim(i, core), rim(i + 1, core)], [dark, mid, mid]);
+        band(s, [rim(i, core), rim(i, soft), rim(i + 1, soft), rim(i + 1, core)], [mid, none, none, mid]);
+    }
+}
+
 pub fn ring(s: &mut Shape, m: &Ring) {
     // Round near by, simple far away.
     let sides = if m.far < 14.0 { 28 } else { 18 };
-    let rim = |i: u32, r: f32| {
-        let a = i as f32 / sides as f32 * TAU + m.yaw;
-        m.at + Vec3::new(a.sin() * r, 0.0, a.cos() * r)
-    };
-    // Dark under the feet and soft towards the edge, wider and paler the higher it flies.
-    let lift = 1.0 / (1.0 + m.high * 1.5);
-    let shade = |alpha: f32| [0.0, 0.0, 0.004, alpha * lift];
-    let (core, soft) = (m.r * (0.62 + 0.3 * m.high.min(1.5)), m.r * (1.45 + 0.4 * m.high.min(1.5)));
-    let (dark, mid, none) = (shade(0.78), shade(0.60), shade(0.0));
-    for i in 0..sides {
-        fan(s, [m.at, rim(i, core), rim(i + 1, core)], [dark, mid, mid]);
-        band(s, [rim(i, core), rim(i, soft), rim(i + 1, soft), rim(i + 1, core)], [mid, none, none, mid]);
-    }
+    let rim = |i: u32, r: f32| round(m.at, m.yaw, sides, i, r);
+    shadow(s, m.at, m.r, m.high, sides);
     // A thin line that is as thin on the screen from anywhere, with a soft inner edge.
     // `ug-control` lays its own turning ring round the one under the mouse; here it only gets brighter.
     let thin = (m.far / 18.0).clamp(0.5, 1.9);

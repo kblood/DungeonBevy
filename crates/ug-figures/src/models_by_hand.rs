@@ -84,7 +84,20 @@ pub fn stage() -> (Shape, Shape) {
     for x in [-1.8, 1.8] {
         s.taper(v(x, 0.0, -9.3), v(x, 2.7, -9.3), 0.42, 0.36, 8, ink(0x8B7868));
     }
-    g.quad([v(-1.6, 0.0, -9.9), v(1.6, 0.0, -9.9), v(1.6, 4.0, -9.9), v(-1.6, 4.0, -9.9)], [0.30, 0.10, 0.03, 1.0]);
+    // Bright far down in it, dark red under the stones; and steps that lead down there.
+    let deep = |i: u32, k: f32| {
+        let a = i as f32 / 16.0 * TAU;
+        v(2.1 * k * a.cos(), 1.3 + 2.7 * k * a.sin(), -9.9)
+    };
+    let (hot, warm, dull) = ([0.62, 0.27, 0.08, 1.0], [0.34, 0.10, 0.025, 1.0], [0.05, 0.010, 0.008, 1.0]);
+    for i in 0..16 {
+        g.quad_of([v(0.0, 1.0, -9.9), deep(i, 0.5), deep(i + 1, 0.5), v(0.0, 1.0, -9.9)], [hot, warm, warm, hot]);
+        g.quad_of([deep(i, 0.5), deep(i, 1.0), deep(i + 1, 1.0), deep(i + 1, 0.5)], [warm, dull, dull, warm]);
+    }
+    for i in 0..3 {
+        let up = 0.12 + i as f32 * 0.2;
+        s.cuboid(v(0.0, up, -9.35 - i as f32 * 0.14), v(1.45, 0.11, 0.2), Quat::IDENTITY, shade(ink(0x6A5A5C), 0.8 - i as f32 * 0.25));
+    }
 
     // The ember in the middle: a crystal on a step, the reason why they all are here.
     s.taper(v(0.0, -0.05, 0.0), v(0.0, 0.22, 0.0), 1.15, 1.0, 12, ink(0x857484));
@@ -131,6 +144,12 @@ pub fn stage() -> (Shape, Shape) {
         s.taper(low, mid, 0.32, 0.42, 10, ink(0x7C5230));
         s.taper(mid, top, 0.42, 0.32, 10, ink(0x8A5E38));
         s.taper(mid - v(0.0, 0.05, 0.0), mid + v(0.0, 0.05, 0.0), 0.435, 0.435, 10, ink(0x3D3A42));
+    }
+    // What shines has no shadow side, so its faces would run together: each gets its own strength.
+    let light = v(-0.5, 0.6, 0.62);
+    for (c, n) in g.colours.iter_mut().zip(&g.normals) {
+        let k = 0.78 + 0.42 * Vec3::from(*n).dot(light);
+        c[..3].iter_mut().for_each(|x| *x *= k);
     }
     (s, g)
 }
