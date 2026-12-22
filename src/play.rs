@@ -82,6 +82,8 @@ struct Run {
     times: Vec<f32>,
     last: Option<Instant>,
     busy: u32,
+    /// How many pictures of the scripted person are known.
+    seen: usize,
     /// Frames since the time was up.
     ending: u32,
     title: bool,
@@ -133,6 +135,7 @@ impl Plugin for PlayPlugin {
                 times: Vec::new(),
                 last: None,
                 busy: 0,
+                seen: 0,
                 ending: 0,
                 title: args.iter().any(|a| a == "--title"),
             })
@@ -262,6 +265,12 @@ fn run(
         let file = run.out.join(format!("{:02}.png", run.taken));
         commands.spawn(Screenshot::image(image.clone())).observe(save_to_disk(file));
     }
+    // Pictures the scripted person took since the last frame: keep drawing until they are saved.
+    if let Some(hands) = &hands
+        && hands.shots.len() > run.seen
+    {
+        (run.seen, run.busy) = (hands.shots.len(), AFTER_SHOT);
+    }
     if run.coarse {
         let left = if due { run.every } else { next - run.clock };
         let left = left.min(hands.as_ref().and_then(|h| h.next()).unwrap_or(f32::INFINITY));
@@ -269,7 +278,7 @@ fn run(
         *time = TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(run.step));
         // Far from a picture nothing is drawn at all.
         for mut camera in &mut cameras {
-            let on = run.step < LONG || due;
+            let on = run.step < LONG || due || run.busy > 0;
             if camera.is_active != on {
                 camera.is_active = on;
             }
