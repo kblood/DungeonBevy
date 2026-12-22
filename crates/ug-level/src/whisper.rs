@@ -9,6 +9,8 @@ const CORE: Tile = Tile::new(11, 32);
 pub const BAIT: Tile = Tile::new(32, 19);
 /// The town has swallowed it.
 const FOOLED: u8 = FLAG_FREE;
+/// It has found out that the gold is paint, or never believed it: now they want the Ember.
+const ANGRY: u8 = FLAG_FREE + 1;
 
 pub fn make(seed: u64, rules: &Rules) -> World {
     let mut b = Brush::new(seed, 48, 46, rules);
@@ -54,12 +56,25 @@ pub fn make(seed: u64, rules: &Rules) -> World {
         rules,
         &[
             &[("levyman", 1), ("levyman", 1), ("lockfinger", 1)],
-            &[("levyman", 1), ("levyman", 1), ("greenwarden", 1), ("lockfinger", 1)],
+            &[("levyman", 2), ("levyman", 2), ("greenwarden", 2), ("lockfinger", 2)],
         ],
     );
     let s = &mut w.story;
     let raid = |who: &[(&str, u8)], after| Then::Raid { who: who.iter().map(|(id, l)| ((*id).into(), *l)).collect(), after };
-    let greedy = [("stormreaver", 3), ("levyman", 2), ("levyman", 2), ("lockfinger", 2), ("greenwarden", 2), ("levyman", 2)];
+    let greedy =
+        [("stormreaver", 6), ("levyman", 5), ("levyman", 5), ("lockfinger", 5), ("greenwarden", 5), ("levyman", 5), ("oathguard", 5)];
+    let angry = [
+        ("oathguard", 7),
+        ("stormreaver", 6),
+        ("bellfist", 6),
+        ("dawnpriest", 6),
+        ("starscribe", 6),
+        ("levyman", 6),
+        ("levyman", 6),
+        ("levyman", 6),
+        ("greenwarden", 6),
+        ("powderbeard", 6),
+    ];
     say(s, vec![When::After(secs(3))], "hint.whisper.hall");
     say(s, vec![When::After(secs(25))], "hint.whisper.plan");
     say(s, vec![When::After(secs(100))], "hint.whisper.walls");
@@ -68,17 +83,22 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     let secret = || not_yet(FLAG_EMBER_KNOWN);
     let swallowed = vec![Then::SetFlag { nr: FOOLED, to: 1 }, Then::Say("hint.whisper.fooled".into()), raid(&greedy, secs(150))];
     rule(s, vec![When::Known(BAIT), secret(), not_yet(FOOLED)], swallowed);
-    // The other way to the end: they know where the Ember is, and send the best they have.
-    let angry =
-        [("oathguard", 4), ("stormreaver", 3), ("dawnpriest", 2), ("starscribe", 2), ("levyman", 3), ("levyman", 3), ("greenwarden", 3)];
-    let known = vec![Then::SetFlag { nr: FOOLED, to: 1 }, Then::Say("hint.whisper.known".into()), raid(&angry, secs(120))];
+    // The other way to the end: they know where the Ember is, and send the best they have at once.
+    let both = || [Then::SetFlag { nr: FOOLED, to: 1 }, Then::SetFlag { nr: ANGRY, to: 1 }];
+    let known = both().into_iter().chain([Then::Say("hint.whisper.known".into()), raid(&angry, secs(150))]).collect();
     rule(s, vec![ember(), not_yet(FOOLED)], known);
-    let back = vec![Then::Say("hint.raid.home".into()), raid(&greedy, secs(120))];
-    s.rows.push(Trigger { when: vec![flag(FLAG_RAID_HOME, 1)], then: back, again: 1, done_at: None });
+    for (who, when) in [(&greedy[..], not_yet(ANGRY)), (&angry[..], flag(ANGRY, 1))] {
+        let back = vec![Then::Say("hint.raid.home".into()), raid(who, secs(120))];
+        s.rows.push(Trigger { when: vec![flag(FLAG_RAID_HOME, 1), when], then: back, again: 1, done_at: None });
+    }
     few_hints(s, rules);
     task(s, "task.gate", vec![flag(FLAG_GATE, 1)]);
     task(s, "task.whisper.told", vec![flag(FOOLED, 1)]);
     task(s, "task.whisper.captain", vec![flag(FLAG_RAID_BEATEN, 1)]);
-    rule(s, vec![flag(FLAG_RAID_BEATEN, 1)], vec![Then::Win(ME)]);
+    task(s, "task.whisper.angry", vec![flag(ANGRY, 1), flag(FLAG_RAID_BEATEN, 1)]);
+    rule(s, vec![flag(ANGRY, 1), flag(FLAG_RAID_BEATEN, 1)], vec![Then::Win(ME)]);
+    // After the end above, or beating the first captain would count for both.
+    let rubbed = vec![Then::SetFlag { nr: ANGRY, to: 1 }, Then::Say("hint.whisper.angry".into()), raid(&angry, secs(180))];
+    rule(s, vec![flag(FLAG_RAID_BEATEN, 1), not_yet(ANGRY)], rubbed);
     w
 }

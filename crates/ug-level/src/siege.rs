@@ -77,18 +77,19 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     w.town.next_wave = rules.base.first_wave;
     w.town.between = rules.base.waves * 9 / 10;
     let marshal = [
-        ("lionmarshal", 6),
-        ("oathguard", 5),
-        ("oathguard", 5),
-        ("horncaller", 4),
-        ("starscribe", 4),
-        ("dawnpriest", 4),
-        ("bellfist", 4),
-        ("stormreaver", 4),
-        ("levyman", 4),
-        ("levyman", 4),
-        ("greenwarden", 4),
-        ("powderbeard", 4),
+        ("lionmarshal", 9),
+        ("oathguard", 8),
+        ("oathguard", 8),
+        ("horncaller", 7),
+        ("starscribe", 7),
+        ("dawnpriest", 7),
+        ("bellfist", 7),
+        ("stormreaver", 7),
+        ("levyman", 7),
+        ("levyman", 7),
+        ("greenwarden", 7),
+        ("powderbeard", 7),
+        ("bellfist", 7),
     ];
     raid(&mut w, rules, MARSHAL, &marshal);
     let first = w.town.next_wave;
@@ -97,7 +98,7 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     say(s, vec![When::After(secs(30))], "hint.siege.gates");
     say(s, vec![When::After(secs(150))], "hint.siege.toll");
     // While everybody looks north, somebody comes up the back stairs.
-    let sappers = [("powderbeard", 3), ("stormreaver", 3), ("bellfist", 2), ("lockfinger", 2), ("levyman", 3)];
+    let sappers = [("powderbeard", 5), ("stormreaver", 5), ("bellfist", 4), ("lockfinger", 4), ("levyman", 5)];
     let who = sappers.iter().map(|(id, level)| ((*id).into(), *level)).collect();
     let back = vec![
         Then::Say("hint.siege.stairs".into()),

@@ -130,6 +130,11 @@ pub(crate) const WORDS: Words = &[
         "Nogen har fortalt dem, hvor Gløden er. Så meget for den plan. Deres bedste folk er på vej. Slå anføreren, så kan det gå endda.",
     ),
     (
+        "hint.whisper.angry",
+        "The captain had paint on his gloves, and the town has seen it. Now they come for the real thing. Shut your doors: they will dig for the Ember.",
+        "Anføreren havde maling på handskerne, og det har byen set. Nu kommer de efter det ægte. Luk dørene: de vil grave efter Gløden.",
+    ),
+    (
         "hint.bones.order",
         "The Bone Clerk has ten chairs and nobody to sit in them. He wants ten boneguards on their feet at once. A prisoner left alone with his thoughts makes one; so does a grave in a crypt.",
         "Knogleskriveren har ti stole og ingen til at sidde på dem. Han vil have ti knoglevagter på benene på én gang. Man kan lave dem af fanger, der er alene med deres tanker, eller af en grav i en krypt.",
@@ -183,6 +188,7 @@ pub(crate) const WORDS: Words = &[
     ("task.yard", "Build a drill yard (4 tiles)", "Byg en øvelsesplads (4 felter)"),
     ("task.whisper.told", "Let one get home who saw the painted vault", "Lad én slippe hjem, som har set det malede skatkammer"),
     ("task.whisper.captain", "Beat the captain who comes for it", "Slå anføreren, der kommer efter det"),
+    ("task.whisper.angry", "Beat those who come for the real gold", "Slå dem, der kommer efter det ægte guld"),
     ("task.bones.first", "Let a prisoner wither into a boneguard", "Lad en fange visne til knoglevagt"),
     ("task.bones.half", "Have five boneguards", "Hav fem knoglevagter"),
     ("task.bones.priest", "Beat the priest who comes to fetch them", "Slå præsten, der vil hente dem hjem"),

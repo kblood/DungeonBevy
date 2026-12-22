@@ -52,9 +52,9 @@ impl Grade {
     }
     fn habits(self) -> Habits {
         match self {
-            Grade::Slow => Habits { thinks: 5, starts: 40, rests: 30, sites: 1, workers: 5, seams: 2, alarm: 8, devices: 0, spells: 0, topics: 0 },
-            Grade::Fair => Habits { thinks: 3, starts: 15, rests: 15, sites: 1, workers: 7, seams: 3, alarm: 5, devices: 4, spells: 3, topics: 5 },
-            Grade::Good => Habits { thinks: 1, starts: 0, rests: 0, sites: 2, workers: 10, seams: 5, alarm: 0, devices: 14, spells: 1, topics: 12 },
+            Grade::Slow => Habits { thinks: 5, starts: 40, rests: 30, sites: 1, workers: 5, seams: 2, alarm: 8, devices: 0, spells: 0, war: (1500, 25), topics: 0 },
+            Grade::Fair => Habits { thinks: 3, starts: 15, rests: 15, sites: 1, workers: 7, seams: 3, alarm: 5, devices: 4, spells: 3, war: (900, 20), topics: 5 },
+            Grade::Good => Habits { thinks: 1, starts: 0, rests: 0, sites: 2, workers: 10, seams: 5, alarm: 0, devices: 14, spells: 1, war: (600, 16), topics: 12 },
         }
     }
 }
@@ -70,6 +70,8 @@ struct Habits {
     workers: usize,
     seams: usize,
     devices: usize,
+    /// Not before this second against the neighbour's Ember, and only with so many tenths of his strength.
+    war: (u32, u32),
     /// So many of the topics it chooses, the rest is left to the study.
     topics: usize,
 }
@@ -354,8 +356,8 @@ impl Player {
 
     /// To the neighbour's Ember when it is clearly the stronger one: the flag goes ahead of its people, a few tiles at a time.
     fn attack(&mut self, w: &World, rules: &Rules, core: Tile, out: &mut Vec<Order>) -> Option<Tile> {
-        // Only who knows the game goes out by himself.
-        let goal = (0..HEROES.0).map(Keeper).filter(|k| self.me.hates(*k)).find_map(|k| w.core(k)).filter(|_| self.habits.spells == 1)?;
+        let goal = (0..HEROES.0).map(Keeper).filter(|k| self.me.hates(*k)).find_map(|k| w.core(k))?;
+        let (start, tenths) = self.habits.war;
         let force = |mine: bool| {
             let side = |c: &Creature| if mine { c.keeper == self.me } else { c.keeper < HEROES && self.me.hates(c.keeper) };
             let strong = |c: &Creature| rules.strength(c.kind, c.level) * c.body.share() as u32 / 100;
@@ -364,7 +366,7 @@ impl Player {
         let (mine, theirs) = (force(true), force(false));
         let who = Traveller { keeper: self.me, fireproof: false, breaks: true };
         let Some(since) = self.war else {
-            if mine * 10 > theirs * 16 && w.tick > secs(600) {
+            if mine * 10 > theirs * tenths && w.tick > secs(start) {
                 if w.links.joined(&w.map, who, core, goal) {
                     (self.war, self.force) = (Some(w.tick), mine);
                 } else {

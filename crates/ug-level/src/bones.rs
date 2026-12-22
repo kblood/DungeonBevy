@@ -56,15 +56,15 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     };
     let waves = [
         boys(4, 1),
-        with(boys(4, 1), &[("greenwarden", 1)]),
-        with(boys(4, 1), &[("lockfinger", 1), ("bellfist", 1)]),
-        with(boys(5, 2), &[("dawnpriest", 1)]),
-        with(vec![("oathguard", 2)], &boys(5, 2)),
-        with(vec![("horncaller", 2)], &boys(6, 2)),
-        with(vec![("stormreaver", 2)], &boys(6, 2)),
-        with(vec![("oathguard", 3)], &boys(6, 2)),
-        with(vec![("oathguard", 3), ("starscribe", 2)], &boys(6, 3)),
-        with(vec![("oathguard", 3), ("dawnpriest", 3)], &boys(7, 3)),
+        with(boys(4, 2), &[("greenwarden", 2)]),
+        with(boys(4, 3), &[("lockfinger", 3), ("bellfist", 3)]),
+        with(boys(5, 4), &[("dawnpriest", 4)]),
+        with(vec![("oathguard", 5)], &boys(5, 5)),
+        with(vec![("horncaller", 5)], &boys(6, 5)),
+        with(vec![("stormreaver", 5)], &boys(6, 5)),
+        with(vec![("oathguard", 6)], &boys(6, 5)),
+        with(vec![("oathguard", 6), ("starscribe", 5)], &boys(6, 6)),
+        with(vec![("oathguard", 6), ("dawnpriest", 6)], &boys(7, 6)),
     ];
     // Whoever takes his time meets the last one again and again, not worse.
     let last = &waves[waves.len() - 1];
@@ -77,7 +77,18 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     say(s, vec![flag(FLAG_CAPTIVES, 1)], "hint.bones.wither");
     say(s, vec![flag(FLAG_BONES, 1)], "hint.bones.first");
     // Halfway the town hears of it.
-    let priests = [("dawnpriest", 4), ("oathguard", 3), ("oathguard", 2), ("dawnpriest", 2), ("levyman", 2), ("levyman", 2)];
+    let priests = [
+        ("dawnpriest", 7),
+        ("oathguard", 7),
+        ("oathguard", 6),
+        ("dawnpriest", 6),
+        ("stormreaver", 6),
+        ("bellfist", 6),
+        ("levyman", 6),
+        ("levyman", 6),
+        ("levyman", 6),
+        ("powderbeard", 6),
+    ];
     let who: Vec<(String, u8)> = priests.iter().map(|(id, level)| ((*id).into(), *level)).collect();
     let first_try = Then::Raid { who: who.clone(), after: secs(75) };
     rule(s, vec![flag(FLAG_BONES, ORDERED / 2)], vec![Then::Say("hint.bones.half".into()), first_try]);
