@@ -1,0 +1,126 @@
+{
+ "id": "gloomwing",
+ "name": "Gloomwing",
+ "side": "dungeon",
+ "height": 1.5,
+ "about": "Flies ahead, spies on invaders and blinds them with wing dust.",
+ "clips": {
+  "idle": {
+   "seconds": 1.6,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 1.0,
+   "loop": true,
+   "speed": 1.5
+  },
+  "run": {
+   "seconds": 0.8,
+   "loop": true,
+   "speed": 3.6
+  },
+  "attack_a": {
+   "seconds": 1.1,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.2,
+   "loop": false
+  },
+  "special": {
+   "seconds": 1.8,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.45,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.7,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.4,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 1.4,
+   "loop": true
+  },
+  "work": {
+   "seconds": 3.2,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.2,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.3,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.6,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Dive kick",
+   "kind": "melee",
+   "hit_at": [
+    0.5
+   ],
+   "reach": 1.3,
+   "radius": 0.0,
+   "color": "#f0e4c8",
+   "damage": "physical",
+   "effect": null,
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": ""
+  },
+  "attack_b": {
+   "label": "Wing gust",
+   "kind": "cone",
+   "hit_at": [
+    0.56
+   ],
+   "reach": 3.5,
+   "radius": 2.0,
+   "color": "#cdb8e6",
+   "damage": "physical",
+   "effect": "push",
+   "bone": "chest",
+   "at": [
+    0,
+    -0.4,
+    0.9
+   ],
+   "about": "A beat of all four wings throws invaders back."
+  },
+  "special": {
+   "label": "Blinding dust",
+   "kind": "area",
+   "hit_at": [
+    0.8
+   ],
+   "reach": 0,
+   "radius": 2.8,
+   "color": "#ffd66b",
+   "damage": "magic",
+   "effect": "blind",
+   "bone": "chest",
+   "at": [
+    0,
+    0,
+    0.9
+   ],
+   "about": "Whirls and shakes glowing scales from its wings."
+  }
+ }
+}

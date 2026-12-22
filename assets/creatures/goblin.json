@@ -1,0 +1,128 @@
+{
+ "id": "goblin",
+ "name": "Goblin",
+ "side": "dungeon",
+ "height": 1.2,
+ "about": "Cheap, quick and never alone. Steals whatever is not nailed down.",
+ "clips": {
+  "idle": {
+   "seconds": 3.4,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.66,
+   "loop": true,
+   "speed": 0.909
+  },
+  "run": {
+   "seconds": 0.42,
+   "loop": true,
+   "speed": 2.834
+  },
+  "attack_a": {
+   "seconds": 1.1,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.2,
+   "loop": false
+  },
+  "special": {
+   "seconds": 1.8,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.7,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.2,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 1.6,
+   "loop": true
+  },
+  "work": {
+   "seconds": 2.4,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.0,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.7,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Knife flurry",
+   "kind": "melee",
+   "hit_at": [
+    0.3,
+    0.51,
+    0.74
+   ],
+   "reach": 1.0,
+   "radius": 0.0,
+   "color": "#c4e87a",
+   "damage": "physical",
+   "effect": null,
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "Two quick slashes and a stab with a long step."
+  },
+  "attack_b": {
+   "label": "Stolen bottle",
+   "kind": "projectile",
+   "hit_at": [
+    0.61
+   ],
+   "reach": 6.5,
+   "radius": 1.0,
+   "color": "#9dff3c",
+   "damage": "poison",
+   "effect": "poison",
+   "bone": "hand_l",
+   "at": [
+    0.3,
+    -0.25,
+    0.26
+   ],
+   "about": "Breaks on the floor and leaves a green stink."
+  },
+  "special": {
+   "label": "Gang whistle",
+   "kind": "area",
+   "hit_at": [
+    0.74
+   ],
+   "reach": 5.0,
+   "radius": 5.0,
+   "color": "#ffc83c",
+   "damage": "none",
+   "effect": "rally",
+   "bone": "head",
+   "at": [
+    0,
+    -0.42,
+    0.83
+   ],
+   "about": "Two fingers in the mouth: every goblin nearby gets quicker and braver."
+  }
+ }
+}

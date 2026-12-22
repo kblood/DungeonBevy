@@ -1,0 +1,128 @@
+{
+ "id": "dawnpriest",
+ "name": "Dawnpriest",
+ "side": "hero",
+ "height": 1.6,
+ "about": "Friendly, round and never out of breath for a hymn. Keeps the other heroes on their feet, so catch him first.",
+ "clips": {
+  "idle": {
+   "seconds": 3.6,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.8,
+   "loop": true,
+   "speed": 0.625
+  },
+  "run": {
+   "seconds": 0.46,
+   "loop": true,
+   "speed": 1.863
+  },
+  "attack_a": {
+   "seconds": 1.15,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.7,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.4,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 2.0,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.6,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.2,
+   "loop": true
+  },
+  "work": {
+   "seconds": 3.2,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.2,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 2.2,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Sun mace",
+   "kind": "melee",
+   "hit_at": [
+    0.53
+   ],
+   "reach": 1.2,
+   "radius": 0.5,
+   "color": "#ffe06a",
+   "damage": "holy",
+   "effect": "push",
+   "bone": "glow",
+   "at": [
+    -0.550000011920929,
+    -0.23499999940395355,
+    1.2000000476837158
+   ],
+   "about": "A heavy overhead blow with his whole weight behind it."
+  },
+  "attack_b": {
+   "label": "Sun ray",
+   "kind": "beam",
+   "hit_at": [
+    0.78,
+    0.96,
+    1.14
+   ],
+   "reach": 7,
+   "radius": 0.25,
+   "color": "#ffe06a",
+   "damage": "holy",
+   "effect": "burn",
+   "bone": "mace",
+   "at": [
+    -0.550000011920929,
+    -0.23499999940395355,
+    1.42
+   ],
+   "about": "The mace shines a ray for as long as his breath lasts, .74 to 1.2 s."
+  },
+  "special": {
+   "label": "Healing circle",
+   "kind": "area",
+   "hit_at": [
+    1.4
+   ],
+   "reach": 0,
+   "radius": 2.4,
+   "color": "#ffd75a",
+   "damage": "holy",
+   "effect": "heal",
+   "bone": "root",
+   "at": [
+    0,
+    0,
+    0.05
+   ],
+   "about": "Whirls the censer and draws a sun on the floor that heals all heroes in it."
+  }
+ }
+}

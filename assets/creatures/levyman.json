@@ -1,0 +1,126 @@
+{
+ "id": "levyman",
+ "name": "Levyman",
+ "side": "heroes",
+ "height": 1.6,
+ "about": "A villager with a spear. Many of them are a problem; one of them runs away.",
+ "clips": {
+  "idle": {
+   "seconds": 3.2,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.84,
+   "loop": true,
+   "speed": 0.913
+  },
+  "run": {
+   "seconds": 0.48,
+   "loop": true,
+   "speed": 3.472
+  },
+  "attack_a": {
+   "seconds": 1.0,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.05,
+   "loop": false
+  },
+  "special": {
+   "seconds": 1.8,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.6,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.2,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.4,
+   "loop": true
+  },
+  "work": {
+   "seconds": 5.0,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.0,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.7,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Spear thrust",
+   "kind": "melee",
+   "hit_at": [
+    0.46
+   ],
+   "reach": 1.9,
+   "radius": 0.0,
+   "color": "#fff3c4",
+   "damage": "physical",
+   "effect": null,
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "A lunge with his eyes shut."
+  },
+  "attack_b": {
+   "label": "Shield shove",
+   "kind": "melee",
+   "hit_at": [
+    0.5
+   ],
+   "reach": 1.2,
+   "radius": 0.0,
+   "color": "#ffe27a",
+   "damage": "physical",
+   "effect": "push",
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "Throws himself behind the shield and pushes one enemy back."
+  },
+  "special": {
+   "label": "Brave shout",
+   "kind": "self",
+   "hit_at": [
+    0.76
+   ],
+   "reach": 0,
+   "radius": 0.0,
+   "color": "#ffd23c",
+   "damage": "physical",
+   "effect": "rally",
+   "bone": "head",
+   "at": [
+    0,
+    -0.25,
+    1.16
+   ],
+   "about": "His voice cracks, but it helps: he does not flee for a while."
+  }
+ }
+}

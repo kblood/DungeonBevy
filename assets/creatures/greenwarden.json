@@ -1,0 +1,126 @@
+{
+ "id": "greenwarden",
+ "name": "Greenwarden",
+ "side": "hero",
+ "height": 1.75,
+ "about": "Keeps her distance and never misses twice.",
+ "clips": {
+  "idle": {
+   "seconds": 3.6,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.86,
+   "loop": true,
+   "speed": 1.085
+  },
+  "run": {
+   "seconds": 0.54,
+   "loop": true,
+   "speed": 3.996
+  },
+  "attack_a": {
+   "seconds": 1.6,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 0.95,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.1,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.7,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.4,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.2,
+   "loop": true
+  },
+  "work": {
+   "seconds": 4.4,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.0,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.5,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Bow shot",
+   "kind": "projectile",
+   "hit_at": [
+    1.06
+   ],
+   "reach": 11,
+   "radius": 0.0,
+   "color": "#fff2c0",
+   "damage": "physical",
+   "effect": null,
+   "bone": "bow",
+   "at": [
+    0.41,
+    -0.2,
+    0.86
+   ],
+   "about": ""
+  },
+  "attack_b": {
+   "label": "Knife stab",
+   "kind": "melee",
+   "hit_at": [
+    0.45
+   ],
+   "reach": 1.4,
+   "radius": 0.0,
+   "color": "#eaffd0",
+   "damage": "physical",
+   "effect": null,
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": ""
+  },
+  "special": {
+   "label": "Arrow rain",
+   "kind": "area",
+   "hit_at": [
+    1.75
+   ],
+   "reach": 9,
+   "radius": 2.2,
+   "color": "#b6ff5c",
+   "damage": "physical",
+   "effect": "slow",
+   "bone": "bow",
+   "at": [
+    0.41,
+    -0.2,
+    0.86
+   ],
+   "about": "One burning green arrow goes up, a hundred come down."
+  }
+ }
+}

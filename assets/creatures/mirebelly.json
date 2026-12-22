@@ -1,0 +1,126 @@
+{
+ "id": "mirebelly",
+ "name": "Mirebelly",
+ "side": "dungeon",
+ "height": 1.7,
+ "about": "A huge toad. Pulls heroes in with its tongue, flattens them and swallows them.",
+ "clips": {
+  "idle": {
+   "seconds": 3.2,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 1.1,
+   "loop": true,
+   "speed": 0.606
+  },
+  "run": {
+   "seconds": 0.78,
+   "loop": true,
+   "speed": 2.308
+  },
+  "attack_a": {
+   "seconds": 1.3,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.8,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.6,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.9,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.6,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.0,
+   "loop": true
+  },
+  "work": {
+   "seconds": 1.3,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.3,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.0,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 2.2,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Tongue lash",
+   "kind": "melee",
+   "hit_at": [
+    0.55
+   ],
+   "reach": 3.0,
+   "radius": 0.0,
+   "color": "#e8607e",
+   "damage": "physical",
+   "effect": "pull",
+   "bone": "tongue5",
+   "at": [
+    0,
+    -0.6,
+    0.955
+   ],
+   "about": "The tongue shoots out, sticks and drags the hero close."
+  },
+  "attack_b": {
+   "label": "Belly flop",
+   "kind": "area",
+   "hit_at": [
+    1.04
+   ],
+   "reach": 1.0,
+   "radius": 2.2,
+   "color": "#d8f08a",
+   "damage": "physical",
+   "effect": "stun",
+   "bone": "ring",
+   "at": [
+    0,
+    -0.35,
+    0.03
+   ],
+   "about": "Jumps and lands flat on its belly."
+  },
+  "special": {
+   "label": "Swallow",
+   "kind": "melee",
+   "hit_at": [
+    0.99
+   ],
+   "reach": 1.6,
+   "radius": 0.0,
+   "color": "#a6d84a",
+   "damage": "poison",
+   "effect": "drain",
+   "bone": "jaw",
+   "at": [
+    0,
+    -0.65,
+    0.95
+   ],
+   "about": "Takes one hero whole, digests, and burps."
+  }
+ }
+}

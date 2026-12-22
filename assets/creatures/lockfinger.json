@@ -1,0 +1,128 @@
+{
+ "id": "lockfinger",
+ "name": "Lockfinger",
+ "side": "hero",
+ "height": 1.6,
+ "about": "Opens every door and every purse. Walks past the fight straight to the vault, and leaves in a cloud of smoke.",
+ "clips": {
+  "idle": {
+   "seconds": 4.0,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 1.0,
+   "loop": true,
+   "speed": 0.821
+  },
+  "run": {
+   "seconds": 0.5,
+   "loop": true,
+   "speed": 3.7
+  },
+  "attack_a": {
+   "seconds": 1.15,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.4,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.2,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.45,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.8,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.4,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.6,
+   "loop": true
+  },
+  "work": {
+   "seconds": 3.4,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.0,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 0.9,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 2.0,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Stab combo",
+   "kind": "melee",
+   "hit_at": [
+    0.23,
+    0.46,
+    0.78
+   ],
+   "reach": 1.2,
+   "radius": 0.0,
+   "color": "#ff9cc4",
+   "damage": "physical",
+   "effect": null,
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "Right, left, and a cut with both daggers."
+  },
+  "attack_b": {
+   "label": "Thrown dagger",
+   "kind": "projectile",
+   "hit_at": [
+    0.73
+   ],
+   "reach": 7,
+   "radius": 0.0,
+   "color": "#d9e4f2",
+   "damage": "physical",
+   "effect": "poison",
+   "bone": "knife_r",
+   "at": [
+    -0.4,
+    -0.215,
+    1.0
+   ],
+   "about": "Shows off with it first. There is always one more dagger."
+  },
+  "special": {
+   "label": "Smoke bomb",
+   "kind": "area",
+   "hit_at": [
+    0.75
+   ],
+   "reach": 0,
+   "radius": 2.2,
+   "color": "#8f86b8",
+   "damage": "physical",
+   "effect": "blind",
+   "bone": "root",
+   "at": [
+    0,
+    -0.35,
+    0.1
+   ],
+   "about": "Blinds all in the cloud; she herself cannot be hit until 1.7 s."
+  }
+ }
+}

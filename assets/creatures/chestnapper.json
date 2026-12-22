@@ -1,0 +1,128 @@
+{
+ "id": "chestnapper",
+ "name": "Chestnapper",
+ "side": "dungeon",
+ "height": 1.0,
+ "about": "Guards the vault. Sits as still as furniture until somebody touches the gold.",
+ "clips": {
+  "idle": {
+   "seconds": 3.2,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.62,
+   "loop": true,
+   "speed": 0.672
+  },
+  "run": {
+   "seconds": 0.4,
+   "loop": true,
+   "speed": 1.726
+  },
+  "attack_a": {
+   "seconds": 1.0,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.15,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.0,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.7,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.2,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.4,
+   "loop": true
+  },
+  "work": {
+   "seconds": 2.4,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.3,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.9,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Snap",
+   "kind": "melee",
+   "hit_at": [
+    0.5
+   ],
+   "reach": 1.2,
+   "radius": 0.0,
+   "color": "#fff0b0",
+   "damage": "physical",
+   "effect": null,
+   "bone": "body",
+   "at": [
+    0,
+    -0.42,
+    0.6
+   ],
+   "about": "Leaps with its lid wide open and slams it shut."
+  },
+  "attack_b": {
+   "label": "Tongue whip",
+   "kind": "melee",
+   "hit_at": [
+    0.6
+   ],
+   "reach": 1.7,
+   "radius": 0.0,
+   "color": "#ff9ac0",
+   "damage": "physical",
+   "effect": "push",
+   "bone": "tongue7",
+   "at": [
+    0.2,
+    -0.6,
+    0.15
+   ],
+   "about": "A lash from side to side; hits all in front of it."
+  },
+  "special": {
+   "label": "Coin spray",
+   "kind": "cone",
+   "hit_at": [
+    0.96,
+    1.24,
+    1.52
+   ],
+   "reach": 3.5,
+   "radius": 0.0,
+   "color": "#ffc83d",
+   "damage": "physical",
+   "effect": null,
+   "bone": "body",
+   "at": [
+    0,
+    -0.34,
+    0.66
+   ],
+   "about": "Rears up, gulps and spits its own hoard. It counts every coin back in afterwards."
+  }
+ }
+}

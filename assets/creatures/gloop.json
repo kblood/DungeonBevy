@@ -1,0 +1,126 @@
+{
+ "id": "gloop",
+ "name": "Gloop",
+ "side": "dungeon",
+ "height": 1.1,
+ "about": "Eats leftovers, corpses and rubbish; splits in two when it is hit hard.",
+ "clips": {
+  "idle": {
+   "seconds": 3.0,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.8,
+   "loop": true,
+   "speed": 0.95
+  },
+  "run": {
+   "seconds": 0.58,
+   "loop": true,
+   "speed": 2.2
+  },
+  "attack_a": {
+   "seconds": 1.0,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.1,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.0,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.6,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.4,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 1.8,
+   "loop": true
+  },
+  "work": {
+   "seconds": 1.4,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.2,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.0,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.9,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Pseudopod slap",
+   "kind": "melee",
+   "hit_at": [
+    0.47
+   ],
+   "reach": 1.5,
+   "radius": 0.4,
+   "color": "#63dba6",
+   "damage": "physical",
+   "effect": null,
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "The right arm grows long and comes round from behind."
+  },
+  "attack_b": {
+   "label": "Acid spit",
+   "kind": "projectile",
+   "hit_at": [
+    0.6
+   ],
+   "reach": 6,
+   "radius": 0.5,
+   "color": "#d6ff2a",
+   "damage": "acid",
+   "effect": "poison",
+   "bone": "mouth",
+   "at": [
+    0,
+    -0.5,
+    0.5
+   ],
+   "about": "Puffs up and spits a ball of glowing acid."
+  },
+  "special": {
+   "label": "Engulf",
+   "kind": "melee",
+   "hit_at": [
+    1.0
+   ],
+   "reach": 1.4,
+   "radius": 0.6,
+   "color": "#63dba6",
+   "damage": "acid",
+   "effect": "root",
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "Rears up, falls over one hero and digests it for a while."
+  }
+ }
+}

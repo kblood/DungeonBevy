@@ -1,0 +1,126 @@
+{
+ "id": "oathguard",
+ "name": "Oathguard",
+ "side": "hero",
+ "height": 1.85,
+ "about": "Leads the invasion from behind a shield as tall as a dwarf.",
+ "clips": {
+  "idle": {
+   "seconds": 3.6,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.88,
+   "loop": true,
+   "speed": 1.061
+  },
+  "run": {
+   "seconds": 0.54,
+   "loop": true,
+   "speed": 3.175
+  },
+  "attack_a": {
+   "seconds": 1.05,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.0,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.2,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.9,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.6,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.2,
+   "loop": true
+  },
+  "work": {
+   "seconds": 4.0,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.2,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.0,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.6,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Long slash",
+   "kind": "melee",
+   "hit_at": [
+    0.5
+   ],
+   "reach": 1.5,
+   "radius": 0.8,
+   "color": "#8fc0ff",
+   "damage": "physical",
+   "effect": null,
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "A wide cut from right to left."
+  },
+  "attack_b": {
+   "label": "Shield bash",
+   "kind": "melee",
+   "hit_at": [
+    0.43
+   ],
+   "reach": 1.2,
+   "radius": 0.6,
+   "color": "#f5b52e",
+   "damage": "physical",
+   "effect": "stun",
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "Drives the tower shield into the enemy."
+  },
+  "special": {
+   "label": "Shield wall",
+   "kind": "self",
+   "hit_at": [
+    0.62
+   ],
+   "reach": 0,
+   "radius": 1.8,
+   "color": "#ffe27a",
+   "damage": "physical",
+   "effect": "shield",
+   "bone": "shield",
+   "at": [
+    0.4000000059604645,
+    -0.4300000071525574,
+    0.9200000166893005
+   ],
+   "about": "Plants the shield; shields of light stand up on both sides."
+  }
+ }
+}

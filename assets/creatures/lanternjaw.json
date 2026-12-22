@@ -1,0 +1,126 @@
+{
+ "id": "lanternjaw",
+ "name": "Lanternjaw",
+ "side": "dungeon",
+ "height": 1.8,
+ "about": "Holds one hero spellbound with its lantern, then bites.",
+ "clips": {
+  "idle": {
+   "seconds": 2.8,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 1.0,
+   "loop": true,
+   "speed": 0.867
+  },
+  "run": {
+   "seconds": 0.56,
+   "loop": true,
+   "speed": 2.717
+  },
+  "attack_a": {
+   "seconds": 1.1,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.15,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.2,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.7,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.6,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.0,
+   "loop": true
+  },
+  "work": {
+   "seconds": 2.4,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.2,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.0,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.9,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Huge bite",
+   "kind": "melee",
+   "hit_at": [
+    0.53
+   ],
+   "reach": 1.6,
+   "radius": 0.0,
+   "color": "#f4ead0",
+   "damage": "physical",
+   "effect": null,
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "Lunges and shuts the great jaw on one enemy."
+  },
+  "attack_b": {
+   "label": "Tail slap",
+   "kind": "melee",
+   "hit_at": [
+    0.53
+   ],
+   "reach": 1.9,
+   "radius": 1.9,
+   "color": "#9fe8ff",
+   "damage": "physical",
+   "effect": "push",
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "Spins round and swats with the tail fin."
+  },
+  "special": {
+   "label": "Lure hypnosis",
+   "kind": "beam",
+   "hit_at": [
+    1.45
+   ],
+   "reach": 6,
+   "radius": 0.0,
+   "color": "#5ff5dc",
+   "damage": "magic",
+   "effect": "stun",
+   "bone": "lantern",
+   "at": [
+    0,
+    -0.98,
+    1.53
+   ],
+   "about": "The swinging lantern holds one hero spellbound."
+  }
+ }
+}

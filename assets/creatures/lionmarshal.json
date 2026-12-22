@@ -1,0 +1,126 @@
+{
+ "id": "lionmarshal",
+ "name": "The Lion Marshal",
+ "side": "heroes",
+ "height": 2.3,
+ "about": "Commander of the invasion. Comes with the last wave.",
+ "clips": {
+  "idle": {
+   "seconds": 3.0,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 1.0,
+   "loop": true,
+   "speed": 1.1
+  },
+  "run": {
+   "seconds": 0.64,
+   "loop": true,
+   "speed": 2.753
+  },
+  "attack_a": {
+   "seconds": 1.2,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.4,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.7,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 2.2,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.4,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.6,
+   "loop": true
+  },
+  "work": {
+   "seconds": 4.0,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.2,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 2.0,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Wide sweep",
+   "kind": "melee",
+   "hit_at": [
+    0.61
+   ],
+   "reach": 2.1,
+   "radius": 1.9,
+   "color": "#ffe08a",
+   "damage": "physical",
+   "effect": "push",
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "One great cut from right to left; hits everything before him."
+  },
+  "attack_b": {
+   "label": "Light wave",
+   "kind": "projectile",
+   "hit_at": [
+    0.78
+   ],
+   "reach": 9,
+   "radius": 0.9,
+   "color": "#ffe08a",
+   "damage": "holy",
+   "effect": null,
+   "bone": "sword",
+   "at": [
+    -0.5600000023841858,
+    -0.36000001430511475,
+    1.9500000476837158
+   ],
+   "about": "A rising cut throws a blade of light."
+  },
+  "special": {
+   "label": "Sword from the sky",
+   "kind": "area",
+   "hit_at": [
+    1.67
+   ],
+   "reach": 6,
+   "radius": 2.6,
+   "color": "#ffc23d",
+   "damage": "holy",
+   "effect": "stun",
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "Calls the sun; a great sword of light falls and the ground rings."
+  }
+ }
+}

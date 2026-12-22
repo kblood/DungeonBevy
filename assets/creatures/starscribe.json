@@ -1,0 +1,126 @@
+{
+ "id": "starscribe",
+ "name": "Starscribe",
+ "side": "hero",
+ "height": 2.0,
+ "about": "Has mapped every star and now throws them. Keeps far from the fight, and blinks away when it comes to him.",
+ "clips": {
+  "idle": {
+   "seconds": 4.0,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 1.05,
+   "loop": true,
+   "speed": 0.857
+  },
+  "run": {
+   "seconds": 0.58,
+   "loop": true,
+   "speed": 2.605
+  },
+  "attack_a": {
+   "seconds": 1.2,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.6,
+   "loop": false
+  },
+  "special": {
+   "seconds": 1.5,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 2.0,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.8,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.0,
+   "loop": true
+  },
+  "work": {
+   "seconds": 4.0,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.2,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 2.2,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Star bolt",
+   "kind": "projectile",
+   "hit_at": [
+    0.6
+   ],
+   "reach": 9,
+   "radius": 0.4,
+   "color": "#ffe27a",
+   "damage": "magic",
+   "effect": null,
+   "bone": "orb",
+   "at": [
+    -0.42,
+    -0.255,
+    1.73
+   ],
+   "about": "Throws the star out of his staff; it comes back later."
+  },
+  "attack_b": {
+   "label": "Frost ring",
+   "kind": "area",
+   "hit_at": [
+    0.87
+   ],
+   "reach": 0,
+   "radius": 2.4,
+   "color": "#6fd2ff",
+   "damage": "frost",
+   "effect": "slow",
+   "bone": "root",
+   "at": [
+    0,
+    0,
+    0.1
+   ],
+   "about": "Ice grows out of the floor around the staff and slows all it touches."
+  },
+  "special": {
+   "label": "Blink",
+   "kind": "self",
+   "hit_at": [
+    0.62
+   ],
+   "reach": 5,
+   "radius": 0.0,
+   "color": "#ffe27a",
+   "damage": "magic",
+   "effect": "shield",
+   "bone": "root",
+   "at": [
+    0,
+    0,
+    1.05
+   ],
+   "about": "Folds into a star and steps out somewhere else. Nothing hits him between .5 and .85 s; move him at .7 s."
+  }
+ }
+}

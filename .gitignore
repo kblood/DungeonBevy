@@ -2,3 +2,5 @@ target/
 __pycache__/
 *.npz
 art/previews/*/look.png
+/test-results/
+/dist/

@@ -1,0 +1,126 @@
+{
+ "id": "kobold",
+ "name": "Kobold",
+ "side": "dungeon",
+ "height": 1.1,
+ "about": "Builds and repairs traps. Curious, tidy and very proud of its spear.",
+ "clips": {
+  "idle": {
+   "seconds": 3.6,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.66,
+   "loop": true,
+   "speed": 0.909
+  },
+  "run": {
+   "seconds": 0.42,
+   "loop": true,
+   "speed": 2.608
+  },
+  "attack_a": {
+   "seconds": 0.9,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.25,
+   "loop": false
+  },
+  "special": {
+   "seconds": 1.9,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.45,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.5,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.4,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.6,
+   "loop": true
+  },
+  "work": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.2,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.0,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.7,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Spear poke",
+   "kind": "melee",
+   "hit_at": [
+    0.36
+   ],
+   "reach": 1.5,
+   "radius": 0.0,
+   "color": "#ffd98a",
+   "damage": "physical",
+   "effect": null,
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "A two-handed lunge; long reach for something so small."
+  },
+  "attack_b": {
+   "label": "Sling shot",
+   "kind": "projectile",
+   "hit_at": [
+    0.775
+   ],
+   "reach": 8,
+   "radius": 0.0,
+   "color": "#ff8a2e",
+   "damage": "physical",
+   "effect": null,
+   "bone": "hand_l",
+   "at": [
+    0.30000001192092896,
+    -0.1850000023841858,
+    0.41999998688697815
+   ],
+   "about": "Two turns overhead, then an ember-hot slag stone."
+  },
+  "special": {
+   "label": "Snap trap",
+   "kind": "area",
+   "hit_at": [
+    1.216
+   ],
+   "reach": 0.6,
+   "radius": 1.1,
+   "color": "#ffb23e",
+   "damage": "physical",
+   "effect": "root",
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "Slams the trap from its back on the floor and hops clear; iron teeth hold whoever stands there."
+  }
+ }
+}

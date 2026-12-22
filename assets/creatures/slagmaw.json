@@ -1,0 +1,129 @@
+{
+ "id": "slagmaw",
+ "name": "Slagmaw",
+ "side": "dungeon",
+ "height": 1.3,
+ "about": "A furnace boar. Charges into the front line and breathes fire.",
+ "clips": {
+  "idle": {
+   "seconds": 2.8,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.86,
+   "loop": true,
+   "speed": 0.814
+  },
+  "run": {
+   "seconds": 0.46,
+   "loop": true,
+   "speed": 2.899
+  },
+  "attack_a": {
+   "seconds": 1.0,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.7,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.1,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.45,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.8,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.4,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 1.8,
+   "loop": true
+  },
+  "work": {
+   "seconds": 1.6,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.6,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Tusk gore",
+   "kind": "melee",
+   "hit_at": [
+    0.46
+   ],
+   "reach": 1.7,
+   "radius": 0.0,
+   "color": "#ffb45a",
+   "damage": "physical",
+   "effect": "push",
+   "bone": "head",
+   "at": [
+    0.34,
+    -1.32,
+    0.97
+   ],
+   "about": "Hooks low and throws the head up."
+  },
+  "attack_b": {
+   "label": "Stamping charge",
+   "kind": "leap",
+   "hit_at": [
+    1.12
+   ],
+   "reach": 4.5,
+   "radius": 1.4,
+   "color": "#ff6a1c",
+   "damage": "physical",
+   "effect": "stun",
+   "bone": "ring",
+   "at": [
+    0,
+    -0.45,
+    0.03
+   ],
+   "about": "Paws the ground, leaps in and slams both front hooves down."
+  },
+  "special": {
+   "label": "Flame breath",
+   "kind": "cone",
+   "hit_at": [
+    0.95,
+    1.15,
+    1.35,
+    1.55
+   ],
+   "reach": 3.5,
+   "radius": 1.6,
+   "color": "#ff6a1c",
+   "damage": "fire",
+   "effect": "burn",
+   "bone": "breath",
+   "at": [
+    0,
+    -1.12,
+    0.5
+   ],
+   "about": "Sweeps fire over everything in front."
+  }
+ }
+}

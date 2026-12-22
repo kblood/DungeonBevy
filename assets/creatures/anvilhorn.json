@@ -1,0 +1,126 @@
+{
+ "id": "anvilhorn",
+ "name": "Anvilhorn",
+ "side": "dungeon",
+ "height": 2.5,
+ "about": "Smith of the forge. Hits like a falling gate, and drops his own anvil on what is left.",
+ "clips": {
+  "idle": {
+   "seconds": 3.0,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 1.1,
+   "loop": true,
+   "speed": 1.056
+  },
+  "run": {
+   "seconds": 0.74,
+   "loop": true,
+   "speed": 2.853
+  },
+  "attack_a": {
+   "seconds": 1.3,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.4,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.8,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.55,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.9,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.6,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.2,
+   "loop": true
+  },
+  "work": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.2,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.7,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 2.0,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Hammer swing",
+   "kind": "melee",
+   "hit_at": [
+    0.59
+   ],
+   "reach": 2.5,
+   "radius": 1.6,
+   "color": "#ff9a3c",
+   "damage": "physical",
+   "effect": "push",
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "A wide two-handed sweep that knocks everything aside."
+  },
+  "attack_b": {
+   "label": "Hot-iron throw",
+   "kind": "projectile",
+   "hit_at": [
+    0.77
+   ],
+   "reach": 9,
+   "radius": 0.4,
+   "color": "#ff7a1c",
+   "damage": "fire",
+   "effect": "burn",
+   "bone": "hand_l",
+   "at": [
+    0.86,
+    -0.32,
+    1.3
+   ],
+   "about": ""
+  },
+  "special": {
+   "label": "Anvil drop",
+   "kind": "area",
+   "hit_at": [
+    1.4
+   ],
+   "reach": 3.4,
+   "radius": 3.0,
+   "color": "#ff8a2a",
+   "damage": "physical",
+   "effect": "stun",
+   "bone": "ring",
+   "at": [
+    0,
+    -1.0,
+    0
+   ],
+   "about": "Takes the anvil off his back and slams it down: a ring of broken floor and embers."
+  }
+ }
+}

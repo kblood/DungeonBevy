@@ -1,0 +1,126 @@
+{
+ "id": "powderbeard",
+ "name": "Powderbeard",
+ "side": "hero",
+ "height": 1.25,
+ "about": "Digs his own way through walls and leaves kegs behind.",
+ "clips": {
+  "attack_a": {
+   "seconds": 1.2,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.25,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.5,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.5,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.2,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.4,
+   "loop": true
+  },
+  "work": {
+   "seconds": 1.05,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 0.95,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.6,
+   "loop": false
+  },
+  "idle": {
+   "seconds": 2.8,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.74,
+   "loop": true,
+   "speed": 0.563
+  },
+  "run": {
+   "seconds": 0.44,
+   "loop": true,
+   "speed": 1.717
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Pickaxe swing",
+   "kind": "melee",
+   "hit_at": [
+    0.59
+   ],
+   "reach": 1.1,
+   "radius": 0.0,
+   "color": "#ffe9b0",
+   "damage": "physical",
+   "effect": null,
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "Overhead, sticks in the floor for a moment."
+  },
+  "attack_b": {
+   "label": "Thrown bomb",
+   "kind": "projectile",
+   "hit_at": [
+    0.75
+   ],
+   "reach": 6,
+   "radius": 1.0,
+   "color": "#ffb02e",
+   "damage": "fire",
+   "effect": "burn",
+   "bone": "hand_l",
+   "at": [
+    0.4099999964237213,
+    -0.14000000059604645,
+    0.39500001072883606
+   ],
+   "about": "A round iron bomb that bursts where it lands."
+  },
+  "special": {
+   "label": "Powder keg",
+   "kind": "area",
+   "hit_at": [
+    1.8
+   ],
+   "reach": 0.62,
+   "radius": 2.4,
+   "color": "#ff6a1f",
+   "damage": "fire",
+   "effect": "push",
+   "bone": "root",
+   "at": [
+    0,
+    -0.62,
+    0.22
+   ],
+   "about": "Rolls the keg off his back, lights it, ducks. Breaks walls."
+  }
+ }
+}

@@ -1,0 +1,126 @@
+{
+ "id": "boltwright",
+ "name": "Boltwright",
+ "side": "hero",
+ "height": 2.0,
+ "about": "Drives a clockwork walker and takes traps to pieces.",
+ "clips": {
+  "idle": {
+   "seconds": 3.0,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.92,
+   "loop": true,
+   "speed": 1.014
+  },
+  "run": {
+   "seconds": 0.56,
+   "loop": true,
+   "speed": 2.937
+  },
+  "attack_a": {
+   "seconds": 1.6,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.35,
+   "loop": false
+  },
+  "special": {
+   "seconds": 1.8,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.55,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.9,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.4,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.2,
+   "loop": true
+  },
+  "work": {
+   "seconds": 0.9,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.1,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.0,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.7,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Heavy crossbow",
+   "kind": "projectile",
+   "hit_at": [
+    0.56
+   ],
+   "reach": 9,
+   "radius": 0.0,
+   "color": "#ffcf3a",
+   "damage": "physical",
+   "effect": null,
+   "bone": "bow",
+   "at": [
+    -0.56,
+    -0.85,
+    1.23
+   ],
+   "about": "One big bolt, then she winds it back with the lever."
+  },
+  "attack_b": {
+   "label": "Machine stomp",
+   "kind": "area",
+   "hit_at": [
+    0.67
+   ],
+   "reach": 0.5,
+   "radius": 1.3,
+   "color": "#ffd98a",
+   "damage": "physical",
+   "effect": "push",
+   "bone": "root",
+   "at": [
+    -0.31,
+    -0.36,
+    0.03
+   ],
+   "about": "The right foot comes down hard."
+  },
+  "special": {
+   "label": "Net shot",
+   "kind": "projectile",
+   "hit_at": [
+    0.9
+   ],
+   "reach": 7,
+   "radius": 1.0,
+   "color": "#f3f0f4",
+   "damage": "none",
+   "effect": "root",
+   "bone": "launch",
+   "at": [
+    0.57,
+    -0.55,
+    1.12
+   ],
+   "about": "A weighted net holds what it hits."
+  }
+ }
+}

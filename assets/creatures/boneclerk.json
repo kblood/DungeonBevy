@@ -1,0 +1,128 @@
+{
+ "id": "boneclerk",
+ "name": "Boneclerk",
+ "side": "dungeon",
+ "height": 1.9,
+ "about": "Reads, researches and throws ink. His book does as it likes.",
+ "clips": {
+  "idle": {
+   "seconds": 3.2,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 0.95,
+   "loop": true,
+   "speed": 0.912
+  },
+  "run": {
+   "seconds": 0.56,
+   "loop": true,
+   "speed": 2.619
+  },
+  "attack_a": {
+   "seconds": 1.0,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.25,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.4,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 1.9,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 3.6,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 1.8,
+   "loop": true
+  },
+  "work": {
+   "seconds": 3.0,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.2,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.0,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.9,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Quill stab",
+   "kind": "melee",
+   "hit_at": [
+    0.41
+   ],
+   "reach": 1.8,
+   "radius": 0.0,
+   "color": "#35f2bd",
+   "damage": "physical",
+   "effect": null,
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "A long lunge with a quill as sharp as his notes."
+  },
+  "attack_b": {
+   "label": "Ink bolt",
+   "kind": "projectile",
+   "hit_at": [
+    0.69
+   ],
+   "reach": 8,
+   "radius": 0.5,
+   "color": "#35f2bd",
+   "damage": "magic",
+   "effect": "slow",
+   "bone": "quill",
+   "at": [
+    -0.44,
+    -0.275,
+    0.33
+   ],
+   "about": "Dips the quill in his own hat and flicks a clinging blob."
+  },
+  "special": {
+   "label": "Page storm",
+   "kind": "area",
+   "hit_at": [
+    1.25,
+    1.55,
+    1.8
+   ],
+   "reach": 0,
+   "radius": 2.5,
+   "color": "#35f2bd",
+   "damage": "magic",
+   "effect": null,
+   "bone": "root",
+   "at": [
+    0,
+    0,
+    0.8
+   ],
+   "about": "The book throws all its pages around him; sharp paper cuts three times."
+  }
+ }
+}

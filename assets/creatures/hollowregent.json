@@ -1,0 +1,127 @@
+{
+ "id": "hollowregent",
+ "name": "The Hollow Regent",
+ "side": "dungeon",
+ "height": 3.3,
+ "about": "Lord of the dungeon. There is only ever one.",
+ "clips": {
+  "idle": {
+   "seconds": 4.0,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 1.3,
+   "loop": true,
+   "speed": 1.179
+  },
+  "run": {
+   "seconds": 0.8,
+   "loop": true,
+   "speed": 3.424
+  },
+  "attack_a": {
+   "seconds": 1.5,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.9,
+   "loop": false
+  },
+  "special": {
+   "seconds": 3.2,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.55,
+   "loop": false
+  },
+  "death": {
+   "seconds": 3.0,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 5.0,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.6,
+   "loop": true
+  },
+  "work": {
+   "seconds": 2.8,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.4,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 1.2,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 3.2,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Root claw",
+   "kind": "melee",
+   "hit_at": [
+    0.76
+   ],
+   "reach": 2.6,
+   "radius": 1.9,
+   "color": "#3df0d0",
+   "damage": "physical",
+   "effect": "push",
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "One wide sweep; everybody in front of him is thrown aside."
+  },
+  "attack_b": {
+   "label": "Void orb",
+   "kind": "projectile",
+   "hit_at": [
+    1.24
+   ],
+   "reach": 11,
+   "radius": 1.4,
+   "color": "#7d3fd0",
+   "damage": "shadow",
+   "effect": "drain",
+   "bone": "orb",
+   "at": [
+    0,
+    -0.12,
+    1.9
+   ],
+   "about": "Pulled out of his own ribs; what it takes comes back to him."
+  },
+  "special": {
+   "label": "Crown of tendrils",
+   "kind": "area",
+   "hit_at": [
+    1.6,
+    2.0
+   ],
+   "reach": 0,
+   "radius": 3.2,
+   "color": "#7a45a8",
+   "damage": "shadow",
+   "effect": "root",
+   "bone": null,
+   "at": [
+    0,
+    0,
+    0
+   ],
+   "about": "Roots break out in a ring around him and hold all who stand there."
+  }
+ }
+}

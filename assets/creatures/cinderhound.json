@@ -1,0 +1,130 @@
+{
+ "id": "cinderhound",
+ "name": "Cinderhound",
+ "side": "dungeon",
+ "height": 1.5,
+ "about": "Fast hunter. Its three heads agree on one thing only: heroes are for chasing.",
+ "clips": {
+  "idle": {
+   "seconds": 4.8,
+   "loop": true
+  },
+  "walk": {
+   "seconds": 1.24,
+   "loop": true,
+   "speed": 1.365
+  },
+  "run": {
+   "seconds": 0.92,
+   "loop": true,
+   "speed": 3.846
+  },
+  "attack_a": {
+   "seconds": 1.45,
+   "loop": false
+  },
+  "attack_b": {
+   "seconds": 1.4,
+   "loop": false
+  },
+  "special": {
+   "seconds": 2.5,
+   "loop": false
+  },
+  "hit": {
+   "seconds": 0.5,
+   "loop": false
+  },
+  "death": {
+   "seconds": 2.3,
+   "loop": false
+  },
+  "sleep": {
+   "seconds": 6.0,
+   "loop": true
+  },
+  "eat": {
+   "seconds": 2.4,
+   "loop": true
+  },
+  "work": {
+   "seconds": 2.7,
+   "loop": true
+  },
+  "carried": {
+   "seconds": 1.8,
+   "loop": true
+  },
+  "cheer": {
+   "seconds": 2.2,
+   "loop": true
+  },
+  "spawn": {
+   "seconds": 1.9,
+   "loop": false
+  }
+ },
+ "attacks": {
+  "attack_a": {
+   "label": "Triple bite",
+   "kind": "melee",
+   "hit_at": [
+    0.43,
+    0.7,
+    1.0
+   ],
+   "reach": 1.5,
+   "radius": 0.6,
+   "color": "#ffd257",
+   "damage": "physical",
+   "effect": null,
+   "bone": "head_a",
+   "at": [
+    0.0,
+    -1.1371999979019165,
+    1.173799991607666
+   ],
+   "about": "Snarl bites first, Wag second, and Doze when it has woken up."
+  },
+  "attack_b": {
+   "label": "Pounce",
+   "kind": "leap",
+   "hit_at": [
+    0.87
+   ],
+   "reach": 5.0,
+   "radius": 1.3,
+   "color": "#ff3d0c",
+   "damage": "fire",
+   "effect": "stun",
+   "bone": "ring",
+   "at": [
+    0,
+    -0.4,
+    0.04
+   ],
+   "about": "Wiggles its rump, leaps on the prey and lands in a ring of fire."
+  },
+  "special": {
+   "label": "Three-way fire breath",
+   "kind": "cone",
+   "hit_at": [
+    1.05,
+    1.45,
+    1.85
+   ],
+   "reach": 4.0,
+   "radius": 2.2,
+   "color": "#ff8418",
+   "damage": "fire",
+   "effect": "burn",
+   "bone": "head_a",
+   "at": [
+    0.0,
+    -1.187999963760376,
+    1.1611000299453735
+   ],
+   "about": "Snarl aims, Wag sprays everywhere, Doze sneezes."
+  }
+ }
+}
