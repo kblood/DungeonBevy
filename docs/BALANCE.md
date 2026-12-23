@@ -14,18 +14,22 @@ knows the game. They are guesses at people, not people.
 | neighbours | fair | 1 of 10 | half | Lost 4, undecided after 40 minutes 5: this person never attacks, so he can hardly win |
 | neighbours | good | 8 of 10 | mostly | Attacks when he is clearly stronger; wins between 12 and 24 minutes |
 
-## All six levels (2026-12-23)
-Wins of the scripted player out of 10 games each, 180 games, no rule broken. In brackets: before clouds, kegs, leaders, tunnellers and
-trap-breakers did their part and shots hit what stands still. Ten games are few: a difference of two or three may be chance.
+## All six levels (2026-12-23, 02:00)
+Wins of the scripted player out of 20 games each, 1080 games: easy / **normal** / hard. No game stayed undecided; one rule was broken once
+(a levyman stood still for 25 seconds). Twenty games are few: a difference of three or four may be chance.
 
 | Level | slow | fair | good |
 |---|---|---|---|
-| cellar | 10 (10) | 10 (10) | 10 (10) |
-| meadow | 5 (9) | 9 (10) | 10 (10) |
-| whisper | 10 (10) | 10 (10) | 10 (10) |
-| bones | 10 (10) | 10 (10) | 10 (10) |
-| neighbours | 1 (0) | 3 (7) | 10 (9) |
-| siege | 7 (8) | 9 (10) | 10 (10) |
+| cellar | 20 / **20** / 15 | 20 / **20** / 20 | 20 / **20** / 20 |
+| meadow | 19 / **11** / 1 | 20 / **16** / 8 | 20 / **20** / 17 |
+| whisper | 20 / **15** / 2 | 20 / **20** / 15 | 20 / **20** / 20 |
+| bones | 20 / **18** / 1 | 20 / **20** / 13 | 20 / **20** / 14 |
+| neighbours | 20 / **5** / 2 | 20 / **13** / 12 | 20 / **17** / 10 |
+| siege | 16 / **6** / 1 | 20 / **15** / 3 | 20 / **17** / 12 |
+
+What it took: every grade attacks the neighbour now (only the good one did before, which made neighbours look harder than it is); the captain
+of the painted vault is followed by a second raid that wants the Ember; heroes named by whisper, bones and siege are three to four levels better
+than at first, in easy games a third milder. Since armies break doors, the neighbour is more dangerous to whoever hides behind them.
 
 ## Where the numbers are
 | What | Where | Now |
@@ -41,9 +45,8 @@ trap-breakers did their part and shots hit what stands still. Ten games are few:
 | His skill | `ug-level/src/neighbours.rs` | 120 of 1000 |
 
 ## Not right yet
-- Fair is too well off in meadow. In neighbours only the good player attacks; the others need that habit before their games say much.
-- The good player ends meadow with over 9000 gold: from minute 14 on gold is no choice any more. The scripted player has no more
-  wishes by then, a person may find some.
+- Meadow is harder for a slow player than the level after it.
+- The good player ends meadow with over 9000 gold. Master lessons (10 gold a second, above level 5) are the wish for that; the scripted player
+  buys them only in the last minutes.
 - The town learns much from a slow player (knowledge 470) and little from a good one (200). That heroes get better by it is a rule, but
   no measurement separates its share.
-- Whisper and bones are won by everybody, though they come after meadow; they want to be harder.
