@@ -68,9 +68,10 @@ impl View {
     }
 }
 
-/// Steeper from far away: a map; flatter when near: a stage. Never so steep that one sees only hats and tops of walls.
+/// Steeper from far away: a map; flatter when near: a stage. Never so steep that one sees only hats and tops of walls, never so flat
+/// that the wall on the near side hides more than a tile of the room behind it.
 fn tilt(far: f32) -> f32 {
-    0.74 + 0.26 * ((far - CLOSEST) / (34.0 - CLOSEST)).clamp(0.0, 1.0)
+    0.88 + 0.12 * ((far - CLOSEST) / (34.0 - CLOSEST)).clamp(0.0, 1.0)
 }
 fn inside(game: &Game, p: Vec3) -> Vec3 {
     let (w, h) = (f32::from(game.map().w) * TILE, f32::from(game.map().h) * TILE);

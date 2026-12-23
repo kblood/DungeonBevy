@@ -127,7 +127,7 @@ pub(crate) fn show(
     if now >= desk.map_at {
         desk.map_at = now + 0.25;
         desk.map = chart::draw(&game, &desk.log, town.0, rig.focus, now);
-        desk.log.look(&game);
+        desk.log.look(&game, lang, now);
         desk.log.forget(&game.sim.story.tasks);
     }
     if desk.stale || now >= desk.next {

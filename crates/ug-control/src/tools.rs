@@ -2,7 +2,7 @@
 
 use crate::{Input, Live, eyes_of, plans::Plans, solid};
 use bevy::prelude::*;
-use ug_contract::{CreatureId, Keeper, Latch, Order, RoomKind, SpellKind, ThingKind, Tile, Why, World};
+use ug_contract::{CreatureId, Driver, Keeper, Latch, Order, RoomKind, SpellKind, ThingKind, Tile, Why, World};
 use ug_view::{Game, Pointer, Ring, Tool, WALL};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,15 +183,28 @@ fn finish(game: &mut Game, plans: &mut Plans, task: Task, from: Tile, to: Tile) 
 /// Left click with the empty tool. Says whether a rectangle of marks begins, and whether they are set or taken away.
 fn grasp(game: &mut Game, pointer: &Pointer, at: Tile, all: bool) -> Option<bool> {
     let me = game.me;
+    let magic = &game.mine().magic;
+    let (holds, gold) = (!magic.hand.is_empty(), magic.hand_gold > 0);
     if let Some(id) = pointer.creature
-        && game.sim.creatures.get(id).is_some_and(|c| c.keeper == me && c.captive.is_none())
+        && let Some(c) = game.sim.creatures.get(id).filter(|c| c.keeper == me && c.captive.is_none())
     {
-        game.order(Order::PickUp { creature: id });
+        // Whoever clicks into a battle with a full hand wants to send help, not to take a fighter out of it.
+        let order = if holds && c.driver == Driver::Fight {
+            let there = c.tile();
+            Order::Drop { at: if ug_magic::may_drop(&game.sim, me, there) { there } else { at }, all }
+        } else {
+            Order::PickUp { creature: id }
+        };
+        game.order(order);
         return None;
     }
     if solid(game, at) {
         let marked = game.map()[at].marked.has(me);
         return (marked || ug_land::markable(&game.sim, me, at)).then_some(!marked);
+    }
+    if holds {
+        game.order(Order::Drop { at, all });
+        return None;
     }
     if let Some(thing) = pointer.thing
         && game.sim.things.get(thing).is_some_and(|t| matches!(t.kind, ThingKind::Gold(_)))
@@ -199,8 +212,7 @@ fn grasp(game: &mut Game, pointer: &Pointer, at: Tile, all: bool) -> Option<bool
         game.order(Order::PickGold { thing });
         return None;
     }
-    let magic = &game.mine().magic;
-    if !magic.hand.is_empty() || magic.hand_gold > 0 {
+    if gold {
         game.order(Order::Drop { at, all });
         return None;
     }

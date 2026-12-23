@@ -6,7 +6,7 @@ use ug_canvas::{Cells, Choice, Crowd, Kind, Prisoner, Tip, skin};
 use ug_contract::{Captive, Creature, CreatureId, Driver, Fate, KindId, Order, Plan, RoomKind};
 
 /// Of the counts: at work, fighting, resting, idle.
-fn activity(c: &Creature) -> usize {
+pub(crate) fn activity(c: &Creature) -> usize {
     match c.driver {
         Driver::Fight | Driver::Player => 1,
         Driver::Down => 2,
@@ -46,7 +46,7 @@ impl Make<'_> {
                 let mut tip = self.tip(&key);
                 if there {
                     let [a, b, c, d] = doing[i].map(|n| n.to_string());
-                    tip.foot = self.with("list.counts", &[("a", &a), ("b", &b), ("c", &c), ("d", &d)]) + " " + &self.text("list.find");
+                    tip.foot = self.with("list.counts", &[("a", &a), ("b", &b), ("c", &c), ("d", &d)]) + "\n" + &self.text("list.find");
                 } else if row.wants.is_empty() {
                     tip.foot = self.text("list.wants.none");
                 } else {
@@ -67,6 +67,7 @@ impl Make<'_> {
                     doing: doing[i],
                     refused: guest.then_some(off),
                     find: there.then_some(Do::Next(id)),
+                    grab: there.then_some(Do::Grab(id)),
                     refuse: guest.then_some(Do::Refuse(id, !off)),
                     tip,
                     refuse_tip: Tip::new(self.text(&key), self.text(if off { "list.accept.about" } else { "list.refuse.about" })),

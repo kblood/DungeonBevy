@@ -12,6 +12,8 @@ pub struct Kind<A> {
     /// `None` where it makes no sense, as with workers.
     pub refused: Option<bool>,
     pub find: Option<A>,
+    /// Right click on the row. Turning a kind away is only on the small gate, where nobody clicks by mistake.
+    pub grab: Option<A>,
     pub refuse: Option<A>,
     pub tip: Tip,
     pub refuse_tip: Tip,
@@ -35,7 +37,7 @@ impl<A: Clone> Crowd<A> {
         for (i, k) in self.kinds.iter().enumerate() {
             let i = i as i32;
             let a = Area::new(within.x + i % across * wide, within.y + i / across * CELL.1, wide - 2, CELL.1 - 2);
-            let lit = s.hit(a, k.find.clone(), k.refuse.clone(), k.tip.clone());
+            let lit = s.hit(a, k.find.clone(), k.grab.clone(), k.tip.clone());
             let c = &mut s.canvas;
             let there = k.count > 0;
             if there {
