@@ -101,6 +101,9 @@ pub fn start_with(level: &str, seed: u64, difficulty: Difficulty, rules: &Rules)
     w.story.level = level.key.into();
     w.story.difficulty = difficulty;
     w.town.force = force;
+    if difficulty == Difficulty::Easy {
+        w.town.cast.iter_mut().flatten().for_each(|(_, level)| *level = story::milder(*level));
+    }
     if w.town.between == 0 {
         w.town.between = rules.base.waves;
     }
