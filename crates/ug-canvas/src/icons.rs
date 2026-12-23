@@ -422,6 +422,26 @@ fn news(p: &mut Pen, what: &str) -> bool {
         }
         "Escaped" => return sign(p, "town"),
         "Came" => return room(p, "Gate"),
+        "GateFull" => {
+            room(p, "Gate");
+            p.line((3.4, 16.6), (16.6, 3.4), 2.4, 0xff5a40);
+        }
+        "ShowOut" => {
+            room(p, "Gate");
+            p.line((3.0, 13.0), (12.0, 13.0), 2.8, 0xffcf4e).poly(&[(11.0, 8.4), (17.4, 13.0), (11.0, 17.6)], 0xffcf4e);
+        }
+        "TrainedOut" => {
+            room(p, "DrillYard");
+            p.coin(15.0, 15.0, 4.2);
+        }
+        "Lessons" => {
+            room(p, "Study");
+            p.coin(14.6, 14.6, 4.6);
+        }
+        "NothingToLearn" => {
+            room(p, "Study");
+            p.line((3.4, 17.0), (16.6, 3.0), 2.4, 0xff5a40);
+        }
         "Learned" => return room(p, "Study"),
         _ => return false,
     }

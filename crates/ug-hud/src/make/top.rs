@@ -2,11 +2,11 @@
 
 use super::{Make, clock, small, thousandths};
 use crate::{
-    clicks::Do,
+    clicks::{Do, heroes},
     log::{OPEN, goods},
 };
 use ug_canvas::{Gauge, Guide, NewsList, Note, Plot, Report, Tasks, Tip, Top, Town, skin};
-use ug_contract::{Device, Goods, HEROES, HZ, RoomKind, SpellKind};
+use ug_contract::{Device, Goods, HZ, RoomKind, SpellKind};
 use ug_view::Tool;
 
 impl Make<'_> {
@@ -21,6 +21,7 @@ impl Make<'_> {
         let payday = stock.next_payday.saturating_sub(game.sim.tick) / HZ;
         let owed = if stock.owed > 0 { self.count("card.owed", stock.owed) } else { String::new() };
         let full = stock.gold >= stock.room_for_gold;
+        let price = ug_magic::worker_price(&game.sim, &game.rules, game.me);
         Top {
             gauges: vec![
                 Gauge {
@@ -29,6 +30,7 @@ impl Make<'_> {
                     share: Some(thousandths(stock.gold, stock.room_for_gold)),
                     ink: skin::GOLD,
                     warn: full && stock.room_for_gold > 0,
+                    slim: false,
                     act: None,
                     tip: Tip { warn: if full { self.text("news.NowhereForGold") } else { String::new() }, ..self.tip("hud.gold") },
                 },
@@ -38,6 +40,7 @@ impl Make<'_> {
                     share: Some(thousandths(mine.magic.mana, base.most_mana.into())),
                     ink: skin::MANA,
                     warn: false,
+                    slim: false,
                     act: None,
                     tip: Tip { foot: format!("{}/{}", mine.magic.mana / 10, base.most_mana / 10), ..self.tip("hud.mana") },
                 },
@@ -47,14 +50,25 @@ impl Make<'_> {
                     share: None,
                     ink: skin::CREAM,
                     warn: false,
+                    slim: false,
                     act: Some(Do::Tab(super::Tab::Creatures)),
                     tip: Tip {
-                        foot: format!(
-                            "{}. {}",
-                            self.count("hud.workers", workers),
-                            self.with("hud.beds", &[("n", &stock.beds_free.to_string()), ("m", &stock.meals.to_string())])
-                        ),
+                        foot: self.with("hud.beds", &[("n", &stock.beds_free.to_string()), ("m", &stock.meals.to_string())]),
                         ..self.tip("hud.creatures")
+                    },
+                },
+                Gauge {
+                    icon: format!("kind.{}", game.rules.kind(game.rules.worker()).id),
+                    text: workers.to_string(),
+                    share: None,
+                    ink: skin::CREAM,
+                    warn: false,
+                    slim: true,
+                    act: Some(Do::Take(Tool::Cast(SpellKind::CallWorker))),
+                    tip: Tip {
+                        foot: self.count("hud.price.gold", price),
+                        warn: if stock.gold < price { self.text("why.NoGold") } else { String::new() },
+                        ..self.tip("hud.workers")
                     },
                 },
                 Gauge {
@@ -64,6 +78,7 @@ impl Make<'_> {
                     share: None,
                     ink: skin::CREAM,
                     warn: stock.due + stock.owed > stock.gold && payday < 60 && folk > 0,
+                    slim: false,
                     act: None,
                     tip: Tip { warn: owed, ..Tip::new(self.text("hud.payday"), self.count("hud.payday.about", stock.due)) },
                 },
@@ -75,8 +90,7 @@ impl Make<'_> {
     pub fn town(&self) -> Town<Do> {
         let (game, town) = (self.game, &self.game.sim.town);
         let knows = (town.knowledge / 10).min(100);
-        let raiders =
-            game.sim.creatures.iter().filter(|(_, c)| c.keeper == HEROES && c.about() && game.sees(c.tile())).count();
+        let raiders = heroes(game).len();
         let left = town.next_wave.saturating_sub(game.sim.tick) / HZ;
         let coming = town.next_wave != u32::MAX;
         let wave = match raiders {
@@ -91,7 +105,8 @@ impl Make<'_> {
         knows_tip.foot = self.count("hud.key", "Tab");
         Town {
             knowledge: town.knowledge.into(),
-            wave_tip: Tip::new(wave.clone(), about),
+            wave_tip: Tip { foot: if raiders > 0 { self.text("hud.wave.look") } else { String::new() }, ..Tip::new(wave.clone(), about) },
+            wave_act: (raiders > 0).then_some(Do::NextHero),
             wave,
             soon: raiders > 0 || coming && left < 30,
             bounty: self.text("hud.bounty"),
@@ -149,6 +164,7 @@ impl Make<'_> {
         let done = |key: &str| format!("{} {}", self.text(key), self.text("tool.done"));
         let (icon, title, text) = match self.tool {
             Tool::Hand if held > 0 => ("ui.hand".into(), self.count("tool.holds", held), self.text("tool.holds.about")),
+            Tool::Hand if self.town => ("ui.town".into(), self.text("hud.town"), self.text("hud.town.guide")),
             Tool::Hand if game.speed == 0 => ("ui.pause".into(), self.text("hud.paused"), self.text("hud.paused.about")),
             Tool::Hand => return None,
             Tool::Sell => ("ui.sell".into(), self.text("hud.sell"), done("tool.Sell")),

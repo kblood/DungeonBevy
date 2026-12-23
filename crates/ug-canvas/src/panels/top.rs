@@ -11,6 +11,8 @@ pub struct Gauge<A> {
     pub ink: Ink,
     /// Something is wrong with it.
     pub warn: bool,
+    /// Only for a small number: the bar and the sheet of the town share 640 dots.
+    pub slim: bool,
     pub act: Option<A>,
     pub tip: Tip,
 }
@@ -21,7 +23,7 @@ pub struct Top<A> {
 impl<A: Clone> Top<A> {
     pub fn draw(&self, s: &mut Sheet<A>) {
         // Wide enough for one digit more, so that it does not shiver when numbers grow.
-        let wide = |g: &Gauge<A>| ((width(&g.text) + 39) / 6 * 6).max(60);
+        let wide = |g: &Gauge<A>| if g.slim { (width(&g.text) + 28).max(41) } else { ((width(&g.text) + 39) / 6 * 6).max(60) };
         s.begin(self.gauges.iter().map(wide).sum::<i32>() + 8, 28);
         let all = s.canvas.whole();
         skin::board(&mut s.canvas, all);
@@ -59,6 +61,8 @@ pub struct Town<A> {
     pub bounty: String,
     pub bounty_share: i32,
     pub act: Option<A>,
+    /// Of the line about the raid.
+    pub wave_act: Option<A>,
     pub on: bool,
     pub knows_tip: Tip,
     pub wave_tip: Tip,
@@ -88,8 +92,11 @@ impl<A: Clone> Town<A> {
         skin::bar(c, Area::new(31, 15, w - 42, 6), self.knowledge, [210, 78, 40, 255]);
 
         let wave = Area::new(3, 25, width(&self.wave) + 30, 19);
-        s.hit(wave, None, None, self.wave_tip.clone());
+        let lit = s.hit(wave, self.wave_act.clone(), None, self.wave_tip.clone());
         let c = &mut s.canvas;
+        if lit && self.wave_act.is_some() {
+            c.rect(wave, [255, 240, 190, 90]);
+        }
         skin::put(c, 8, 24, "ui.wave");
         let ink = if self.soon { skin::RUST } else { skin::SEPIA };
         c.text(31, 31, &self.wave, 1, ink);
