@@ -112,14 +112,20 @@ impl Make<'_> {
         let mut all: Vec<Status> = c.body.effects.iter().map(|e| e.status).collect();
         all.sort_unstable();
         all.dedup();
-        all.into_iter()
-            .map(|s| {
-                let key = ug_text::key("status", s);
-                let about = format!("{key}.about");
-                let about = if ug_text::knows(&about) { self.text(&about) } else { String::new() };
-                (key.clone(), Tip::new(self.text(&key), about))
-            })
-            .collect()
+        // A pupil shows first that it costs gold: nobody finds a leak in the purse by himself.
+        let pupil = c.keeper == self.game.me && c.captive.is_none() && c.life.lessons > c.level;
+        let lessons = pupil.then(|| {
+            let (n, gold) = (c.life.lessons.to_string(), self.game.rules.base.master_cost.to_string());
+            let about = self.with("card.lessons.about", &[("n", &n), ("gold", &gold)]);
+            ("news.Lessons".to_owned(), Tip::new(self.text("card.lessons"), about))
+        });
+        let others = all.into_iter().map(|s| {
+            let key = ug_text::key("status", s);
+            let about = format!("{key}.about");
+            let about = if ug_text::knows(&about) { self.text(&about) } else { String::new() };
+            (key.clone(), Tip::new(self.text(&key), about))
+        });
+        lessons.into_iter().chain(others).collect()
     }
 
     fn doing(&self, c: &Creature) -> String {

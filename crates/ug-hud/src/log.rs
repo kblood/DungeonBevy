@@ -1,9 +1,9 @@
 //! What has happened, as long as it is worth telling: seals at the left, one hint at a time, the banner of a raid, and why an order
 //! was refused.
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use ug_canvas::Banner;
-use ug_contract::{Creature, CreatureId, Event, Goods, HEROES, KindId, News, Then, Tile, Whim};
+use ug_contract::{Creature, CreatureId, Event, Goods, HEROES, HZ, KindId, News, RoomKind, Then, Tile, Whim};
 use ug_text::{Lang, key, name, text, with};
 use ug_view::Game;
 
@@ -37,7 +37,28 @@ pub(crate) struct Log {
     pub refused: Option<Said>,
     /// Creatures as they were: whoever dies is out of the table before we hear of it.
     known: BTreeMap<CreatureId, (KindId, u32)>,
+    raids: Raids,
+    /// The hint about the Hollow Way was spoken, and nobody has shown yet where it is.
+    gate: bool,
+    /// The hint about more workers was given.
+    workers: bool,
 }
+/// What is needed to say how a raid went.
+#[derive(Default)]
+struct Raids {
+    /// Places in `Story::waves` of those that are over and told. `None` until the first look: what was over before is old news.
+    told: Option<BTreeSet<usize>>,
+    /// Thousandths the town knew when each came.
+    knew: BTreeMap<u16, u16>,
+    /// Who got home, and how many new tiles the town has of him.
+    home: BTreeMap<CreatureId, u16>,
+    /// The end of the newest raid, and from when it may hang.
+    end: Option<(Banner, f32)>,
+}
+/// Seconds from the end of a raid to its banner: when the level ends with it, nobody sees a banner flash by.
+const PAUSE: f32 = 1.2;
+/// So long the end of a raid waits for the place of another banner; then nobody asks any more.
+const LATE: f32 = 12.0;
 /// Seconds a message is open, stays as a seal, a hint stays, a banner hangs, a refusal is shown.
 pub(crate) const OPEN: f32 = 9.0;
 const SEAL: f32 = 75.0;
@@ -45,14 +66,87 @@ pub(crate) const HANGS: f32 = 5.0;
 const REFUSED: f32 = 1.8;
 
 impl Log {
-    /// Remembers who there is.
-    pub fn look(&mut self, game: &Game) {
+    /// Remembers who there is, and sees what no event tells.
+    pub fn look(&mut self, game: &Game, lang: Lang, now: f32) {
+        self.ends(game, lang, now);
+        self.guide(game, lang, now);
         if self.known.len() > 600 {
             self.known.retain(|id, _| game.sim.creatures.get(*id).is_some());
         }
         for (id, c) in game.sim.creatures.iter() {
             self.known.insert(id, (c.kind, c.seed));
         }
+    }
+    /// A raid is over when nobody of it is on his feet any more.
+    fn ends(&mut self, game: &Game, lang: Lang, now: f32) {
+        let w = &game.sim;
+        let first = self.raids.told.is_none();
+        let told = self.raids.told.get_or_insert_default();
+        let up = |id: &CreatureId| w.creatures.get(*id).is_some_and(Creature::about);
+        let mut newest = None;
+        for (i, note) in w.story.waves.iter().enumerate().filter(|(_, n)| n.beaten) {
+            if first {
+                told.insert(i);
+            } else if !note.members.is_empty() && !told.contains(&i) && !note.members.iter().any(up) {
+                told.insert(i);
+                newest = Some((i, note));
+            }
+        }
+        let Some((i, note)) = newest.filter(|_| w.over.is_none()) else { return };
+        let wave = i as u16 + 1;
+        let home: Vec<u16> = note.members.iter().filter_map(|id| self.raids.home.get(id).copied()).collect();
+        let (beaten, got_home) = (note.members.len() - home.len(), home.len());
+        let went = match got_home {
+            0 => text(lang, "news.over.none"),
+            _ => with(lang, "news.over.count", &[("a", &beaten.to_string()), ("b", &got_home.to_string())]),
+        };
+        let knows = (w.town.knowledge / 10).min(100);
+        // Without its beginning, as in a game loaded in the middle of a raid, nobody here knows who has slipped away.
+        let knew = self.raids.knew.get(&wave).copied();
+        let more = knew.map_or(0, |then| knows.saturating_sub(then / 10));
+        let learned = match () {
+            _ if more > 0 => with(lang, "news.over.more", &[("n", &knows.to_string()), ("m", &more.to_string())]),
+            _ if home.iter().any(|tiles| *tiles > 0) || knew.is_none() && knows > 0 => {
+                with(lang, "news.over.knows", &[("n", &knows.to_string())])
+            }
+            _ => text(lang, "news.over.same"),
+        };
+        let title = with(lang, "news.over", &[("n", &wave.to_string())]);
+        let lines = if knew.is_some() { vec![went, learned] } else { vec![learned] };
+        self.raids.end = Some((Banner { title, lines, icon: "ui.wave".into() }, now + PAUSE));
+    }
+    /// Shows where the Hollow Way is once it has been spoken of, and tells beginners how to get more workers.
+    fn guide(&mut self, game: &Game, lang: Lang, now: f32) {
+        let (w, me) = (&game.sim, game.me);
+        let gates = || w.rooms.iter().map(|(_, r)| r).filter(|r| r.kind == RoomKind::Gate);
+        if gates().any(|r| r.owner == me) {
+            self.gate = false;
+            self.items.retain(|i| i.sort != "gate");
+        } else if self.gate
+            && let Some(core) = w.core(me)
+        {
+            let far = |t: &Tile| (i32::from(t.x) - i32::from(core.x)).pow(2) + (i32::from(t.y) - i32::from(core.y)).pow(2);
+            let seen = gates().filter(|r| r.tiles.iter().any(|t| w.map[*t].seen.has(me)));
+            if let Some(at) = seen.filter_map(|r| r.tiles.get(r.tiles.len() / 2).copied()).min_by_key(far) {
+                self.gate = false;
+                self.tell(now, "gate", "room.Gate".into(), text(lang, "news.gate"), false, Some(at), None);
+            }
+        }
+        // Said here and not by the level: only the HUD knows whether another hint is up.
+        let beginner = matches!(w.story.level.as_str(), "cellar" | "meadow") && w.tick < 8 * 60 * HZ;
+        if !self.workers && beginner && self.notes.is_empty() && w.rooms_of(me, RoomKind::Vault).next().is_some() {
+            let workers = w.creatures.iter().filter(|(_, c)| c.keeper == me && !c.gone && game.rules.kind(c.kind).worker).count();
+            let rich = game.mine().stock.gold >= 2 * ug_magic::worker_price(w, &game.rules, me);
+            if workers > usize::from(game.rules.base.free_workers) {
+                self.workers = true;
+            } else if rich {
+                self.workers = true;
+                self.note(now, "hint.moldlings", lang);
+            }
+        }
+    }
+    pub fn refuse(&mut self, now: f32, key: &str, lang: Lang) {
+        self.refused = Some(Said { key: String::new(), text: text(lang, key), born: now });
     }
     fn who(&self, game: &Game, id: CreatureId, lang: Lang) -> (String, String, String) {
         let now = game.sim.creatures.get(id).map(|c: &Creature| (c.kind, c.seed));
@@ -111,6 +205,13 @@ impl Log {
                 self.next_note();
             }
         }
+        // One banner at a time: the end of a raid waits until the place is free.
+        self.raids.end.take_if(|e| now - e.1 > LATE);
+        if self.banner.is_none()
+            && let Some((banner, _)) = self.raids.end.take_if(|e| now >= e.1)
+        {
+            self.banner = Some((banner, now));
+        }
         self.banner.take_if(|b| now - b.1 > HANGS);
         self.refused.take_if(|r| now - r.born > REFUSED);
         before != (self.items.len(), self.notes.len(), self.banner.is_some(), self.refused.is_some())
@@ -148,10 +249,12 @@ impl Log {
                 let keys: Vec<String> =
                     w.story.rows.get(usize::from(row)).map(|r| r.then.iter().filter_map(said).collect()).unwrap_or_default();
                 for key in keys {
+                    self.gate |= key == "hint.gate";
                     self.note(now, &key, lang);
                 }
             }
             Event::WaveComes { wave, size, .. } => {
+                self.raids.knew.insert(wave, w.town.knowledge);
                 let n = wave.to_string();
                 let known = (w.town.knowledge / 10).min(100);
                 let size_line =
@@ -163,8 +266,13 @@ impl Log {
                 let banner = Banner { title: with(lang, "news.wave", &[("n", &n)]), lines: vec![size_line, knows], icon: "ui.wave".into() };
                 self.banner = Some((banner, now));
             }
-            Event::Escaped(id, 0) => one(self, "EscapedNone", id, false, &[]),
-            Event::Escaped(id, tiles) => one(self, "Escaped", id, true, &[("n", &tiles.to_string())]),
+            Event::Escaped(id, tiles) => {
+                self.raids.home.insert(id, tiles);
+                match tiles {
+                    0 => one(self, "EscapedNone", id, false, &[]),
+                    _ => one(self, "Escaped", id, true, &[("n", &tiles.to_string())]),
+                }
+            }
             Event::Came(id, k) if k == me => {
                 if w.creatures.get(id).is_none_or(|c| game.rules.kind(c.kind).worker) {
                     return false;
@@ -194,10 +302,15 @@ impl Log {
                 let (icon, what) = goods(what, lang);
                 self.tell(now, "Learned", icon, with(lang, "news.Learned", &[("what", &what)]), false, None, None);
             }
-            Event::Payday(k, paid, owed) if k == me && paid + owed > 0 => {
-                let key = if owed > 0 { "news.PaydayOwed" } else { "news.Payday" };
-                let line = with(lang, key, &[("n", &paid.to_string()), ("owed", &owed.to_string())]);
-                self.tell(now, "Payday", if owed > 0 { "news.Unpaid" } else { "ui.payday" }.into(), line, owed > 0, None, None);
+            // At this moment nobody has been paid yet: they fetch it. It is bad news only when there is not enough.
+            Event::Payday(k, _, owed) if k == me && owed > 0 => {
+                let gold = game.mine().stock.gold;
+                let short = owed > gold;
+                let line = match short {
+                    true => with(lang, "news.PaydayOwed", &[("owed", &owed.to_string()), ("gold", &gold.to_string())]),
+                    false => with(lang, "news.Payday", &[("owed", &owed.to_string())]),
+                };
+                self.tell(now, "Payday", if short { "news.Unpaid" } else { "ui.payday" }.into(), line, short, None, None);
             }
             Event::DoorBroken(at) if w.map[at].owner == me => {
                 self.tell(now, "DoorBroken", "door.Wood".into(), text(lang, "news.DoorBroken"), true, Some(at), None);
