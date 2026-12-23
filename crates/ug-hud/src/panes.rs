@@ -161,10 +161,11 @@ impl Panes {
         let town_x = ((w - town.0) / 2).max(top.0 + 6).min(w - town.0 - 2);
         let card_x = w - card.0 - 2;
         let below = 2 + top.1.max(town.1) + 4;
+        let card_y = if town_x + town.0 > card_x { below } else { 2 };
         let task_y = 2 + top.1 + 3;
-        // Between the messages and the card.
+        // Between the messages, the longest task and the card.
         let most = if card.0 > 0 { card_x } else { w } - note.0 - 2;
-        let note_x = ((w - note.0) / 2).max(198).min(most);
+        let note_x = ((w - note.0) / 2).max(198).max(2 + tasks.0 + 4).min(most);
         for pane in &mut self.all {
             pane.at = match pane.board {
                 Board::Top => IVec2::new(2, 2),
@@ -173,14 +174,18 @@ impl Panes {
                 Board::Plot => IVec2::new(2, h - plot.1 - 2),
                 Board::Bar => IVec2::new(2 + plot.0 + 2, h - bar.1 - 2),
                 Board::Town => IVec2::new(town_x, 2),
-                Board::Card => IVec2::new(card_x, if town_x + town.0 > card_x { below } else { 2 }),
+                Board::Card => IVec2::new(card_x, card_y),
                 Board::Note => IVec2::new(note_x.max(2), below),
                 Board::Guide => IVec2::new(2 + plot.0 + 2, h - bar.1 - guide.1 - 5),
-                Board::Banner => IVec2::new((w - banner.0) / 2, h / 4 + 14),
+                Board::Banner => IVec2::new((w - banner.0) / 2, (h / 4 + 14).max(below + note.1 + 4)),
                 Board::Tip => {
                     let m = mouse.unwrap_or(IVec2::new(w / 2, h / 2));
                     let y = if m.y > h / 2 { m.y - tip.1 - 6 } else { m.y + 16 };
-                    IVec2::new((m.x + 8).min(w - tip.0 - 2).max(2), y.min(h - tip.1 - 2).max(2))
+                    let y = y.min(h - tip.1 - 2).max(2);
+                    // Beside the card and not on it: a click on the raid opens the card of a hero, and the tip still hangs there.
+                    let beside = card.0 > 0 && m.x < card_x && y < card_y + card.1 && y + tip.1 > card_y;
+                    let right = if beside { card_x } else { w };
+                    IVec2::new((m.x + 8).min(right - tip.0 - 2).max(2), y)
                 }
             };
         }

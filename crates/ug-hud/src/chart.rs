@@ -56,15 +56,28 @@ fn ground(game: &Game, t: Tile) -> Ink {
     };
     if c.marked.has(game.me) && c.ground.diggable() { skin::mix(ink, [255, 250, 200, 255], 1, 2) } else { ink }
 }
-/// As the town believes it to be, on parchment.
-fn rumour(r: Rumour) -> Ink {
-    match r {
-        Rumour::Unknown => [74, 56, 40, 255],
-        Rumour::Solid => [150, 118, 78, 255],
-        Rumour::Floor => [232, 208, 156, 255],
-        Rumour::Room(kind) => skin::mix([200, 140, 80, 255], room(kind), 1, 2),
-        Rumour::Trap(_) => [206, 40, 30, 255],
-        Rumour::Door => [96, 52, 28, 255],
+const PAPER: Ink = [217, 190, 140, 255];
+const SEPIA: Ink = [74, 47, 30, 255];
+/// As the town believes it to be: dark on parchment. Faint is what only the player knows, so that he finds his way about on it.
+fn rumour(game: &Game, t: Tile) -> Ink {
+    let map = game.map();
+    let c = &map[t];
+    let mine = game.sim.room_at(t).map(|(_, r)| r).filter(|_| c.seen.has(game.me));
+    // Everything on the sheet is measured from there.
+    if mine.is_some_and(|r| r.kind == RoomKind::Core && r.owner == game.me) {
+        return [226, 78, 24, 255];
+    }
+    match game.sim.town.known.get(map.nr(t)).copied().unwrap_or_default() {
+        Rumour::Unknown if !c.seen.has(game.me) || !c.ground.open() => PAPER,
+        Rumour::Unknown => {
+            let pencil = skin::mix(PAPER, [79, 100, 136, 255], 2, 5);
+            mine.map_or(pencil, |r| skin::mix(pencil, room(r.kind), 1, 4))
+        }
+        Rumour::Solid => skin::mix(PAPER, SEPIA, 1, 4),
+        Rumour::Floor => SEPIA,
+        Rumour::Room(kind) => skin::mix(SEPIA, room(kind), 2, 5),
+        Rumour::Trap(_) => [190, 30, 24, 255],
+        Rumour::Door => [30, 18, 14, 255],
     }
 }
 
@@ -79,14 +92,15 @@ pub(crate) fn draw(game: &Game, log: &Log, town: bool, focus: Vec3, now: f32) ->
     for y in 0..high {
         for x in 0..wide {
             let Some(t) = map.at(x * w / wide, y * h / high) else { continue };
-            let ink = if town { rumour(game.sim.town.known.get(map.nr(t)).copied().unwrap_or_default()) } else { ground(game, t) };
+            let ink = if town { rumour(game, t) } else { ground(game, t) };
             p.set(x, y, ink);
         }
     }
     let spot = |t: Tile| ((2 * i32::from(t.x) + 1) * wide / (2 * w), (2 * i32::from(t.y) + 1) * high / (2 * h));
     let blink = (now * 4.0) as i32 % 2 == 0;
 
-    for (_, c) in game.sim.creatures.iter() {
+    // The town has drawn nobody on its map.
+    for (_, c) in game.sim.creatures.iter().filter(|_| !town) {
         let mine = c.keeper == game.me;
         if c.driver == Driver::Hand || !mine && !game.sees(c.tile()) {
             continue;
@@ -105,7 +119,7 @@ pub(crate) fn draw(game: &Game, log: &Log, town: bool, focus: Vec3, now: f32) ->
             [(1, 0), (0, 1), (1, 1)].iter().for_each(|(dx, dy)| p.set(x + dx, y + dy, ink));
         }
     }
-    if let Some(flag) = game.mine().magic.flag {
+    if let Some(flag) = game.mine().magic.flag.filter(|_| !town) {
         let (x, y) = spot(flag);
         (0..4).for_each(|k| p.set(x, y - k, [255, 255, 255, 255]));
         [(1, 3), (2, 3), (1, 2)].iter().for_each(|(dx, up)| p.set(x + dx, y - up, [255, 90, 60, 255]));
@@ -130,7 +144,7 @@ pub(crate) fn draw(game: &Game, log: &Log, town: bool, focus: Vec3, now: f32) ->
     }
     if let Some(t) = tile_at(focus).and_then(|(x, y)| map.at(x, y)) {
         let (x, y) = spot(t);
-        square(x, y, 9, 6, [255, 244, 210, 255]);
+        square(x, y, 9, 6, if town { [30, 18, 14, 255] } else { [255, 244, 210, 255] });
     }
     p
 }

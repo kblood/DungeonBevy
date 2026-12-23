@@ -18,7 +18,7 @@ const ICONS: &str = "room.Core room.Gate room.Vault room.Den room.Larder room.Dr
  trap.Boulder status.Slow status.Root status.Stun status.Blind status.Poison status.Burn status.Pull status.Heal status.Drain status.Push \
  status.Shield status.Fear status.Rally status.Haste status.Unseen status.Away status.Scolded news.UnderAttack news.CoreUnderAttack \
  news.NowhereForGold news.GoldLow news.NoBeds news.NoFood news.PaydaySoon news.Unpaid news.Angry news.HeroesCome news.WallBroken \
- news.CellsFull news.BreakOut news.Escaped ui.gold ui.mana ui.creatures ui.payday ui.wave ui.town ui.bounty ui.hand ui.sell ui.flag ui.hint \
+ news.CellsFull news.BreakOut news.Escaped news.GateFull news.ShowOut news.TrainedOut news.Lessons news.NothingToLearn ui.gold ui.mana ui.creatures ui.payday ui.wave ui.town ui.bounty ui.hand ui.sell ui.flag ui.hint \
  ui.work ui.fight ui.rest ui.bored ui.furious ui.sour ui.content ui.proud ui.Hold ui.Wither ui.Persuade ui.nerve ui.pause ui.play ui.fast \
  ui.fastest ui.done ui.close ui.crown \
  kind.moldling kind.slagmaw kind.rotcap kind.gloomwing kind.gravelback kind.lanternjaw kind.skitterloom kind.boneclerk kind.mirebelly \
@@ -65,6 +65,7 @@ fn the_boards_fit_a_small_screen() {
         share,
         ink,
         warn: false,
+        slim: icon.starts_with("kind."),
         act: None,
         tip: Tip::default(),
     };
@@ -73,6 +74,7 @@ fn the_boards_fit_a_small_screen() {
             gauge("ui.gold", "12500/13000", Some(900), skin::GOLD),
             gauge("ui.mana", "480", Some(700), skin::MANA),
             gauge("ui.creatures", "22/24", None, skin::GOOD),
+            gauge("kind.moldling", "12", None, skin::GOOD),
             gauge("ui.payday", "3:12", None, skin::GOOD),
         ],
     }
@@ -83,11 +85,12 @@ fn the_boards_fit_a_small_screen() {
     Town {
         knows: "Byen kender 100% af din underverden".into(),
         knowledge: 340,
-        wave: "14 helte er i din underverden".into(),
+        wave: "14 helte er herinde".into(),
         soon: true,
         bounty: "Dusør".into(),
         bounty_share: 500,
         act: Some(3),
+        wave_act: Some(4),
         on: false,
         knows_tip: tip(),
         wave_tip: tip(),
@@ -232,6 +235,7 @@ fn the_boards_fit_a_small_screen() {
         doing: [i as u32, 1, 2, 12],
         refused: Some(i.is_multiple_of(5)),
         find: Some(1),
+        grab: Some(3),
         refuse: Some(2),
         tip: tip(),
         refuse_tip: tip(),

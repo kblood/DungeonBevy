@@ -2,13 +2,14 @@
 
 use crate::{
     desk::Desk,
-    make::Tab,
+    make::{Tab, activity},
     panes::{Board, Panes},
 };
 use bevy::{ecs::system::SystemParam, prelude::*};
 use ug_canvas::Plot;
-use ug_contract::{CreatureId, Fate, Goods, KindId, Order, RoomKind, SpellKind};
-use ug_view::{Game, LookAt, Mode, Mouse, Pointer, Ring, Tool, TownView, middle, place};
+use ug_contract::{Creature, CreatureId, Driver, Fate, Goods, HEROES, KindId, Order, RoomKind, SpellKind};
+use ug_text::Lang;
+use ug_view::{Game, LookAt, Mode, Mouse, Options, Pointer, Ring, Tool, TownView, middle, place};
 
 /// The meaning of a click on a board.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -18,6 +19,10 @@ pub(crate) enum Do {
     Study(Goods),
     /// The next one of a kind.
     Next(KindId),
+    /// Takes the best free one of a kind in the hand, from wherever it is.
+    Grab(KindId),
+    /// The next hero one can see.
+    NextHero,
     Refuse(KindId, bool),
     Find(CreatureId),
     Judge(CreatureId, Fate),
@@ -52,6 +57,8 @@ pub(crate) struct Reach<'w> {
     town: ResMut<'w, TownView>,
     look: MessageWriter<'w, LookAt>,
     ring: MessageWriter<'w, Ring>,
+    options: Res<'w, Options>,
+    time: Res<'w, Time>,
 }
 
 pub(crate) fn hands(input: Input, mut reach: Reach, mut desk: ResMut<Desk>, mut panes: ResMut<Panes>, mut pointer: ResMut<Pointer>) {
@@ -146,6 +153,25 @@ fn scroll(at: IVec2, desk: &Desk, reach: &mut Reach) {
     }
 }
 
+/// Heroes on their feet whom the player can see; first those who are on the way home with a map.
+pub(crate) fn heroes(game: &Game) -> Vec<CreatureId> {
+    let there = |c: &Creature| c.keeper == HEROES && c.about() && game.sees(c.tile());
+    let mut all: Vec<(bool, CreatureId)> =
+        game.sim.creatures.iter().filter(|(_, c)| there(c)).map(|(id, c)| (!c.raid.going_home, id)).collect();
+    all.sort_unstable();
+    all.into_iter().map(|(_, id)| id).collect()
+}
+
+/// Whom one would send to the front: not those who are there already, idle ones before busy ones, then the highest level.
+fn best(game: &Game, kind: KindId) -> Option<CreatureId> {
+    // Time may stand still: whoever is ordered into the hand is as good as in it.
+    let ordered = |id: CreatureId| game.sim.queue.iter().any(|c| matches!(c.order, Order::PickUp { creature } if creature == id));
+    let free = |c: &Creature| !c.gone && !matches!(c.driver, Driver::Hand | Driver::Down | Driver::Fight | Driver::Player | Driver::Captive);
+    let mine = |c: &Creature| c.kind == kind && c.keeper == game.me && c.captive.is_none();
+    let all = game.sim.creatures.iter().filter(|(id, c)| mine(c) && free(c) && !ordered(*id));
+    all.max_by_key(|(_, c)| (activity(c) >= 2, c.level)).map(|(id, _)| id)
+}
+
 fn carry_out(act: Do, desk: &mut Desk, reach: &mut Reach) {
     let mut ring = Ring::Click;
     let game = &mut *reach.game;
@@ -158,10 +184,26 @@ fn carry_out(act: Do, desk: &mut Desk, reach: &mut Reach) {
         Do::Take(tool) => *reach.tool = if *reach.tool == tool { Tool::Hand } else { tool },
         Do::Study(what) => game.order(Order::Study { what }),
         Do::Next(kind) => {
-            let mine = |c: &ug_contract::Creature| c.kind == kind && c.keeper == game.me && c.captive.is_none();
+            let mine = |c: &Creature| c.kind == kind && c.keeper == game.me && c.captive.is_none() && c.driver != Driver::Hand;
             let all: Vec<CreatureId> = game.sim.creatures.iter().filter(|(_, c)| mine(c)).map(|(id, _)| id).collect();
             let next = all.iter().find(|id| desk.chosen.is_some_and(|c| **id > c)).or(all.first()).copied();
             if let Some(id) = next {
+                desk.chosen = Some(id);
+                reach.look.write_batch(find(game, id).map(LookAt));
+            }
+        }
+        Do::Grab(kind) => match best(game, kind) {
+            Some(creature) => game.order(Order::PickUp { creature }),
+            None => {
+                ring = Ring::Refused;
+                let lang = if reach.options.danish { Lang::Danish } else { Lang::English };
+                desk.log.refuse(reach.time.elapsed_secs(), "list.nobody", lang);
+            }
+        },
+        Do::NextHero => {
+            let all = heroes(game);
+            let at = all.iter().position(|id| desk.chosen == Some(*id)).map_or(0, |i| i + 1);
+            if let Some(id) = all.get(at).or(all.first()).copied() {
                 desk.chosen = Some(id);
                 reach.look.write_batch(find(game, id).map(LookAt));
             }

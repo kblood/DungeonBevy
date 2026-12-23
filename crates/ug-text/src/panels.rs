@@ -186,6 +186,12 @@ pub(crate) const WORDS: Words = &[
         "Fighting and training give experience. Above level 5 it learns from a master: drop it on the drill yard, for 10 gold a second.",
         "Kamp og øvelse giver erfaring. Over trin 5 skal der en mester til: slip det på øvelsespladsen, det koster 10 guld i sekundet.",
     ),
+    ("card.lessons", "Takes lessons", "Får undervisning"),
+    (
+        "card.lessons.about",
+        "A master teaches it in the drill yard until level {n}, for {gold} gold a second. When gold runs short, the lessons rest.",
+        "En mester underviser det på øvelsespladsen til trin {n}, for {gold} guld i sekundet. Er der for lidt guld, holder de pause.",
+    ),
     ("card.health", "Health", "Helbred"),
     ("card.mood", "Mood", "Humør"),
     (

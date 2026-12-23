@@ -7,6 +7,8 @@ mod thought;
 mod top;
 mod world;
 
+pub(crate) use lists::activity;
+
 use crate::{clicks::Do, desk::Desk};
 use std::fmt::Debug;
 use ug_canvas::Tip;

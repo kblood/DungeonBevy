@@ -2,7 +2,10 @@
 
 use super::Make;
 use ug_canvas::Tip;
-use ug_contract::{Device, ThingId, ThingKind, Tile};
+use ug_contract::{Device, Room, RoomKind, ThingId, ThingKind, Tile};
+
+/// A room of this worth (256 to 1024) or less is badly built: about 60 percent.
+const POOR: u16 = 614;
 
 impl Make<'_> {
     pub fn place(&self, at: Tile, thing: Option<ThingId>) -> Option<Tip> {
@@ -27,6 +30,41 @@ impl Make<'_> {
             }
             _ => None,
         });
-        thing.or_else(|| game.sim.room_at(at).map(|(_, r)| self.tip(&ug_text::key("room", r.kind))))
+        thing.or_else(|| game.sim.room_at(at).map(|(_, r)| self.room(r)))
+    }
+    /// What it is for, and how well it does that: so one sees what to enlarge.
+    fn room(&self, r: &Room) -> Tip {
+        let (game, stock) = (self.game, &self.game.mine().stock);
+        let tip = self.tip(&ug_text::key("room", r.kind));
+        if r.owner != game.me || matches!(r.kind, RoomKind::Core | RoomKind::Gate) {
+            return tip;
+        }
+        let of = |key: &str, a: usize, b: usize| self.with(key, &[("a", &a.to_string()), ("b", &b.to_string())]);
+        let folk = || game.sim.creatures.iter().map(|(_, c)| c).filter(|c| !c.gone);
+        let within = |t: Option<Tile>| t.is_some_and(|t| r.spots.binary_search(&t).is_ok());
+        let more = match r.kind {
+            RoomKind::Den => of("room.beds", folk().filter(|c| within(c.life.bed)).count(), r.spots.len()),
+            RoomKind::Larder => {
+                let food = |t: &ug_contract::Thing| t.kind == ThingKind::Food && !t.gone && r.tiles.binary_search(&t.at.tile()).is_ok();
+                self.count("room.meals", game.sim.things.iter().filter(|(_, t)| food(t)).count())
+            }
+            RoomKind::Vault => of("room.gold", stock.gold as usize, stock.room_for_gold as usize),
+            RoomKind::Cells => {
+                let n = folk().filter(|c| c.captive.is_some_and(|p| p.of == game.me)).count();
+                let free = game.mine().jail.places_free.to_string();
+                self.with(if n == 1 { "cells.count.one" } else { "cells.count" }, &[("n", &n.to_string()), ("m", &free)])
+            }
+            RoomKind::DrillYard
+            | RoomKind::Study
+            | RoomKind::Forge
+            | RoomKind::GuardPost
+            | RoomKind::Shrine
+            | RoomKind::Pool
+            | RoomKind::Parlour => of("room.places", folk().filter(|c| within(c.spot)).count(), r.spots.len()),
+            _ => String::new(),
+        };
+        let size = of("room.size", r.tiles.len(), usize::from(r.worth) * 100 / 1024);
+        let warn = if r.worth <= POOR { self.text("room.poor") } else { String::new() };
+        Tip { foot: format!("{size}\n{more}"), warn, ..tip }
     }
 }
