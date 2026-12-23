@@ -61,12 +61,16 @@ pub fn think(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mu
 fn look(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mut Vec<Event>) {
     let Some(c) = w.creatures.get(me.id) else { return };
     let kind = rules.kind(me.kind);
-    if c.driver == Driver::Raid
+    let rallies = c.driver == Driver::Life && c.life.plan == Plan::Rally;
+    if (c.driver == Driver::Raid || rallies)
         && let Going::Door(t) = c.walk.state
         && let Some((door, owner)) = door_at(w, t)
         && me.keeper.hates(owner)
     {
         return engage(w, me, Foe::Thing(door));
+    }
+    if rallies && let Some(door) = helps(w, field, me, c) {
+        return engage(w, me, door);
     }
     if kind.has(Trick::Heals) && heal(w, rules, field, me, false, out) {
         return;
@@ -86,6 +90,13 @@ fn look(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mut Vec
     if let Some(foe) = pick::foe(w, rules, field, me, far) {
         engage(w, me, foe);
     }
+}
+/// The strange door a friend close by is breaking: those behind him lend a hand.
+fn helps(w: &World, field: &Field, me: &Fighter, c: &Creature) -> Option<Foe> {
+    let shuns = c.fight.shuns.filter(|s| s.1 > w.tick).map(|s| s.0);
+    let door = |id: ThingId| w.things.get(id).is_some_and(|t| !t.gone && matches!(t.kind, ThingKind::Door { .. }) && me.keeper.hates(t.owner));
+    let foes = field.friends(w, me, 3 * ONE).filter_map(|f| f.foe).filter(|f| Some(*f) != shuns);
+    foes.into_iter().find(|f| matches!(f, Foe::Thing(id) if door(*id)))
 }
 pub fn engage(w: &mut World, me: &Fighter, foe: Foe) {
     let tick = w.tick;

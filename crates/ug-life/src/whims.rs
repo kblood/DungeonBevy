@@ -71,7 +71,7 @@ fn rare(w: &World, k: Keeper, what: Whim, ticks: u32) -> bool {
     !w.creatures.iter().any(|(_, c)| c.keeper == k && c.life.last_whim.is_some_and(|l| l.0 == what && long(l.1) > w.tick))
 }
 /// Nothing but floor between them.
-fn open(map: &Map, from: Pos, to: Pos) -> bool {
+pub fn open(map: &Map, from: Pos, to: Pos) -> bool {
     let steps = (from.dist(to) / (ONE / 2)).max(1);
     (1..steps).all(|n| {
         let at = Pos { x: from.x + (to.x - from.x) * n / steps, y: from.y + (to.y - from.y) * n / steps };
@@ -289,7 +289,8 @@ pub fn drive(w: &mut World, rules: &Rules, id: CreatureId, out: &mut Vec<Event>)
     let tick = w.tick;
     let Some(c) = w.creatures.get(id) else { return };
     let life = &c.life;
-    let called = w.state(c.keeper).magic.flag.is_some() && life.whim != Some(Whim::Answer);
+    // Whoever is about to leave says so even under the flag, or its keeper would never hear of it.
+    let called = w.state(c.keeper).magic.flag.is_some() && !matches!(life.whim, Some(Whim::Answer | Whim::Warn));
     let Some(what) = life.whim.filter(|_| !life.dropped && !called) else { return finish(w, id, Act::Stand) };
     let over = life.until <= tick;
     match what {

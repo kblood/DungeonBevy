@@ -285,6 +285,9 @@ pub struct BaseRow {
     /// Gold for each second of training.
     pub train_cost: u16,
     pub train_cap: u8,
+    /// From there on to this level a master teaches whom the hand has dropped in the yard, for so much gold each second.
+    pub master_cost: u16,
+    pub master_cap: u8,
     /// Ticks until a larder tile has grown a new meal at full worth.
     pub meal: u32,
     /// Ticks until a captive without food is bones, and until one in the parlour changes sides (longer with a higher level).

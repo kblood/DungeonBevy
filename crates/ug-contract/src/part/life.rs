@@ -58,6 +58,12 @@ pub struct Life {
     /// Has told its keeper that it is about to go.
     #[serde(default)]
     pub warned_at: u32,
+    /// The level a master is to take it to; the hand has asked for it. 0 for no lessons.
+    #[serde(default)]
+    pub lessons: u8,
+    /// Last tick the hand dropped it at the gate of a full dungeon: the next time it goes for good.
+    #[serde(default)]
+    pub shown_out: u32,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 pub enum Plan {

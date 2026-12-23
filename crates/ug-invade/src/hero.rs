@@ -383,7 +383,8 @@ fn rescue(w: &mut World, rules: &Rules, id: CreatureId, out: &mut Vec<Event>) ->
         }
         return false;
     }
-    if c.body.share() < 30 || c.raid.gold > 0 || c.walk.state == Going::NoWay {
+    // Loot fills his arms, the purse he came with does not.
+    if c.body.share() < 30 || c.raid.gold > crate::waves::purse(rules, c) || c.walk.state == Going::NoWay {
         return false;
     }
     let dragged = |f: CreatureId| w.creatures.iter().any(|(other, o)| other != id && o.work.drags == Some(f));

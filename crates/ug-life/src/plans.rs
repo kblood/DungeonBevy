@@ -103,7 +103,7 @@ pub fn begin(w: &mut World, rules: &Rules, book: &mut Book, id: CreatureId, plan
     let place = match plan {
         Plan::Idle | Plan::Whim => None,
         // Without a bed where it stands.
-        Plan::Sleep => c.life.bed.filter(|b| w.links.joined(&w.map, c.traveller(rules), c.tile(), *b)).or(Some(c.tile())),
+        Plan::Sleep => c.life.bed.filter(|b| w.links.joined(&w.map, places::legs(rules, c), c.tile(), *b)).or(Some(c.tile())),
         Plan::Eat => places::meal(w, rules, book, c).map(|(food, t)| {
             meal = Some(food);
             t
@@ -217,12 +217,18 @@ pub fn drive(w: &mut World, rules: &Rules, book: &mut Book, id: CreatureId, seco
     if c.life.there {
         doing::stay(w, rules, id, second, out);
     } else {
-        travel(w, id);
+        travel(w, rules, id);
     }
 }
 
-fn travel(w: &mut World, id: CreatureId) {
-    let tick = w.tick;
+fn travel(w: &mut World, rules: &Rules, id: CreatureId) {
+    let (tick, again) = (w.tick, w.turn_of(id.0, HZ));
+    // Under the flag a full corridor is not the end of the way, and before a strange door ug-fight takes over.
+    let waits = w.creatures.get(id).filter(|c| c.life.plan == Plan::Rally).is_some_and(|c| match c.walk.state {
+        Going::Door(t) => c.keeper.hates(w.map[t].owner),
+        Going::NoWay => c.life.place.is_some_and(|t| w.links.joined(&w.map, places::to_flag(w, rules, c), c.tile(), t)),
+        _ => false,
+    });
     let mut dice = w.dice(Stream::Life, id.0 ^ 0x4000_0000);
     let Some(c) = w.creatures.get_mut(id) else { return };
     let Some(place) = c.life.place.filter(|_| c.life.plan != Plan::Idle) else {
@@ -250,8 +256,15 @@ fn travel(w: &mut World, id: CreatureId) {
         face(w, id, place);
         return;
     }
-    if matches!(c.walk.state, Going::NoWay | Going::Door(_)) || c.life.plan_since + TRAVEL < tick {
+    if !waits && matches!(c.walk.state, Going::NoWay | Going::Door(_)) || c.life.plan_since + TRAVEL < tick {
         return fail(w, id);
+    }
+    if waits {
+        if again && c.walk.state == Going::NoWay {
+            c.halt();
+        }
+        c.does(Act::Stand, tick);
+        return;
     }
     c.go(Goal::To(place));
     c.does(Act::Go, tick);

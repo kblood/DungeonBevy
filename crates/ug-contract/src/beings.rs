@@ -142,7 +142,8 @@ impl Creature {
             // The jailer's own doors open for a captive that is led somewhere.
             keeper: self.captive.map_or(self.keeper, |c| c.of),
             fireproof: kind.fireproof || kind.flies,
-            breaks: ghost || matches!(self.driver, Driver::Fight | Driver::Raid),
+            // Those who follow a flag as well: before a strange door ug-fight takes them over.
+            breaks: ghost || matches!(self.driver, Driver::Fight | Driver::Raid) || self.driver == Driver::Life && self.life.plan == Plan::Rally,
         }
     }
 }

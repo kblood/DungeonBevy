@@ -9,11 +9,17 @@ pub(crate) const WORDS: Words = &[
         "The fire everything here lives on. If it goes out, so do you.",
         "Ilden, som alt hernede lever af. Går den ud, går du også.",
     ),
+    ("room.size", "{a} tiles, works at {b}%.", "{a} felter, virker {b}%."),
+    ("room.poor", "Works badly. Make it 3 by 3 or larger, with walls round it.", "Virker dårligt. Gør det mindst 3 gange 3, med mure omkring."),
+    ("room.beds", "{a} of {b} beds taken.", "{a} af {b} senge er optaget."),
+    ("room.meals", "Meals ready here: {n}.", "Måltider klar her: {n}."),
+    ("room.gold", "All vaults together: {a} of {b} gold.", "Alle skatkamre tilsammen: {a} af {b} guld."),
+    ("room.places", "{a} of {b} places in use.", "{a} af {b} pladser er i brug."),
     ("room.Gate", "The Hollow Way", "Hulvejen"),
     (
         "room.Gate.about",
-        "New creatures come in here, once your workers have claimed it.",
-        "Her kommer nye væsner ind, når dine arbejdere har taget den i brug.",
+        "New creatures come in here, once your workers have claimed it. When the dungeon is full, drop one here twice and it goes the other way.",
+        "Her kommer nye væsner ind, når dine arbejdere har taget den i brug. Er der fuldt hus, så slip et væsen her to gange, og det går den anden vej.",
     ),
     ("room.Vault", "Vault", "Skatkammer"),
     (
@@ -36,8 +42,8 @@ pub(crate) const WORDS: Words = &[
     ("room.DrillYard", "Drill yard", "Øvelsesplads"),
     (
         "room.DrillYard.about",
-        "Creatures hit dummies here until they have learned something. Costs a little gold.",
-        "Her tæver væsnerne dukker, til de har lært noget. Det koster lidt guld.",
+        "Creatures hit dummies here until level 5, for a little gold. Drop a better one here, and a master takes it one level further for 10 gold a second.",
+        "Her tæver væsnerne dukker, til de når trin 5. Det koster lidt guld. Slip en dygtigere her, så tager en mester den et trin videre for 10 guld i sekundet.",
     ),
     ("room.Study", "Study", "Studerekammer"),
     (
@@ -122,8 +128,8 @@ pub(crate) const WORDS: Words = &[
     ("spell.Firestorm", "Firestorm", "Ildstorm"),
     (
         "spell.Firestorm.about",
-        "Rains fire on a whole group. Your own had better move.",
-        "Lader det regne med ild over en hel flok. Dine egne bør flytte sig.",
+        "Rains fire on a whole group. Your own are spared.",
+        "Lader det regne med ild over en hel flok. Dine egne går fri.",
     ),
     ("spell.Frost", "Frost", "Frost"),
     (
@@ -152,8 +158,8 @@ pub(crate) const WORDS: Words = &[
     ("trap.Gong", "Gong", "Gongong"),
     (
         "trap.Gong.about",
-        "Does no harm, but calls every free fighter to the spot.",
-        "Gør ingen skade, men kalder alle ledige kæmpere til stedet.",
+        "Does no harm, but friends near it strike harder for a while.",
+        "Gør ingen skade, men dine egne i nærheden slår hårdere et stykke tid.",
     ),
     ("trap.Dart", "Dart trap", "Pilefælde"),
     ("trap.Dart.about", "Shoots at the first one who comes by uninvited.", "Skyder på den første, der kommer forbi uden invitation."),

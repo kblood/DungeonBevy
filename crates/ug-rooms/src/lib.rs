@@ -50,6 +50,25 @@ pub fn settle(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     }
     money::pay(w, out);
     stores::grow(w, rules);
+    if w.turn_of(3, HZ) {
+        webs(w, rules);
+    }
+}
+
+/// Hundredths of speed on a strange web, and how long it clings: a little longer than until the next look.
+const WEB_SPEED: i32 = 45;
+const WEB_CLINGS: u32 = HZ + HZ / 4;
+
+/// Once a second: the floor of a web nest holds the feet of its owner's enemies. Weavers know where to step.
+fn webs(w: &mut World, rules: &Rules) {
+    let caught = |c: &Creature| {
+        let kind = rules.kind(c.kind);
+        let nest = |r: &Room| r.kind == RoomKind::WebNest && r.owner.hates(c.keeper) && w.state(r.owner).plays;
+        c.about() && !kind.flies && kind.likes != Some(RoomKind::WebNest) && w.room_at(c.tile()).is_some_and(|(_, r)| nest(r))
+    };
+    let all: Vec<CreatureId> = w.creatures.iter().filter(|(_, c)| caught(c)).map(|(id, _)| id).collect();
+    let slow = |whom| Afflict { whom, status: Status::Slow, ticks: WEB_CLINGS, power: WEB_SPEED, by: None };
+    w.asks.afflict.extend(all.into_iter().map(slow));
 }
 
 /// Those who live with a keeper, down or not; no workers, no captives.
@@ -59,9 +78,12 @@ fn household<'a>(w: &'a World, rules: &'a Rules, k: Keeper) -> impl Iterator<Ite
 
 /// Sends news at most once a minute.
 fn say(w: &mut World, k: Keeper, at: Tile, news: News, out: &mut Vec<Event>) {
+    say_after(w, k, at, news, secs(60), out);
+}
+fn say_after(w: &mut World, k: Keeper, at: Tile, news: News, pause: u32, out: &mut Vec<Event>) {
     let tick = w.tick;
     let said = &mut w.keeper(k).stock.said;
-    if said.get(&news).is_none_or(|t| tick >= t + secs(60)) {
+    if said.get(&news).is_none_or(|t| tick >= t + pause) {
         said.insert(news, tick);
         out.push(Event::Alarm(k, at, news));
     }

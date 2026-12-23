@@ -176,3 +176,42 @@ fn a_full_house_is_quick_and_nobody_shares_a_place() {
     let beds: std::collections::BTreeSet<Tile> = w.creatures.iter().filter_map(|(_, c)| c.life.bed).collect();
     assert_eq!(beds.len(), 36);
 }
+
+/// The hand lets go of it there.
+fn drop_at(w: &mut World, id: CreatureId, x: u8, y: u8) {
+    w.creatures.get_mut(id).unwrap().walk.at = Tile::new(x, y).middle();
+    w.asks.mood.push((id, Mood::Dropped));
+}
+
+#[test]
+fn dropped_in_the_yard_a_good_one_learns_one_level_more_for_much_gold() {
+    let (mut w, mut rules) = hall();
+    room(&mut w, RoomKind::DrillYard, &[(6, 3), (7, 3)]);
+    rules.base.xp = 20;
+    let id = add(&mut w, &rules, "gravelback", 5, 3);
+    let cap = rules.base.train_cap;
+    w.creatures.get_mut(id).unwrap().level = cap;
+    live(&mut w, &rules, secs(60));
+    assert_eq!((w.creatures.get(id).unwrap().level, w.state(ME).stock.gold), (cap, 1000), "nobody asked for lessons");
+    drop_at(&mut w, id, 6, 3);
+    let out = live(&mut w, &rules, secs(120));
+    assert!(out.iter().any(|e| matches!(e, Event::Alarm(ME, _, News::Lessons))));
+    assert_eq!(w.creatures.get(id).unwrap().level, cap + 1);
+    assert!(w.state(ME).stock.gold <= 950);
+}
+
+#[test]
+fn only_a_full_dungeon_sends_away_and_only_who_is_dropped_at_the_gate_twice() {
+    let (mut w, mut rules) = hall();
+    room(&mut w, RoomKind::Gate, &[(8, 3)]);
+    let id = add(&mut w, &rules, "gravelback", 5, 3);
+    let mut twice = |most: u16| {
+        rules.base.most_creatures = most;
+        [(); 2].map(|()| {
+            drop_at(&mut w, id, 8, 3);
+            live(&mut w, &rules, secs(4)).contains(&Event::Left(id, ME))
+        })
+    };
+    assert_eq!(twice(2), [false, false]);
+    assert_eq!(twice(1), [false, true]);
+}

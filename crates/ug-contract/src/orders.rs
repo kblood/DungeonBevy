@@ -315,4 +315,13 @@ pub enum News {
     WallBroken,
     CellsFull,
     BreakOut,
+    /// As many as can live here: the gate sends nobody.
+    GateFull,
+    /// Dropped at the gate of a full dungeon: once more, and it goes.
+    ShowOut,
+    /// The dummies have taught somebody all they can.
+    TrainedOut,
+    /// A master begins to teach, and that costs.
+    Lessons,
+    NothingToLearn,
 }

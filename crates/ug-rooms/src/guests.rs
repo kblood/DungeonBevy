@@ -1,6 +1,6 @@
 //! Gates: whose they are, and who comes through.
 
-use crate::{household, say};
+use crate::{household, say, say_after};
 use ug_contract::*;
 
 /// Until a keeper has so many creatures, guests come this many times as often.
@@ -8,6 +8,8 @@ const FEW: usize = 3;
 const QUICK: u32 = 3;
 /// After a gate is won the first one tries so soon.
 const FIRST: u32 = secs(4);
+/// Between two news of a full dungeon: it stays full for long.
+const FULL_AGAIN: u32 = secs(300);
 
 fn middle(room: &Room) -> Tile {
     room.tiles.get(room.tiles.len() / 2).copied().unwrap_or_default()
@@ -59,12 +61,15 @@ pub fn come(w: &mut World, rules: &Rules, k: Keeper, out: &mut Vec<Event>) {
     if w.state(k).stock.next_guest > tick {
         return;
     }
-    let mine = household(w, rules, k).filter(|(_, c)| !rules.kind(c.kind).has(Trick::OnlyRises)).count();
+    let mine = w.lodgers(rules, k);
     let quick = if mine < FEW { QUICK } else { 1 };
     // A second gate brings half as many again.
     w.keeper(k).stock.next_guest = tick + (rules.base.guest * 2 / (1 + gates.len() as u32) / quick).max(HZ);
     let most = usize::from(rules.base.most_creatures).saturating_sub(mine);
     if most == 0 {
+        if (0..rules.kinds.len() as u8).any(|kind| drawn(w, rules, k, KindId(kind)) > 0) {
+            say_after(w, k, gate, News::GateFull, FULL_AGAIN, out);
+        }
         return;
     }
     let who = Traveller { keeper: k, fireproof: false, breaks: false };

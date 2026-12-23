@@ -107,6 +107,11 @@ mod tests {
             WallBroken,
             CellsFull,
             BreakOut,
+            GateFull,
+            ShowOut,
+            TrainedOut,
+            Lessons,
+            NothingToLearn,
         ] {
             assert!(knows(&key("news", n)), "{n:?}");
         }

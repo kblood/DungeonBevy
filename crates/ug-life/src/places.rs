@@ -1,5 +1,6 @@
 //! Where a plan can be carried out. Never a search of ways: `Links::joined` says whether, the distance as the crow flies says which.
 
+use crate::whims::open;
 use ug_contract::*;
 
 /// Who has taken what, looked up once a tick and only when somebody asks.
@@ -66,6 +67,10 @@ pub fn in_room(w: &World, rules: &Rules, book: &Book, c: &Creature, kind: RoomKi
             if kind == RoomKind::Cells && room.spots.binary_search(t).is_ok() {
                 far += 1000;
             }
+            // Guards leave a tile between them while there is room, and stand in the furniture last of all.
+            if kind == RoomKind::GuardPost {
+                far += 1000 * u32::from((t.x ^ t.y) & 1) + 2000 * u32::from(room.fittings.binary_search(t).is_ok());
+            }
             if best.is_none_or(|b| far < b.0) {
                 best = Some((far, *t));
             }
@@ -91,14 +96,29 @@ pub fn till(w: &World, rules: &Rules, c: &Creature, dice: &mut Dice) -> Option<T
     near.into_iter().map(|n| n.1).find(|t| w.links.joined(&w.map, who, from, *t))
 }
 
-/// A place near the flag, another one for each creature.
+/// On its own errands nobody goes through strange doors, also when it was under the flag a moment ago.
+pub fn legs(rules: &Rules, c: &Creature) -> Traveller {
+    Traveller { breaks: rules.kind(c.kind).has(Trick::PassesDoors), ..c.traveller(rules) }
+}
+/// To the flag it does, as long as there is a strange door: its own locked one it leaves alone.
+pub fn to_flag(w: &World, rules: &Rules, c: &Creature) -> Traveller {
+    let legs = legs(rules, c);
+    let strange = |t: &Thing| !t.gone && matches!(t.kind, ThingKind::Door { .. }) && c.keeper.hates(t.owner);
+    Traveller { breaks: legs.breaks || w.things.iter().any(|(_, t)| strange(t)), ..legs }
+}
+
+/// A place near the flag and not behind a wall, another one for each creature. A strange door with the flag on it is for everybody.
 pub fn round_flag(w: &World, rules: &Rules, id: CreatureId, c: &Creature, flag: Tile) -> Option<Tile> {
-    let (who, from) = (c.traveller(rules), c.tile());
+    w.map.at(flag.x.into(), flag.y.into())?;
+    let (who, from) = (to_flag(w, rules, c), c.tile());
+    // In its own doorway one does not stand, but on both sides of it.
+    let doorway = w.map[flag].latch != Latch::None && !c.keeper.hates(w.map[flag].owner);
+    let good = |t: &Tile| w.map[*t].latch == Latch::None && (doorway || open(&w.map, t.middle(), flag.middle()));
     let ring = |n: u32| {
         let n = (id.0.wrapping_mul(7).wrapping_add(n) % 25) as i32;
         w.map.at(i32::from(flag.x) + n % 5 - 2, i32::from(flag.y) + n / 5 - 2)
     };
-    (0..25).filter_map(ring).chain([flag]).find(|t| w.map.at(t.x.into(), t.y.into()).is_some() && w.links.joined(&w.map, who, from, *t))
+    (0..25).filter_map(ring).filter(good).chain([flag]).find(|t| w.links.joined(&w.map, who, from, *t))
 }
 
 /// The way out: its keeper's gate, else any, else where heroes come in.

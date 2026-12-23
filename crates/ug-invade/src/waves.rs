@@ -153,7 +153,7 @@ fn set_out(w: &mut World, rules: &Rules, entrance: Tile, out: &mut Vec<Event>) {
 }
 
 /// What a hero has in his pocket; it falls out when he is beaten. So nobody who can still win a fight is ever without gold.
-fn purse(rules: &Rules, c: &Creature) -> u16 {
+pub fn purse(rules: &Rules, c: &Creature) -> u16 {
     (rules.kind(c.kind).pay / 2 + 10 * u32::from(c.level)) as u16
 }
 

@@ -134,6 +134,12 @@ impl World {
     pub fn rooms_of(&self, k: Keeper, kind: RoomKind) -> impl Iterator<Item = (RoomId, &Room)> {
         self.rooms.iter().filter(move |(_, r)| r.owner == k && r.kind == kind)
     }
+    /// How many count against [`BaseRow::most_creatures`]: no workers, no captives, and none that only rise.
+    pub fn lodgers(&self, rules: &Rules, k: Keeper) -> usize {
+        let lodges = |c: &Creature| c.keeper == k && !c.gone && c.captive.is_none();
+        let counts = |kind: &KindRow| !kind.worker && !kind.has(Trick::OnlyRises);
+        self.creatures.iter().filter(|(_, c)| lodges(c) && counts(rules.kind(c.kind))).count()
+    }
     /// Tiles of a kind of room, weighted with their worth.
     pub fn worth_of(&self, k: Keeper, kind: RoomKind) -> u32 {
         self.rooms_of(k, kind).map(|(_, r)| r.tiles.len() as u32 * u32::from(r.worth) / 1024).sum()

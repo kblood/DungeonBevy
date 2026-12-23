@@ -102,6 +102,9 @@ pub fn fill(r: &mut Rules) {
         train_xp: 10,
         train_cost: 2,
         train_cap: 5,
+        // The texts name these two: `room.DrillYard.about` and the news of the lessons. Level 5 to 6 comes to some 2000 gold.
+        master_cost: 10,
+        master_cap: 10,
         meal: secs(100),
         wither: secs(90),
         persuade: secs(75),

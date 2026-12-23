@@ -161,10 +161,10 @@ fn march(w: &mut World, rules: &Rules, mind: &mut Rival, v: &View) {
     }
     let here = way.iter().enumerate().min_by_key(|(i, t)| (t.far(now), *i)).map_or(0, |n| n.0);
     let mut next = (here + HOP).min(way.len() - 1);
-    // Before a strange door they stop and break it.
+    // A strange door on the way gets the flag itself: whoever follows it breaks the door.
     let strange = |t: &Tile| w.map[*t].latch != Latch::None && w.map[*t].owner != v.me;
     if let Some(door) = way[here..=next].iter().position(strange) {
-        next = (here + door).saturating_sub(1);
+        next = here + door;
     }
     // The flag only stands where somebody has been or can look to.
     while next > here && !w.map[way[next]].seen.has(v.me) {

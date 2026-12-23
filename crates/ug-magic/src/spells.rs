@@ -63,6 +63,9 @@ pub fn can(w: &World, rules: &Rules, by: Keeper, spell: SpellKind, at: Tile, who
     }
 }
 
+/// Harm of the frost spell. Its power is the speed that is left; half as much harm as the blast of the firestorm.
+const BITE: i32 = 15;
+
 pub fn cast(
     w: &mut World,
     rules: &Rules,
@@ -119,9 +122,13 @@ pub fn cast(
             w.add_thing(cloud, place, by);
         }
         SpellKind::Frost | SpellKind::Dread => {
-            let status = if spell == SpellKind::Frost { Status::Slow } else { Status::Fear };
-            let all: Vec<Afflict> = foes(w, by, at, row.radius).into_iter().map(|id| afflict(id, status)).collect();
-            w.asks.afflict.extend(all);
+            let cold = spell == SpellKind::Frost;
+            let status = if cold { Status::Slow } else { Status::Fear };
+            let all = foes(w, by, at, row.radius);
+            if cold {
+                w.asks.hurt.extend(all.iter().map(|id| hurt(*id, BITE, Element::Cold)));
+            }
+            w.asks.afflict.extend(all.iter().map(|id| afflict(*id, status)));
         }
         SpellKind::CaveIn => {
             for at in falls(w, by, at, row.radius) {

@@ -9,6 +9,15 @@ use ug_contract::*;
 
 /// Hundredths of what they learn under the eyes of one who leads.
 const DRILLED: u32 = 150;
+/// Lessons rest while there is less gold than this: wages come first.
+pub const LESSON_GOLD: u32 = 300;
+/// Between two hints that the dummies can't teach any more.
+const HINT_AGAIN: u32 = secs(600);
+
+/// Whether a master teaches it: only who was dropped in the yard for that, up to the next level.
+pub fn pupil(rules: &Rules, c: &Creature) -> bool {
+    (rules.base.train_cap..rules.base.master_cap).contains(&c.level) && c.life.lessons > c.level
+}
 
 /// It is where it wanted to be.
 pub fn stay(w: &mut World, rules: &Rules, id: CreatureId, second: bool, out: &mut Vec<Event>) {
@@ -98,11 +107,18 @@ pub fn stay(w: &mut World, rules: &Rules, id: CreatureId, second: bool, out: &mu
 
 /// A second at the dummy, on the knees or in the water. Desks and anvils are counted by `ug-craft`. False when it has to stop.
 fn work(w: &mut World, rules: &Rules, id: CreatureId, plan: Plan, worth: u16, out: &mut Vec<Event>) -> bool {
+    let tick = w.tick;
     let Some(c) = w.creatures.get(id) else { return false };
     let (keeper, kind) = (c.keeper, rules.kind(c.kind));
     match plan {
         Plan::Train => {
-            if c.level >= rules.base.train_cap || !w.keeper(keeper).spend(rules.base.train_cost.into()) {
+            let (level, base) = (c.level, &rules.base);
+            let price = match () {
+                _ if level < base.train_cap => base.train_cost,
+                _ if pupil(rules, c) && w.state(keeper).stock.gold >= LESSON_GOLD => base.master_cost,
+                _ => return false,
+            };
+            if !w.keeper(keeper).spend(price.into()) {
                 return false;
             }
             let drilled = led(w, rules, id, keeper);
@@ -114,6 +130,12 @@ fn work(w: &mut World, rules: &Rules, id: CreatureId, plan: Plan, worth: u16, ou
             };
             let xp = u32::from(rules.base.train_xp) * u32::from(kind.train) * u32::from(worth) / 1024 * mood / 10_000 * if drilled { DRILLED } else { 100 } / 100;
             mood::learn(rules, id, c, xp.max(1) as u16, out);
+            let (now, at) = (c.level, c.tile());
+            let said = &mut w.keeper(keeper).stock.said;
+            if level < base.train_cap && now >= base.train_cap && said.get(&News::TrainedOut).is_none_or(|t| tick >= t + HINT_AGAIN) {
+                said.insert(News::TrainedOut, tick);
+                out.push(Event::Alarm(keeper, at, News::TrainedOut));
+            }
         }
         Plan::Pray => {
             if let Some(c) = w.creatures.get_mut(id) {

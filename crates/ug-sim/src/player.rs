@@ -75,6 +75,9 @@ struct Habits {
     /// So many of the topics it chooses, the rest is left to the study.
     topics: usize,
 }
+/// With more gold than this it pays a master in the drill yard, for so many at a time.
+const RICH: u32 = 3500;
+const PUPILS: usize = 2;
 /// A place that is not free after so long is given up, another one is chosen.
 const PATIENCE: u32 = secs(300);
 
@@ -416,11 +419,24 @@ impl Player {
             out.push(Order::Drop { at: yard.and_then(|(_, r)| middle(r)).unwrap_or(core), all: true });
             self.holds = false;
         } else if self.habits.thinks == 1 && w.tick / HZ % 45 == 44 {
-            let idle = w
-                .creatures
-                .iter()
-                .find(|(_, c)| c.driver == Driver::Life && c.keeper == self.me && matches!(c.life.plan, Plan::Idle | Plan::Wander));
-            if let Some((id, _)) = idle {
+            let mine = || w.creatures.iter().filter(|(_, c)| c.driver == Driver::Life && c.keeper == self.me);
+            let base = &rules.base;
+            // The best of those the dummies can't teach any more, when there is gold for it and peace.
+            let learns = |c: &Creature| (base.train_cap..base.master_cap).contains(&c.level) && rules.kind(c.kind).train > 0;
+            let pays = state.stock.gold > RICH
+                && self.flag.is_none()
+                && w.rooms_of(self.me, RoomKind::DrillYard).next().is_some()
+                && mine().filter(|(_, c)| c.life.lessons > c.level).count() < PUPILS;
+            let pupil = mine()
+                .filter(|(_, c)| pays && learns(c) && c.life.lessons <= c.level && c.life.plan != Plan::Sleep)
+                .max_by_key(|(id, c)| (rules.strength(c.kind, c.level), Reverse(*id)));
+            // Whoever has learned all there is stays where it is: in the yard it would cost.
+            // With gold to spare always the one that has come furthest, so that somebody is soon ready for the master.
+            let idle = || {
+                let free = mine().filter(|(_, c)| c.level < base.train_cap && matches!(c.life.plan, Plan::Idle | Plan::Wander));
+                free.max_by_key(|(id, c)| (if state.stock.gold > RICH { c.level } else { 0 }, Reverse(*id)))
+            };
+            if let Some((id, _)) = pupil.or_else(idle) {
                 out.push(Order::PickUp { creature: id });
                 self.holds = true;
             }

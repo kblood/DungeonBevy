@@ -168,7 +168,9 @@ fn settled(w: &mut World, rules: &Rules, id: CreatureId) -> bool {
     if landed && here.is_none() {
         return false;
     }
-    let wish = if led || cap.fate == Fate::Persuade { RoomKind::Parlour } else { RoomKind::Cells };
+    // Carried out of the parlour and put behind bars: enough of the tickling. One who only waits here for a seat has not begun yet.
+    let back = landed && here == Some(RoomKind::Cells) && cap.fate == Fate::Persuade && (cap.done > 0 || cap.ticks > 0);
+    let wish = if led || cap.fate == Fate::Persuade && !back { RoomKind::Parlour } else { RoomKind::Cells };
     let goes_to = spot.filter(|_| !landed).and_then(|s| ward(w, s, cap.of));
     let stuck = matches!(state, Going::NoWay | Going::Door(_));
     let mut next = spot;
@@ -184,8 +186,8 @@ fn settled(w: &mut World, rules: &Rules, id: CreatureId) -> bool {
     let Some(next) = next else { return false };
     let tick = w.tick;
     let Some(c) = w.creatures.get_mut(id) else { return true };
-    if led && let Some(cap) = c.captive.as_mut() {
-        decide(cap, Fate::Persuade, false);
+    if (led || back) && let Some(cap) = c.captive.as_mut() {
+        decide(cap, if led { Fate::Persuade } else { Fate::Hold }, false);
     }
     c.give(Driver::Captive);
     if c.spot != Some(next) {
