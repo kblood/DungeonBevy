@@ -16,7 +16,7 @@ use bevy::{
 };
 use ug_contract::{Act, Creature, Driver, Fate, Status};
 use ug_shape::Shape;
-use ug_view::{Body, Eye, Game, Mode, Pointer};
+use ug_view::{Body, Eye, Game, Mode, Pointer, WALL};
 
 #[derive(Component, Clone, Copy, PartialEq, Eq)]
 pub enum Sheet {
@@ -99,20 +99,16 @@ pub fn draw(
             // Its own beat, or all signs of a crowd would nod together.
             let t = time.elapsed_secs() + (who.seed % 100) as f32 * 0.37;
             let r = m.wide * m.size;
-            marks::ring(
-                &mut floor,
-                &Ring {
-                    at: m.floor + Vec3::Y * 0.05 - low,
-                    r,
-                    yaw: m.yaw(),
-                    high: m.high,
-                    ink: owner(who.captive.map_or(who.keeper, |c| c.of)),
-                    worker,
-                    hover,
-                    far: *far,
-                },
-            );
             let lies = m.lies();
+            let keeper = who.captive.map_or(who.keeper, |c| c.of);
+            let (at, ink) = (m.floor + Vec3::Y * 0.05 - low, owner(keeper));
+            let foe = game.me.hates(keeper);
+            if lies && !hover && keeper != game.me {
+                // Out of the fight: a ring says that somebody has to be reckoned with.
+                marks::shadow(&mut floor, at, r, m.high, if *far < 14.0 { 28 } else { 18 });
+            } else {
+                marks::ring(&mut floor, &Ring { at, r, yaw: m.yaw(), high: m.high, ink, worker, foe, hover, far: *far });
+            }
             let tall = m.tall * m.size * if lies { 0.45 } else { 1.0 };
             let feet = m.floor + Vec3::Y * m.high - base;
             for e in who.body.effects.iter().take(3) {
@@ -120,7 +116,15 @@ pub fn draw(
             }
             // Signs grow with the distance, but slower than the world shrinks.
             let one = (far / 20.0).powf(0.6).clamp(0.45, 1.5);
-            let head = feet + Vec3::Y * (tall + 0.22);
+            let mut head = feet + Vec3::Y * (tall + 0.22);
+            // Behind a wall on the near side the signs rise until they are seen over it, with an arrow for who is hidden there.
+            let clear = over_walls(&game, m.floor, from);
+            if clear > m.high + tall * if worker { 0.7 } else { 0.5 } && (!lies || keeper == game.me) {
+                head.y = head.y.max(m.floor.y + clear - base.y);
+                let big = if worker { 0.7 } else { 1.0 };
+                signs::behind(&mut Pen { s: &mut over, at: head, right, up, one }, ink, big);
+                head += up * (0.36 * big * one);
+            }
             over_head(&mut Pen { s: &mut over, at: head, right, up, one }, &game, who, &Near { hover, far: *far, r, lies }, t);
         }
     }
@@ -128,7 +132,8 @@ pub fn draw(
         let Some(kind) = game.rules.kinds.get(usize::from(stands.0.0)).filter(|_| on && seen.get()) else { continue };
         let r = ug_view::metres(kind.radius).max(0.25);
         let (at, ink) = (at.translation + Vec3::Y * 0.05, owner(ug_contract::Keeper(if kind.hero { 4 } else { 0 })));
-        let ring = Ring { at: at - low, r, yaw: 0.0, high: 0.0, ink, worker: kind.worker, hover: false, far: at.distance(from) };
+        let far = at.distance(from);
+        let ring = Ring { at: at - low, r, yaw: 0.0, high: 0.0, ink, worker: kind.worker, foe: kind.hero, hover: false, far };
         marks::ring(&mut floor, &ring);
     }
     for (actor, at) in &parade {
@@ -154,6 +159,30 @@ pub fn draw(
     }
 }
 
+/// How high over `floor` something must be to be seen over the walls between there and the eye; 0 in the open.
+fn over_walls(game: &Game, floor: Vec3, eye: Vec3) -> f32 {
+    // With the capstones, and a little air.
+    let top = WALL + 0.2;
+    let way = Vec2::new(eye.x - floor.x, eye.z - floor.z);
+    let long = way.length();
+    if eye.y <= top || long < 0.1 {
+        return 0.0;
+    }
+    // A wall farther off than this hides nothing at all.
+    let last = top / eye.y * long;
+    let mut far = 0.15;
+    while far < last {
+        let at = Vec3::new(floor.x + way.x / long * far, 0.0, floor.z + way.y / long * far);
+        let tile = ug_view::tile_at(at).and_then(|(x, z)| game.map().at(x, z));
+        if tile.is_none_or(|t| !game.map()[t].ground.open()) {
+            let part = far / long;
+            return ((top - eye.y * part) / (1.0 - part)).max(0.0);
+        }
+        far += 0.15;
+    }
+    0.0
+}
+
 struct Near {
     hover: bool,
     far: f32,
@@ -177,7 +206,7 @@ fn over_head(pen: &mut Pen, game: &Game, who: &Creature, n: &Near, t: f32) {
     let half = (0.22 + 0.42 * n.r).min(0.5);
     if n.lies {
         // Only my own can still be saved by me.
-        let left = who.body.dies_at.saturating_sub(game.sim.tick) as f32 / ug_contract::secs(40) as f32;
+        let left = who.body.dies_at.saturating_sub(game.sim.tick) as f32 / game.rules.base.down.max(1) as f32;
         if who.driver == Driver::Down && (hover || who.keeper == game.me) {
             signs::waits(pen, left, half);
         }
@@ -194,7 +223,7 @@ fn over_head(pen: &mut Pen, game: &Game, who: &Creature, n: &Near, t: f32) {
         _ => 0.95 * fresh,
     };
     if alpha > 0.02 {
-        signs::health(pen, share, owner(who.keeper), half, alpha);
+        signs::health(pen, share, owner(who.keeper), game.me.hates(who.keeper), half, alpha, t);
     }
     if hover || (n.far < CLOSE && who.act != Act::Sleep) {
         signs::level(pen, who.level);

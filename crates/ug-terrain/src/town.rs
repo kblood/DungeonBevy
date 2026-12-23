@@ -8,11 +8,25 @@ use ug_shape::{Ink, Shape, ink, shade};
 const PAPER: u32 = 0xD9BE8C;
 const INK: u32 = 0x4A2F1E;
 const RED: u32 = 0xB2352A;
+/// Pencil: what only the player knows.
+const PENCIL: u32 = 0x4F6488;
 /// Hills of the unknown and rock lie a little higher than halls.
 const HILL: f32 = 0.10;
 
+/// A tile of the map: x and z.
+pub type Place = (i32, i32);
+/// The player's own dungeon, for comparison.
+#[derive(Clone, Copy, Debug, Default, PartialEq)]
+pub enum Mine {
+    #[default]
+    No,
+    Floor,
+    Room(RoomKind),
+}
+
 struct Sheet<'a> {
     known: &'a [Rumour],
+    mine: &'a [Mine],
     w: i32,
     h: i32,
 }
@@ -24,19 +38,45 @@ impl Sheet<'_> {
             Rumour::Unknown
         }
     }
+    /// Mine, and the town does not know it.
+    fn secret(&self, x: i32, z: i32) -> Mine {
+        if self.at(x, z) != Rumour::Unknown || !(0..self.w).contains(&x) || !(0..self.h).contains(&z) {
+            return Mine::No;
+        }
+        self.mine.get((z * self.w + x) as usize).copied().unwrap_or_default()
+    }
 }
 fn walked(r: Rumour) -> bool {
     !matches!(r, Rumour::Unknown | Rumour::Solid)
 }
 
-/// The whole sheet. `known` may be shorter than the map: the rest is unknown.
-pub fn sheet(known: &[Rumour], w: i32, h: i32) -> Shape {
-    let s = Sheet { known, w, h };
+/// The whole sheet. `known` and `mine` may be shorter than the map: the rest is unknown. `marks` are rooms of the player with their
+/// middle, for one faint drawing each; `ember` is always shown, for everything on the sheet is measured from there.
+pub fn sheet(known: &[Rumour], mine: &[Mine], marks: &[(RoomKind, Place)], ember: Option<Place>, w: i32, h: i32) -> Shape {
+    let s = Sheet { known, mine, w, h };
     let mut out = Shape::default();
     for z in 0..h {
         for x in 0..w {
             tile(&s, x, z, &mut out);
         }
+    }
+    let on = |(x, z): Place, up: f32| Vec3::new(x as f32 + 0.5, 0.0, z as f32 + 0.5) * TILE + Vec3::Y * (HILL + up);
+    for (kind, at) in marks.iter().filter(|(_, at)| s.secret(at.0, at.1) != Mine::No) {
+        let mut small = Shape::default();
+        glyph(&mut Pen { out: &mut small, at: Vec3::ZERO }, *kind);
+        for c in &mut small.colours {
+            *c = mix(*c, mix(ink(PAPER), ink(PENCIL), 0.4), 0.55);
+        }
+        out.add(&small, on(*at, 0.03), Quat::IDENTITY, 1.5);
+    }
+    if let Some(at) = ember {
+        let mut pen = Pen { out: &mut out, at: on(at, 0.05) };
+        pen.dot((0.0, 0.0), 2.3, 24, ink(INK));
+        pen.at.y += 0.01;
+        pen.dot((0.0, 0.0), 2.1, 24, ink(0xF3DDA8));
+        let mut flame = Shape::default();
+        glyph(&mut Pen { out: &mut flame, at: Vec3::ZERO }, RoomKind::Core);
+        out.add(&flame, on(at, 0.08) + Vec3::Z * 0.3, Quat::IDENTITY, 2.4);
     }
     // Table, edge of the sheet, a double line round it, and a rose of the winds.
     let (wide, long) = (w as f32 * TILE, h as f32 * TILE);
@@ -63,8 +103,14 @@ fn tile(s: &Sheet, x: i32, z: i32, out: &mut Shape) {
     // Stains of long use, wider than a tile.
     let stain = hash(x.div_euclid(5), 950, z.div_euclid(4)) * 0.5 + r(0) * 0.5;
     let paper = shade(ink(PAPER), 0.86 + 0.16 * stain);
+    let secret = s.secret(x, z);
+    let faint = mix(paper, ink(PENCIL), 0.24);
     let (c, y) = match what {
-        Rumour::Unknown => (mix(paper, ink(0x9C7E56), 0.55), HILL),
+        Rumour::Unknown => match secret {
+            Mine::No => (mix(paper, ink(0x9C7E56), 0.55), HILL),
+            Mine::Floor => (faint, HILL),
+            Mine::Room(kind) => (mix(faint, room_ink(kind), 0.38), HILL),
+        },
         Rumour::Solid => (mix(paper, ink(0x7A5636), 0.55), HILL),
         Rumour::Room(kind) => (mix(paper, room_ink(kind), 0.5), 0.0),
         _ => (shade(paper, 1.12), 0.0),
@@ -74,6 +120,13 @@ fn tile(s: &Sheet, x: i32, z: i32, out: &mut Shape) {
     out.quad([at(0.0, 0.0), at(0.0, TILE), at(TILE, TILE), at(TILE, 0.0)], c);
     let mut pen = Pen { out, at: middle + up + Vec3::Y * 0.02 };
     match what {
+        Rumour::Unknown if secret != Mine::No => {
+            for side in SIDES.iter().filter(|side| s.secret(x + side.to.0, z + side.to.1) == Mine::No) {
+                let (a, b) = (side.to.0 as f32 * 0.95, side.to.1 as f32 * 0.95);
+                let (c, d) = (side.along.0 as f32, side.along.1 as f32);
+                pen.line((a - c, b - d), (a + c, b + d), 0.07, mix(paper, ink(PENCIL), 0.85));
+            }
+        }
         Rumour::Unknown => {
             // Not on every tile: a few question marks in different sizes tell enough.
             if r(1) < 0.16 {

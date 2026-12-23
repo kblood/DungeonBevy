@@ -3,7 +3,7 @@
 use crate::{flying::*, looks::*, pool::*, stage::*};
 use bevy::prelude::*;
 use ug_contract::{HZ, Source, ThingId, ThingKind};
-use ug_view::{Game, Mode, Paints, Rig, between, mesh, metres, place};
+use ug_view::{Game, Mode, Paints, Rig, TownView, between, mesh, metres, place};
 
 /// The bodies of all shots, made once.
 #[derive(Resource)]
@@ -57,6 +57,7 @@ pub fn fly(
     paints: Res<Paints>,
     quiver: Res<Quiver>,
     bones: Bones,
+    town: Res<TownView>,
     mut fx: ResMut<Effects>,
     mut bodies: Query<(&mut Transform, &mut Visibility), With<Flying>>,
 ) {
@@ -107,7 +108,7 @@ pub fn fly(
         };
         let scale = if f.rolls { 1.8 } else { 1.25 };
         let pose = Transform { translation: at, rotation: turn, scale: Vec3::splat(scale) };
-        let seen = if shown { Visibility::Inherited } else { Visibility::Hidden };
+        let seen = if shown && !town.0 { Visibility::Inherited } else { Visibility::Hidden };
         match f.entity {
             Some(e) => {
                 if let Ok((mut place, mut visible)) = bodies.get_mut(e) {

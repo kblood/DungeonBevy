@@ -11,7 +11,7 @@ use bevy::{
     light::NotShadowCaster,
     prelude::*,
 };
-use ug_contract::{Rumour, Tile};
+use ug_contract::{Ground as Soil, NOBODY, RoomKind, Rumour, Tile};
 use ug_shape::Shape;
 use ug_view::{Game, Glow, Rig, TILE, TownView};
 
@@ -227,7 +227,30 @@ pub struct Sheet {
     entity: Option<(Entity, Handle<Mesh>)>,
 }
 
-/// In place of the ground: parchment. Drawn anew when a hero has brought home more.
+/// What only the player knows: open ground he has seen that is his or nobody's, the rooms on it, and where his Ember burns.
+fn mine(game: &Game) -> (Vec<town::Mine>, Vec<(RoomKind, town::Place)>, Option<town::Place>) {
+    let (map, me) = (game.map(), game.me);
+    let tiles = map.tiles().map(|t| {
+        let cell = &map[t];
+        let own = cell.owner == me || cell.owner == NOBODY;
+        if !own || !game.sees(t) || !cell.ground.open() || matches!(cell.ground, Soil::Water | Soil::Lava) {
+            return town::Mine::No;
+        }
+        cell.room.and_then(|id| game.sim.rooms.get(id)).map_or(town::Mine::Floor, |r| town::Mine::Room(r.kind))
+    });
+    let place = |t: Tile| (i32::from(t.x), i32::from(t.y));
+    let mut marks = Vec::new();
+    for (_, r) in game.sim.rooms.iter().filter(|(_, r)| (r.owner == me || r.owner == NOBODY) && r.kind != RoomKind::Core) {
+        // The tile nearest to the middle: a room may be bent.
+        let n = r.tiles.len().max(1) as i32;
+        let sum = r.tiles.iter().map(|t| place(*t)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));
+        let off = |t: &&Tile| (i32::from(t.x) * n - sum.0).pow(2) + (i32::from(t.y) * n - sum.1).pow(2);
+        marks.extend(r.tiles.iter().min_by_key(off).map(|t| (r.kind, place(*t))));
+    }
+    (tiles.collect(), marks, game.sim.core(me).map(place))
+}
+
+/// In place of the ground: parchment. Drawn anew when a hero has brought home more, and not for every tile that is dug meanwhile.
 pub fn town_map(
     mut commands: Commands,
     view: Res<TownView>,
@@ -255,7 +278,8 @@ pub fn town_map(
         commands.entity(entity).despawn();
     }
     let (w, h) = (i32::from(game.map().w), i32::from(game.map().h));
-    let handle = meshes.add(ug_view::mesh(town::sheet(known, w, h)));
+    let (own, marks, ember) = mine(&game);
+    let handle = meshes.add(ug_view::mesh(town::sheet(known, &own, &marks, ember, w, h)));
     let (low, high) = (Vec3::new(-3.0, -1.0, -3.0), Vec3::new(w as f32 * TILE + 3.0, 0.5, h as f32 * TILE + 3.0));
     let entity = commands
         .spawn((

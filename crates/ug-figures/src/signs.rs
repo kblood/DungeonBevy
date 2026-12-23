@@ -64,17 +64,17 @@ impl Pen<'_> {
 }
 
 /// Middle of the lower edge at 0; `half` units to each side. Thin, with a dark edge and a line in the colour of the keeper.
-pub fn health(pen: &mut Pen, share: f32, owner: Ink, half: f32, alpha: f32) {
+/// Red is for foes alone, whatever is left of them: mine go from green to yellow, and blink when it gets serious.
+pub fn health(pen: &mut Pen, share: f32, owner: Ink, foe: bool, half: f32, alpha: f32, t: f32) {
     let share = share.clamp(0.0, 1.0);
     let edge = 0.024;
     pen.bar(-half - edge, -edge, half + edge, 0.1 + edge, faint(ink(0x08060C), 0.88 * alpha));
-    let c = if share > 0.6 {
-        ink(0x63D45A)
-    } else if share > 0.3 {
-        ink(0xF2B233)
-    } else {
-        ink(0xEE4B35)
-    };
+    let c = ink(match () {
+        _ if foe => 0xF0442E,
+        _ if share > 0.6 => 0x63D45A,
+        _ if share > 0.3 || (t * 1.8).fract() < 0.5 => 0xF6BE35,
+        _ => 0xFFF6C8,
+    });
     pen.bar(-half, 0.022, half, 0.1, faint(ink(0x2A2430), alpha));
     pen.shaded(-half, 0.022, -half + 2.0 * half * share, 0.1, faint(c, alpha));
     pen.bar(-half, 0.0, half, 0.018, faint(owner, 0.85 * alpha));
@@ -94,10 +94,17 @@ pub fn level(pen: &mut Pen, level: u8) {
         pen.many(&drop(0.05), c);
     }
 }
+/// Somebody stands here behind a wall, just below.
+pub fn behind(pen: &mut Pen, owner: Ink, big: f32) {
+    let drop = |k: f32| [(-0.17 * k, 0.17 + 0.11 * k), (0.0, 0.17 - 0.17 * k), (0.17 * k, 0.17 + 0.11 * k)];
+    let pen = &mut pen.moved(0.0, 0.0, big);
+    pen.many(&drop(1.35), faint(ink(0x08060C), 0.85));
+    pen.many(&drop(0.9), faint(owner, 0.95));
+}
 /// How far a captive's fate has come.
 pub fn fate(pen: &mut Pen, fate: Fate, done: f32) {
     let c = match fate {
-        Fate::Hold => ink(0x9AA4B2),
+        Fate::Hold => ink(0xFFC84A),
         Fate::Wither => ink(0xD8D2BE),
         Fate::Persuade => ink(0xFF7FB0),
     };
@@ -105,15 +112,20 @@ pub fn fate(pen: &mut Pen, fate: Fate, done: f32) {
         pen.bar(-0.44, -0.02, 0.44, 0.105, faint(ink(0x08060C), 0.85));
         pen.shaded(-0.415, 0.005, -0.415 + 0.83 * done.clamp(0.0, 1.0), 0.08, c);
     }
-    // Bars of a cell, a bone, a heart.
+    // A padlock, a bone, a heart, on a dark plate: behind it are bars of iron, straw and torches.
+    let pen = &mut pen.moved(0.0, 0.03, 1.2);
+    pen.oval(0.0, 0.33, 0.27, 0.27, faint(c, 0.9));
+    pen.oval(0.0, 0.33, 0.245, 0.245, ink(0x14101C));
     match fate {
         Fate::Hold => {
-            for i in 0..4 {
-                let x = -0.18 + i as f32 * 0.12;
-                pen.bar(x - 0.02, 0.18, x + 0.02, 0.48, c);
-            }
-            pen.bar(-0.24, 0.44, 0.24, 0.49, c);
-            pen.bar(-0.24, 0.17, 0.24, 0.22, c);
+            pen.stroke((-0.075, 0.32), (-0.075, 0.43), 0.04, c);
+            pen.stroke((0.075, 0.32), (0.075, 0.43), 0.04, c);
+            pen.stroke((-0.085, 0.42), (-0.04, 0.475), 0.04, c);
+            pen.stroke((0.085, 0.42), (0.04, 0.475), 0.04, c);
+            pen.bar(-0.05, 0.455, 0.05, 0.495, c);
+            pen.bar(-0.125, 0.18, 0.125, 0.35, c);
+            pen.oval(0.0, 0.28, 0.03, 0.03, ink(0x14101C));
+            pen.bar(-0.013, 0.21, 0.013, 0.28, ink(0x14101C));
         }
         Fate::Wither => {
             pen.stroke((-0.14, 0.24), (0.14, 0.42), 0.07, c);

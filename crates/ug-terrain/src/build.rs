@@ -120,18 +120,28 @@ pub fn marks(s: &Site) -> Shape {
     out
 }
 
-/// Where a face finds its bit of the painted grain: seen straight on, whichever way it looks.
+/// Where a face finds its bit of the painted grain: seen straight on, whichever way it looks. All corners of a face are seen from
+/// the same side, so the way it really lies counts, not its softened normals: with a corner from another side the whole picture is
+/// squeezed into the face, and that shows as fine stripes.
 pub fn grain_places(shape: &Shape, by: f32) -> Vec<[f32; 2]> {
-    let one = |(p, n): (&[f32; 3], &[f32; 3])| {
-        let (x, y, z) = (n[0].abs(), n[1].abs(), n[2].abs());
-        let (a, b) = if y >= x && y >= z {
+    let place = |i: u32| Vec3::from(shape.places[i as usize]);
+    // No two faces share corners, and both halves of a face begin at its first one.
+    let mut first: Vec<usize> = (0..shape.places.len()).collect();
+    let mut looks = vec![Vec3::ZERO; shape.places.len()];
+    for t in shape.corners.chunks_exact(3) {
+        looks[t[0] as usize] += (place(t[1]) - place(t[0])).cross(place(t[2]) - place(t[0]));
+        t.iter().for_each(|i| first[*i as usize] = t[0] as usize);
+    }
+    let one = |(p, first): (&[f32; 3], usize)| {
+        let n = looks[first].abs();
+        let (a, b) = if n.y >= n.x && n.y >= n.z {
             (p[0], p[2])
-        } else if x > z {
+        } else if n.x > n.z {
             (p[2], -p[1])
         } else {
             (p[0], -p[1])
         };
         [a * by, b * by]
     };
-    shape.places.iter().zip(&shape.normals).map(one).collect()
+    shape.places.iter().zip(first).map(one).collect()
 }
