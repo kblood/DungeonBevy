@@ -5,14 +5,15 @@ use std::f32::consts::TAU;
 use ug_contract::Keeper;
 use ug_shape::{Ink, Shape, ink};
 
-/// The same colours as the banners and trims of `ug-terrain`, a little brighter: they lie in the dark.
+/// The same colours as the banners and trims of `ug-terrain`, a little brighter: they lie in the dark. Only heroes differ.
 pub fn owner(k: Keeper) -> Ink {
     ink(match k.0 {
         0 => 0x2FE0CC,
         1 => 0xF0523F,
         2 => 0xB377F5,
         3 => 0xCBE04A,
-        4 => 0x6FA2FF,
+        // Heroes are clad in blue, but they are no friends: whoever comes to fight has a warm colour.
+        4 => 0xFF7A3C,
         _ => 0x8A8078,
     })
 }
@@ -29,6 +30,8 @@ pub struct Ring {
     pub high: f32,
     pub ink: Ink,
     pub worker: bool,
+    /// Fights against me.
+    pub foe: bool,
     pub hover: bool,
     /// Metres from the eye.
     pub far: f32,
@@ -60,7 +63,11 @@ pub fn ring(s: &mut Shape, m: &Ring) {
     // A thin line that is as thin on the screen from anywhere, with a soft inner edge.
     // `ug-control` lays its own turning ring round the one under the mouse; here it only gets brighter.
     let thin = (m.far / 18.0).clamp(0.5, 1.9);
-    let (r, wide, strength) = if m.worker && !m.hover { (m.r * 1.05, 0.022 * thin, 0.42) } else { (m.r * 1.12, 0.032 * thin, 0.66) };
+    let (r, wide, strength) = match () {
+        _ if m.foe => (m.r * 1.12, 0.055 * thin, 0.92),
+        _ if m.worker && !m.hover => (m.r * 1.05, 0.022 * thin, 0.42),
+        _ => (m.r * 1.12, 0.032 * thin, 0.66),
+    };
     let up = Vec3::Y * 0.012;
     let c = if m.hover { [m.ink[0] + 0.3, m.ink[1] + 0.3, m.ink[2] + 0.3, 0.95] } else { faint(m.ink, strength) };
     let soft = [c[0], c[1], c[2], 0.0];

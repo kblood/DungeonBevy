@@ -43,14 +43,14 @@ pub fn of_element(e: Element) -> Ink {
         Element::Physical | Element::None => 0xFFE9C0,
     })
 }
-/// The banner colours of `ug-terrain` and `ug-figures`, a little brighter.
+/// The colours of the rings of `ug-figures`.
 pub fn of_keeper(k: ug_contract::Keeper) -> Ink {
     ink(match k.0 {
         0 => 0x2FE0CC,
         1 => 0xF0523F,
         2 => 0xB377F5,
         3 => 0xCBE04A,
-        4 => 0x6FA2FF,
+        4 => 0xFF7A3C,
         _ => 0x8A8078,
     })
 }

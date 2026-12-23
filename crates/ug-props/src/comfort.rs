@@ -10,33 +10,39 @@ fn plush() -> Ink {
 }
 
 /// A cage for one captive over most of a tile. Its back is at -z, against a wall when `walled`; the gate is at +z.
+/// Hip-high: from above one looks at who sits in it, not at a thicket of bars. Nobody has climbed out yet; they are too polite.
 pub fn cage(walled: bool, shut: bool) -> Parts {
     let mut p = Parts::default();
-    let (r, high, c) = (0.9, 1.72, steel());
+    // An empty one steps back behind those that are taken.
+    let (r, high, c) = (0.9, 0.8, shade(steel(), if shut { 1.0 } else { 0.72 }));
     let bar = |p: &mut Parts, x: f32, z: f32| {
         p.metal.taper(v(x, 0.03, z), v(x, high, z), 0.026, 0.026, 4, c);
-        p.metal.taper(v(x, high - 0.02, z), v(x, high + 0.16, z), 0.05, 0.0, 4, shade(c, 1.25));
     };
     let back = if walled { -0.98 } else { -r };
     let posts: &[f32] = if walled { &[0.9] } else { &[-0.9, 0.9] };
     for x in [-r, r] {
         for z in posts {
-            p.solid.block(v(x, 0.92, *z), v(0.085, 0.92, 0.085), 0.03, I, dark_stone());
-            p.metal.lathe(v(x, 1.84, *z), &[(0.1, 0.0), (0.1, 0.05), (0.0, 0.2)], 4, &[brass()]);
+            p.solid.block(v(x, 0.45, *z), v(0.085, 0.45, 0.085), 0.03, I, dark_stone());
+            p.metal.lathe(v(x, 0.9, *z), &[(0.1, 0.0), (0.1, 0.05), (0.0, 0.2)], 4, &[brass()]);
         }
-        for i in 0..5 {
-            bar(&mut p, x, back + 0.16 + 0.32 * i as f32);
+        for i in 0..4 {
+            bar(&mut p, x, back + 0.2 + 0.43 * i as f32);
         }
     }
     if !walled {
-        for i in 0..5 {
-            bar(&mut p, -0.6 + 0.3 * i as f32, -r);
+        for i in 0..3 {
+            bar(&mut p, -0.45 + 0.45 * i as f32, -r);
         }
     }
-    for x in [-0.66, -0.44, 0.44, 0.66] {
+    for x in [-0.66, 0.66] {
         bar(&mut p, x, r);
     }
-    for y in [0.14, 0.86, 1.6] {
+    // The gate stands a little higher than the rest, so that one sees which way it opens.
+    for x in [-0.46, 0.46] {
+        p.metal.taper(v(x, 0.0, r), v(x, 1.2, r), 0.045, 0.045, 4, c);
+        p.metal.ball(v(x, 1.23, r), Vec3::splat(0.06), 5, brass());
+    }
+    for y in [0.14, 0.76] {
         for x in [-r, r] {
             p.metal.cuboid(v(x, y, (back + r) / 2.0), v(0.03, 0.035, (r - back) / 2.0), I, c);
         }
@@ -47,24 +53,23 @@ pub fn cage(walled: bool, shut: bool) -> Parts {
             p.metal.cuboid(v(x, y, r), v(0.23, 0.035, 0.03), I, c);
         }
     }
-    p.metal.block(v(0.0, 1.66, r), v(0.44, 0.05, 0.045), 0.015, I, shade(c, 0.8));
     // The gate itself.
     let (hinge, turn) = (v(-0.42, 0.0, r + 0.02), if shut { I } else { ry(-1.95) });
-    for y in [0.16, 0.86, 1.5] {
+    for y in [0.16, 1.02] {
         p.metal.cuboid(hinge + turn * v(0.42, y, 0.0), v(0.42, 0.035, 0.03), turn, shade(c, 1.1));
     }
-    for i in 0..5 {
-        let at = hinge + turn * v(0.03 + 0.195 * i as f32, 0.0, 0.0);
-        p.metal.taper(at + v(0.0, 0.08, 0.0), at + v(0.0, 1.56, 0.0), 0.03, 0.03, 4, shade(c, 1.1));
+    for i in 0..4 {
+        let at = hinge + turn * v(0.03 + 0.26 * i as f32, 0.0, 0.0);
+        p.metal.taper(at + v(0.0, 0.08, 0.0), at + v(0.0, 1.08, 0.0), 0.03, 0.03, 4, shade(c, 1.1));
     }
-    let lock = hinge + turn * v(0.74, 0.86, 0.0);
+    let lock = hinge + turn * v(0.72, 0.6, 0.0);
     p.metal.block(lock, v(0.11, 0.13, 0.07), 0.03, turn, gold());
     p.solid.cuboid(lock + turn * v(0.0, -0.02, 0.072), v(0.02, 0.05, 0.006), turn, ink(0x2A1A10));
     if shut {
         // A tag: this place is taken.
-        p.solid.cuboid(hinge + v(0.3, 1.12, 0.05), v(0.13, 0.09, 0.008), rz(0.08), paper());
+        p.solid.cuboid(hinge + v(0.3, 0.82, 0.05), v(0.13, 0.09, 0.008), rz(0.08), paper());
         for i in 0..2 {
-            p.solid.cuboid(hinge + v(0.3, 1.15 - 0.06 * i as f32, 0.06), v(0.09, 0.008, 0.004), rz(0.08), red());
+            p.solid.cuboid(hinge + v(0.3, 0.85 - 0.06 * i as f32, 0.06), v(0.09, 0.008, 0.004), rz(0.08), red());
         }
     }
     p.finish(252)

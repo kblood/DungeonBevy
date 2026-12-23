@@ -9,7 +9,7 @@ use crate::{
     sight::Sight,
 };
 use bevy::prelude::*;
-use ug_view::{Bodies, Body, Eye, Game, Mode, Options, Paints, Pointer, Rig, TILE, c, metres, place};
+use ug_view::{Bodies, Body, Eye, Game, Mode, Options, Paints, Pointer, Rig, TILE, TownView, c, metres, place};
 
 /// Feet of those in the hand of another keeper, over the floor.
 const HANG: f32 = 1.15;
@@ -157,6 +157,7 @@ pub fn follow(
     cast: Res<Cast>,
     rig: Res<Rig>,
     pointer: Res<Pointer>,
+    town: Res<TownView>,
     options: Res<Options>,
     mut seen: ResMut<Seen>,
     mut grip: Local<Vec3>,
@@ -231,15 +232,17 @@ pub fn follow(
                 m.drop = 0.0;
             }
             m.slip *= (-9.0 * real).exp();
-            let gives = Elbows::gives(who);
+            // The rules know a foot; the shoulders of the tall ones are far wider.
+            let r = m.wide.max(0.38 * m.tall) * m.size;
+            let most = Elbows::gives(who, r);
             m.aside = match () {
-                _ if gives && blinked => Vec2::ZERO,
-                _ if gives => seen.elbows.aside(|x, z| elbows::open(sim, x, z), id.0, there, m.aside, m.wide * m.size, dt),
+                _ if most > 0.0 && blinked => Vec2::ZERO,
+                _ if most > 0.0 => seen.elbows.aside(|x, z| elbows::open(sim, x, z), id.0, there, m.aside, r, most, dt),
                 _ => m.aside * (-5.0 * dt).exp(),
             };
             m.floor = there + m.slip + Vec3::new(m.aside.x, 0.0, m.aside.y);
             if who.act != c::Act::Lie {
-                seen.elbows.stands(id.0, m.floor, m.wide * m.size, gives);
+                seen.elbows.stands(id.0, m.floor, r, most > 0.0);
             }
             m.swing *= (-8.0 * real).exp();
             let others_hand = who.driver == c::Driver::Hand && sim.keepers.iter().any(|k| k.magic.hand.contains(id));
@@ -305,7 +308,8 @@ pub fn follow(
         let mine = who.captive.map_or(who.keeper, |p| p.of) == game.me;
         let tile = who.tile();
         let open = sim.map.at(i32::from(tile.x), i32::from(tile.y)).is_some_and(|t| game.sees(t)) && seen.sight.sees(sim, tile);
-        m.shown = (m.held || mine || open) && rig.eyes != Some(*id);
+        // The town's map shows what the town believes, and it does not know them.
+        m.shown = (m.held || mine || open) && rig.eyes != Some(*id) && !town.0;
         let wish = if m.shown { Visibility::Inherited } else { Visibility::Hidden };
         if *visible != wish {
             *visible = wish;
@@ -362,6 +366,8 @@ fn skin(who: &c::Creature, now: f32, calm: bool, lit: bool) -> Skin {
     let flash = if who.body.hurt_at > 0 && since > -0.06 { (1.0 - since.max(0.0) / 0.2).max(0.0) } else { 0.0 };
     let grey = match who.captive {
         Some(p) if p.fate == c::Fate::Wither => (f32::from(p.done) / 1000.0 * 1.15).min(1.0),
+        // Beaten: the colours belong to those who still fight.
+        None if who.driver == c::Driver::Down => 0.9,
         _ => 0.0,
     };
     Skin {

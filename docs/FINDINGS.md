@@ -2,6 +2,19 @@
 
 Newest round first. `cargo match --level <l> --seed <n> --play --brief` shows the same. Lane match writes here; the lane named fixes it.
 
+## A look at the whole game (2026-12-23, 03:00)
+Four readers went through pictures and code of the build of midnight; 28 of their findings stood up to a second look and are mended.
+- Rules: armies break doors that stand in their way; no wages asked and no beds missed while a flag calls; masters teach for gold; a full gate
+  says so; the web nest holds; frost hurts. The balance after it is in `BALANCE.md`.
+- Screen: payday warns only when the gold is short; creatures go from the list into the hand; a raid ends with a word on how it went; rooms tell
+  their numbers; a click on the number of moldlings calls one more.
+- Look: foes have warm rings and red bars, friends never do; the beaten turn grey and lose their ring; an arrow marks who stands behind a near
+  wall; tops of walls are dark, so that rooms stand out; big creatures no longer stand in each other; the map of the town shows no creatures.
+- The fine stripes on walls of earth were not shadows: `grain_places` chose the side of the texture for each corner instead of each face.
+
+Seen in tests only, not yet by a person in the running game: dropping a creature from the list into a fight, and the sign for lessons on its card.
+Once in 1080 games a levyman stood still for 25 seconds (whisper, hard, slow player, seed 13). Not looked into.
+
 ## Everybody, one by one (20:00): `cargo test -p ug-sim --test everybody -- --nocapture`
 All 34 kinds with the attack data of their models: each fights, can be beaten and die, learns, uses each of its three blows from its level on
 with the effect it promises, gets well in the den, and starves to bones or is talked round and then fights for the keeper.

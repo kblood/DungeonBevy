@@ -42,7 +42,7 @@ use pool::Lamp;
 use shots::Flying;
 use stage::Effects;
 use ug_shape::Shape;
-use ug_view::{Eye, Game, Glow, Mode, Options, Rig, Show};
+use ug_view::{Eye, Game, Glow, Mode, Options, Rig, Show, TownView};
 
 pub struct EffectsPlugin;
 impl Plugin for EffectsPlugin {
@@ -204,6 +204,7 @@ fn shake(mut fx: ResMut<Effects>, mut rig: ResMut<Rig>) {
 /// Writes both meshes. The buffers change places with those of the meshes, so that nothing is made anew.
 fn paint(
     options: Res<Options>,
+    town: Res<TownView>,
     rig: Res<Rig>,
     eye: Single<&Transform, (With<Eye>, Without<Canvas>)>,
     mut fx: ResMut<Effects>,
@@ -224,11 +225,14 @@ fn paint(
     if let Some((page, _)) = parade.and_then(|p| p.0) {
         parade::stand(page, &fx.looks, &mut brush.ghost, brush.eye);
     }
-    for m in &fx.pool.marks {
-        marks::mark(m, now, brush);
-    }
-    for b in &fx.pool.bits {
-        draw::bit(b, brush);
+    // Dust and sparks of the dungeon do not lie on the map of the town. The paper of one who got out does: it is what is drawn there.
+    if !town.0 || fx.round.is_none() {
+        for m in &fx.pool.marks {
+            marks::mark(m, now, brush);
+        }
+        for b in &fx.pool.bits {
+            draw::bit(b, brush);
+        }
     }
     // Where the paper can be read: high in the picture and to the right, clear of the panels.
     let far = if rig.eyes.is_some() { 0.8 } else { (rig.far * 0.6).clamp(2.0, 6.0) };

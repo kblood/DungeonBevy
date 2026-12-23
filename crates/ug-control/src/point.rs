@@ -3,7 +3,7 @@
 use crate::{Input, camera::FOV, eyes_of, pick::Beam, solid, tools::Drag};
 use bevy::prelude::*;
 use ug_contract::{Creature, CreatureId, Driver, ThingId, ThingKind, Tile};
-use ug_view::{Bodies, Body, Eye, Game, Mode, Pointer, Screen, between, metres, middle, place};
+use ug_view::{Bodies, Body, Eye, Game, Mode, Pointer, Screen, TownView, between, metres, middle, place};
 
 /// Height of a creature in metres; the sheet knows it, else a guess by its width.
 pub(crate) fn height(game: &Game, c: &Creature) -> f32 {
@@ -20,6 +20,7 @@ pub(crate) fn point(
     figures: Query<&Transform, With<Body>>,
     eye: Query<(&Transform, &Projection), With<Eye>>,
     drag: Res<Drag>,
+    town: Res<TownView>,
     mut pointer: ResMut<Pointer>,
 ) {
     let on_panel = pointer.on_panel;
@@ -57,7 +58,8 @@ pub(crate) fn point(
     let far = at.distance(beam.from);
     // Workers dig close to the walls; whoever aims at the wall means the wall.
     let walls = diggable(&game, pointer.tile);
-    pointer.creature = creature(&game, &beam, far, &bodies, &figures, walls);
+    // On the map of the town nobody is drawn, so nobody can be grabbed there either.
+    pointer.creature = if town.0 { None } else { creature(&game, &beam, far, &bodies, &figures, walls) };
     if let Some(t) = pointer.tile
         && !solid(&game, t)
     {

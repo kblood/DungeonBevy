@@ -82,8 +82,8 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("paper", "Show the paper", "Vis papiret"),
     (
         "help.1",
-        "Draw over earth and gold with the left button. Moldlings dig it out and claim the floor for you.",
-        "Træk hen over jord og guld med venstre knap. Muldlingerne graver det ud og gør gulvet til dit.",
+        "Draw over earth and gold with the left button. Moldlings dig it out. Click their number for more.",
+        "Træk hen over jord og guld med venstre knap. Muldlingerne graver. Klik på deres tal for flere.",
     ),
     (
         "help.2",
