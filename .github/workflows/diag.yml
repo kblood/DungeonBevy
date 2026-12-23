@@ -1,0 +1,21 @@
+name: diag
+on: { push: { branches: ["diag/**"] } }
+permissions: { contents: read }
+jobs:
+  tune:
+    strategy: { fail-fast: false, matrix: { set: ["cellar", "cellar_easy", "cellar_hard", "meadow", "meadow_easy", "meadow_hard", "whisper", "whisper_easy", "whisper_hard", "bones", "bones_easy", "bones_hard", "neighbours", "neighbours_easy", "neighbours_hard", "siege", "siege_easy", "siege_hard"] } }
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: games, save-if: "false" }
+      - run: cargo build --release --locked -p ug-sim --bin match
+      - name: Play
+        run: |
+          mkdir -p out; export L=${{ matrix.set }}; export K=$(echo $L | tr _ :)
+          for g in slow fair good; do for s in $(seq 1 20); do echo "$g $s"; done; done \
+            | xargs -P 4 -L 1 sh -c 'timeout 200 ./target/release/match --level $K --grade $0 --seed $1 --minutes 75 --play > out/$L-$0-$1.json 2> out/$L-$0-$1.err || echo "$K $0 $1 exit $?"'
+          cat out/*.err | sort | uniq -c | head -40; echo "name=$(echo ${{ matrix.set }} | tr ' ' '-')" >> $GITHUB_ENV
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: "tune-${{ env.name }}", path: out }
