@@ -32,7 +32,7 @@ pub use table::{Frame, Notice, Phase, Stats, Table};
 pub use words::{Room, Seat, Who, Why, Wish};
 
 /// Counts up when the words or their meaning change. Other numbers are refused at the door.
-pub const PROTOCOL: u32 = 2;
+pub const PROTOCOL: u32 = 3;
 /// Ticks in a bundle: 100 ms at normal speed.
 pub const TURN: u32 = 2;
 /// The host's port when nobody says another.

@@ -222,7 +222,7 @@ fn ask(w: &mut World, rules: &Rules, id: CreatureId, out: &mut Vec<Event>) {
             // Not `asked`: whoever takes lessons still eats, sleeps, fetches its wage and hears the alarm.
             RoomKind::DrillYard if kind.train > 0 && c.level < base.master_cap => {
                 tells = Some(if w.state(c.keeper).stock.gold < doing::LESSON_GOLD {
-                    Event::Refused(c.keeper, Why::NoGold)
+                    Event::Refused(c.keeper, ANYBODY, Why::NoGold)
                 } else {
                     lessons = c.level + 1;
                     Event::Alarm(c.keeper, c.tile(), News::Lessons)

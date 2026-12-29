@@ -19,6 +19,11 @@ const STAIRS: Tile = Tile::new(30, 30);
 pub fn turned(t: Tile, k: usize) -> Tile {
     (0..k % 4).fold(t, |t, _| Tile::new(SIDE - 1 - t.y, t.x))
 }
+/// The quarter of keeper `k` in this land. The number of the land says who sits where: what little a corner is worth more than
+/// another goes round among the chairs. Another part of the number says whom the first wave is for (see `fall::whom`).
+pub fn quarter(seed: u64, k: Keeper) -> usize {
+    usize::from(k.0) + (seed / 4 % 4) as usize
+}
 pub fn ember(k: usize) -> Tile {
     turned(EMBER, k)
 }
@@ -61,13 +66,13 @@ pub fn land(seed: u64, rules: &Rules) -> Brush<'_> {
 
 /// The Ember of one corner and the seams that shine through to it.
 pub fn dungeon(b: &mut Brush, k: Keeper) {
-    let core = ember(usize::from(k.0));
+    let core = ember(quarter(b.w.seed, k));
     b.base(k, core);
     b.shine(k, core, 90);
 }
 
 /// The gate of one corner, which the keeper knows of from the start: it is what he digs for first.
 pub fn gates(b: &mut Brush, k: Keeper, known_to: Keeper) {
-    b.gate(gate(usize::from(k.0)), known_to);
+    b.gate(gate(quarter(b.w.seed, k)), known_to);
 }
 

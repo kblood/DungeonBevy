@@ -44,9 +44,9 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
 
 /// What players want to strike with while they look through a creature's eyes; `ug-magic` keeps the wish for as long as the key is held.
 fn wishes(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
-    for nr in 0..w.keepers.len() {
-        let magic = &w.keepers[nr].magic;
-        if let (Some(id), Some(slot)) = (magic.eyes, magic.steer.strike)
+    let wishes = |k: &KeeperState| (0..k.magic.persons()).map(|p| (k.magic.eyes_of(p), k.magic.steer_of(p).strike)).collect::<Vec<_>>();
+    for wish in w.keepers.iter().flat_map(wishes).collect::<Vec<_>>() {
+        if let (Some(id), Some(slot)) = wish
             && w.creatures.get(id).is_some_and(|c| c.driver == Driver::Player)
         {
             strike(w, rules, id, slot, out);

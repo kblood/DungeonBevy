@@ -11,7 +11,7 @@ use std::{
     collections::{BTreeMap, VecDeque},
     time::Duration,
 };
-use ug_contract::{Event, Keeper, Order, Rules, World};
+use ug_contract::{Event, Keeper, Order, Pos, Rules, World};
 
 /// What one tick counts on the clock: microseconds times ticks a second.
 pub(crate) const TICK: u64 = 1_000_000;
@@ -45,6 +45,8 @@ pub(crate) struct Far {
     /// Orders that have come and are in no bundle yet, and the number of the next one.
     pub pending: Vec<Order>,
     pub next_order: u32,
+    /// Where its hand is.
+    pub hand: Option<Pos>,
     /// It has all bundles before this turn; `u32::MAX` while its world is not sent.
     pub confirmed: u32,
     /// The world is to be sent; `true` as a repair.
@@ -77,6 +79,7 @@ impl Far {
             bad: 0,
             pending: Vec::new(),
             next_order: 0,
+            hand: None,
             confirmed: 0,
             needs_world: None,
             fetching: None,
@@ -110,7 +113,9 @@ pub(crate) struct Held {
     pub away: Option<Duration>,
     /// They said goodbye: no waiting.
     pub bye: bool,
-    /// The computer has been told to look after it.
+    /// What this person held has been let go.
+    pub let_go: bool,
+    /// Of a chair: the computer has been told to look after the dungeon.
     pub machine: bool,
 }
 
@@ -130,7 +135,8 @@ pub(crate) struct Host {
     pub game: u32,
     pub history: VecDeque<Bundle>,
     /// Orders the host gives for dungeons whose people are away.
-    pub house: Vec<(Keeper, Order)>,
+    pub house: Vec<(Keeper, u8, Order)>,
+    hand: Option<Pos>,
     pub prints: VecDeque<(u32, u64, bool)>,
     /// Since when the game is over, at which tick, and the print of that.
     pub ending: Option<(Duration, u32, u64)>,
@@ -175,6 +181,7 @@ impl Host {
             game: 0,
             history: VecDeque::new(),
             house: Vec::new(),
+            hand: None,
             prints: VecDeque::new(),
             ending: None,
             saved: world,
@@ -304,7 +311,7 @@ impl Host {
         };
         match word {
             Word::Orders(o) => self.orders(peer, o, world),
-            Word::Wish(wish) => self.guest_wish(peer, seat, wish),
+            Word::Wish(wish) => self.guest_wish(seat, wish),
             Word::Print { tick, print, over: true, .. } => {
                 if tick >= far.checked_from {
                     far.ended = Some((tick, print));
@@ -349,6 +356,7 @@ impl Host {
                 far.wants_world(false);
             }
         }
+        far.hand = o.hand;
         far.tick = far.tick.max(o.tick.min(world.tick));
         if far.fetching.is_some_and(|t| far.tick >= t) {
             far.fetching = None;
@@ -421,28 +429,57 @@ impl Host {
         }
     }
 
-    /// The computer for the dungeons of those who are away, and theirs again when they are back.
+    /// Whoever is away for long lets go of what they held. Once nobody of a dungeon is left the computer has it, until one is back.
     fn take_over(&mut self, now: Duration, world: &World) {
+        let gone = |i: usize, s: &Seat, held: &Held| {
+            let away = held.bye || held.away.is_some_and(|at| now.saturating_sub(at) >= ABSENT);
+            matches!(s.who, Who::Person { here: false, .. }) && i != self.seat && away
+        };
+        let here = |s: &Seat| matches!(s.who, Who::Person { here: true, .. });
         for (i, s) in self.room.seats.iter().enumerate() {
-            let Who::Person { here, .. } = s.who else { continue };
             let held = &mut self.held[i];
-            let gone = !here && i != self.seat && (held.bye || held.away.is_some_and(|at| now.saturating_sub(at) >= ABSENT));
-            let k = s.keeper;
-            if gone && !held.machine {
-                let at = world.core(k).unwrap_or_default();
-                let leave = [Order::Release, Order::Drop { at, all: true }, Order::Flag { at: None }, Order::Computer { on: true }];
-                self.house.extend(leave.map(|o| (k, o)));
-                held.machine = true;
-            } else if here && held.machine {
+            if gone(i, s, held) && !held.let_go {
+                self.house.extend(ug_level::let_go(world, s.keeper).map(|o| (s.keeper, s.person, o)));
+                held.let_go = true;
+            } else if here(s) && held.let_go {
                 // Still waiting here: they never left as far as the world knows.
-                let before = self.house.len();
-                self.house.retain(|o| o.0 != k);
-                if self.house.len() == before {
-                    self.house.push((k, Order::Computer { on: false }));
-                }
-                held.machine = false;
+                self.house.retain(|o| (o.0, o.1) != (s.keeper, s.person) || !matches!(o.2, Order::Release | Order::Drop { .. }));
+                held.let_go = false;
             }
         }
+        for (i, chair) in self.room.chairs().iter().enumerate() {
+            let k = chair.keeper;
+            let people = || self.room.seats.iter().enumerate().filter(|p| p.1.keeper == k && matches!(p.1.who, Who::Person { .. }));
+            let nobody = people().count() > 0 && people().all(|(i, s)| gone(i, s, &self.held[i]));
+            let back = people().any(|p| here(p.1));
+            if nobody && !self.held[i].machine {
+                self.house.extend([Order::Flag { at: None }, Order::Computer { on: true }].map(|o| (k, 0, o)));
+                self.held[i].machine = true;
+            } else if back && self.held[i].machine {
+                let before = self.house.len();
+                self.house.retain(|o| o.0 != k || !matches!(o.2, Order::Flag { .. } | Order::Computer { .. }));
+                if self.house.len() == before {
+                    self.house.push((k, 0, Order::Computer { on: false }));
+                }
+                self.held[i].machine = false;
+            }
+        }
+    }
+
+    pub(crate) fn point(&mut self, at: Option<Pos>) {
+        self.hand = at;
+    }
+    pub(crate) fn beside(&self) -> Option<Pos> {
+        self.hand_beside(self.seat)
+    }
+    /// The hand of the other person in the dungeon of this seat.
+    pub(crate) fn hand_beside(&self, seat: usize) -> Option<Pos> {
+        let keeper = self.room.seats.get(seat)?.keeper;
+        let other = self.room.seats.iter().enumerate().position(|(i, s)| i != seat && s.keeper == keeper)?;
+        if other == self.seat {
+            return self.hand;
+        }
+        self.peers.values().find(|f| f.seat == Some(other))?.hand
     }
 
     pub(crate) fn order(&mut self, order: Order) {

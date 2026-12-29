@@ -100,12 +100,15 @@ impl Company {
         Company::open(weather).with_guest()
     }
     fn with_guest(self) -> Company {
+        self.with_guest_in(1)
+    }
+    fn with_guest_in(self, seat: usize) -> Company {
         let mut c = self;
         let guest = c.guest("guest", 1);
         c.guests.push(guest);
         c.until("a seat", |c| c.guests[0].table.seat().is_some());
         c.guests[0].table.wish(Wish::Ready(true));
-        c.until("ready", |c| matches!(c.host.table.room().unwrap().seats[1].who, Who::Person { ready: true, .. }));
+        c.until("ready", |c| matches!(c.host.table.room().unwrap().seats[seat].who, Who::Person { ready: true, .. }));
         c.host.table.wish(Wish::Begin);
         c.until("the game", |c| c.guests[0].table.phase() == Phase::Playing);
         c
@@ -458,7 +461,7 @@ fn a_land_with_no_chair_for_somebody_is_not_chosen() {
     // A third chair with somebody in it: no land of two has a chair for them.
     let mut room = Room::new("duel", 5, "host");
     let difficulty = room.difficulty;
-    room.seats.push(Seat { keeper: Keeper(2), side: 2, who: Who::Person { name: "away".into(), ready: true, here: false, ping: 0 } });
+    room.seats.push(Seat { keeper: Keeper(2), person: 0, side: 2, who: Who::Person { name: "away".into(), ready: true, here: false, ping: 0 } });
     let (hub, link) = Hub::open(13);
     let mut c = Company::open(weather(10, 0, 0.0));
     c.hub = hub;
@@ -519,4 +522,75 @@ fn noise_is_not_a_word() {
     c.guests.push(guest);
     c.until("a seat", |c| c.guests[0].table.seat().is_some());
     assert_eq!(c.host.table.phase(), Phase::Waiting);
+}
+
+/// The host and a guest in one dungeon of the duel, the other one the computer's.
+fn two_in_one() -> Company {
+    let mut c = Company::open(weather(10, 0, 0.0));
+    c.host.table.wish(Wish::Chair { seat: 1, who: Who::Computer(300), side: 1 });
+    c.host.table.wish(Wish::Second { keeper: Keeper(0), on: true });
+    c.run(100);
+    c.with_guest_in(2)
+}
+
+#[test]
+fn two_people_share_a_dungeon_and_the_computer_has_it_only_without_both() {
+    let mut c = two_in_one();
+    assert_eq!((c.guests[0].table.me(), c.guests[0].table.person()), (Some(Keeper(0)), Some(1)));
+    assert_eq!((c.host.table.me(), c.host.table.person()), (Some(Keeper(0)), Some(0)));
+    c.run(20_000);
+    c.agree();
+    // Each of them holds somebody; one sees where the other one's hand is.
+    let workers = |c: &Company| {
+        let ours = c.host.world.creatures.iter().filter(|(_, x)| x.keeper == Keeper(0) && x.about());
+        ours.map(|x| x.0).collect::<Vec<_>>()
+    };
+    let who = workers(&c);
+    (c.host.player, c.guests[0].player) = (None, None);
+    c.host.table.order(Order::PickUp { creature: who[0] });
+    c.guests[0].table.order(Order::PickUp { creature: who[1] });
+    let at = who.iter().find_map(|id| Some(c.host.world.creatures.get(*id)?.walk.at));
+    c.guests[0].table.point(at);
+    c.at_once("a second hand", |c| c.host.world.keepers[0].magic.hand_of(1).contains(&who[1]));
+    c.run(500);
+    assert_eq!((c.host.table.beside(), c.guests[0].table.beside()), (at, None));
+    // The guest goes: the dungeon stays the host's, and what the guest held falls.
+    c.guests[0].table.leave();
+    c.run(3000);
+    c.guests.clear();
+    assert!(c.host.world.keepers[0].magic.hand_of(1).is_empty());
+    assert!(c.host.world.keepers[0].computer.is_none() && !c.host.handed.contains(&(Keeper(0), true)));
+}
+
+#[test]
+fn a_second_seat_is_only_beside_a_person() {
+    let mut c = Company::open(weather(10, 0, 0.0));
+    // Nobody sits in the other chair: there is nobody to help.
+    c.host.table.wish(Wish::Second { keeper: Keeper(1), on: true });
+    c.run(100);
+    assert_eq!(c.host.table.room().unwrap().seats.len(), 2);
+    let (a, b) = (c.guest("a", 1), c.guest("b", 2));
+    c.guests.push(a);
+    c.until("the first seat", |c| c.guests[0].table.seat() == Some(1));
+    c.host.table.wish(Wish::Second { keeper: Keeper(0), on: true });
+    c.host.table.wish(Wish::Second { keeper: Keeper(1), on: true });
+    c.run(500);
+    c.guests.push(b);
+    c.until("a second seat", |c| c.guests[1].table.seat() == Some(2));
+    c.guests[1].table.wish(Wish::Sit(3));
+    c.until("the other second seat", |c| c.guests[1].table.me() == Some(Keeper(1)) && c.guests[1].table.person() == Some(1));
+    // The first seat of the row goes away and everybody keeps theirs; then the chair is empty and the helper moves up.
+    c.host.table.wish(Wish::Second { keeper: Keeper(0), on: false });
+    c.until("a shorter row", |c| c.guests[1].table.seat() == Some(2) && c.guests[1].table.room().unwrap().seats.len() == 3);
+    assert_eq!((c.guests[1].table.me(), c.guests[1].table.person()), (Some(Keeper(1)), Some(1)));
+    c.guests[0].table.leave();
+    c.run(200);
+    c.guests.remove(0);
+    c.until("the chair", |c| c.guests[0].table.person() == Some(0) && c.guests[0].table.me() == Some(Keeper(1)));
+    // Another land: the second seats stay behind the chairs.
+    let difficulty = c.host.table.room().unwrap().difficulty;
+    c.host.table.wish(Wish::Setting { land: "corners".into(), seed: 5, difficulty, raids: true, goal: ug_level::GOAL });
+    c.until("four chairs", |c| c.guests[0].table.room().unwrap().seats.len() == 5);
+    let room = c.guests[0].table.room().unwrap();
+    assert_eq!((room.chairs().len(), room.seats[4].keeper, room.seats[4].person), (4, Keeper(1), 1));
 }

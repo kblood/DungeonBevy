@@ -3,10 +3,10 @@
 
 use crate::PROTOCOL;
 use serde::{Deserialize, Serialize};
-use ug_contract::{Difficulty, Keeper, Order};
+use ug_contract::{Difficulty, Keeper, Order, PERSONS, Pos};
 use ug_level::Setup;
 
-/// Up to four people. Eight could sit here once two may share a dungeon.
+/// Four dungeons with [`PERSONS`] people in each.
 pub const SEATS: usize = 8;
 /// Longer names are cut.
 pub const NAME: usize = 24;
@@ -70,6 +70,8 @@ pub struct Orders {
     pub next_turn: u32,
     /// And has carried out so many ticks: how far behind it is.
     pub tick: u32,
+    /// Where this person's hand is over the land, for the other one in the dungeon to see. It is no order and changes nothing.
+    pub hand: Option<Pos>,
 }
 /// The bundles a guest has not confirmed yet, the oldest first, as many as fit.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
@@ -79,12 +81,15 @@ pub struct Bundles {
     pub bundles: Vec<Bundle>,
     /// The host has all orders of this guest before this number.
     pub next_order: u32,
+    /// Where the hand of the other person in this guest's dungeon is.
+    pub hand: Option<Pos>,
 }
 /// Turn `n` is the ticks from `n * TURN + 1` on. Orders are carried out in the first of them, in this sequence.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Bundle {
     pub turn: u32,
-    pub orders: Vec<(Keeper, Order)>,
+    /// The dungeon, which of its people, and the order.
+    pub orders: Vec<(Keeper, u8, Order)>,
 }
 
 /// Why somebody may not come in, or had to go. The menu has a text for each: `net.why.<name in small letters>`.
@@ -136,8 +141,11 @@ pub enum Wish {
     Begin,
     /// Everybody back to the table.
     End,
-    /// Before the game: the side of my own chair. Other persons' ready marks go off.
+    /// Before the game: the side of my own dungeon. Other persons' ready marks go off.
     Side(u8),
+    /// Only the host's own, before the game: a seat for a second person in the dungeon of this chair (`on`), or none; who sits
+    /// there has to go. Only a chair with a person in it can have one.
+    Second { keeper: Keeper, on: bool },
 }
 /// The table before and during the game, as everybody sees it. Only the host changes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,6 +156,7 @@ pub struct Room {
     pub raids: bool,
     /// See [`Setup::goal`].
     pub goal: u16,
+    /// First the chairs of the land, one for each dungeon in its order, then the seats of second persons.
     pub seats: Vec<Seat>,
     pub playing: bool,
     /// Who has stopped time (place in `seats`).
@@ -165,7 +174,9 @@ pub struct Room {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Seat {
     pub keeper: Keeper,
-    /// Equal numbers are friends.
+    /// Which of the people of that dungeon: 0 in its chair, 1 for whoever helps there.
+    pub person: u8,
+    /// Equal numbers are friends. The same for all people of a dungeon.
     pub side: u8,
     pub who: Who,
 }
@@ -188,7 +199,7 @@ impl Room {
     pub fn new(land: &str, seed: u64, name: &str) -> Room {
         let land = ug_level::lands().iter().find(|l| l.key == land).unwrap_or(&ug_level::lands()[0]);
         let me = Who::Person { name: name.chars().take(NAME).collect(), ready: true, here: true, ping: 0 };
-        let seat = |k: u8| Seat { keeper: Keeper(k), side: k, who: if k == 0 { me.clone() } else { Who::Open } };
+        let seat = |k: u8| Seat { keeper: Keeper(k), person: 0, side: k, who: if k == 0 { me.clone() } else { Who::Open } };
         Room {
             land: land.key.into(),
             seed,
@@ -204,6 +215,20 @@ impl Room {
             saved: false,
             stranded: false,
         }
+    }
+    /// The chairs of the land: one for each dungeon.
+    pub fn chairs(&self) -> &[Seat] {
+        let n = self.seats.iter().position(|s| s.person > 0).unwrap_or(self.seats.len());
+        &self.seats[..n]
+    }
+    /// The seat of this person of this dungeon.
+    pub fn seat_of(&self, keeper: Keeper, person: u8) -> Option<usize> {
+        self.seats.iter().position(|s| (s.keeper, s.person) == (keeper, person))
+    }
+    /// Whether a second person may be asked into this dungeon: a person has its chair, and there is no such seat yet.
+    pub fn takes_second(&self, keeper: Keeper) -> bool {
+        let chair = self.seat_of(keeper, 0).map(|i| &self.seats[i].who);
+        matches!(chair, Some(Who::Person { .. })) && self.seat_of(keeper, PERSONS - 1).is_none() && self.seats.len() < SEATS
     }
     /// What the world is made of when the game begins.
     pub fn setup(&self) -> Setup {
@@ -221,7 +246,7 @@ impl Room {
             difficulty: self.difficulty,
             raids: self.raids,
             goal: self.goal,
-            chairs: self.seats.iter().filter_map(chair).collect(),
+            chairs: self.chairs().iter().filter_map(chair).collect(),
         }
     }
 }

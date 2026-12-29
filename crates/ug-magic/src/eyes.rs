@@ -1,6 +1,6 @@
 //! Looking through a creature's eyes: the player's directions move it, step by step, along the walls.
 
-use crate::forget;
+use crate::{for_each_grip, forget};
 use ug_contract::*;
 
 /// Half the width with which a steered creature feels for walls, at most: a big one must still get through a door.
@@ -8,9 +8,21 @@ const FEELER: i32 = 300;
 
 /// A tap that began and ended in one tick was a wish for that tick only.
 pub fn begin(w: &mut World) {
-    for state in w.keepers.iter_mut().filter(|s| s.magic.tapped) {
-        state.magic.tapped = false;
-        state.magic.steer.strike = None;
+    for_each_grip(w, |w, by| {
+        let magic = &mut w.keeper(by).magic;
+        if std::mem::take(&mut magic.tapped) {
+            magic.steer.strike = None;
+        }
+    });
+}
+
+/// Whoever of this dungeon looks through that creature lets it go.
+pub fn let_go_of(w: &mut World, rules: &Rules, by: Keeper, id: CreatureId) {
+    // Also while the grips are changed about for an order: it is the one with this creature that is released, wherever it lies.
+    if let Some(slot) = w.state(by).magic.looks(id) {
+        w.keeper(by).magic.swap(slot);
+        release(w, rules, by);
+        w.keeper(by).magic.swap(slot);
     }
 }
 
@@ -60,30 +72,30 @@ pub fn steer(w: &mut World, by: Keeper, mut steer: Steer) {
 
 /// Once a tick, after the orders.
 pub fn go(w: &mut World, rules: &Rules) {
-    for nr in 0..w.keepers.len() {
-        let Some(id) = w.keepers[nr].magic.eyes else { continue };
-        let by = Keeper(nr as u8);
-        if !w.creatures.get(id).is_some_and(|c| !c.gone && c.driver == Driver::Player && c.keeper == by) {
-            release(w, rules, by);
-            continue;
-        }
-        let (steer, tick) = (w.keepers[nr].magic.steer, w.tick);
-        let Some(c) = w.creatures.get_mut(id) else { continue };
-        c.walk.goal = None;
-        let step = if c.fight.blow.is_some() { (0, 0) } else { pace(&w.map, rules, c, steer.go) };
-        let held = c.body.has(Status::Stun);
-        let turn = if steer.look == (0, 0) { steer.go } else { steer.look };
-        if turn != (0, 0) && !held {
-            c.walk.look = Pos { x: turn.0.into(), y: turn.1.into() };
-        }
-        let from = c.walk.at;
-        c.walk.was = from;
-        let who = c.traveller(rules);
-        let feeler = rules.kind(c.kind).radius.min(FEELER);
-        c.walk.at = slide(&w.map, who, feeler, from, step);
-        if c.fight.blow.is_none() {
-            c.does(if c.walk.at == from { Act::Stand } else { Act::Go }, tick);
-        }
+    for_each_grip(w, |w, by| walk(w, rules, by));
+}
+fn walk(w: &mut World, rules: &Rules, by: Keeper) {
+    let Some(id) = w.state(by).magic.eyes else { return };
+    if !w.creatures.get(id).is_some_and(|c| !c.gone && c.driver == Driver::Player && c.keeper == by) {
+        release(w, rules, by);
+        return;
+    }
+    let (steer, tick) = (w.state(by).magic.steer, w.tick);
+    let Some(c) = w.creatures.get_mut(id) else { return };
+    c.walk.goal = None;
+    let step = if c.fight.blow.is_some() { (0, 0) } else { pace(&w.map, rules, c, steer.go) };
+    let held = c.body.has(Status::Stun);
+    let turn = if steer.look == (0, 0) { steer.go } else { steer.look };
+    if turn != (0, 0) && !held {
+        c.walk.look = Pos { x: turn.0.into(), y: turn.1.into() };
+    }
+    let from = c.walk.at;
+    c.walk.was = from;
+    let who = c.traveller(rules);
+    let feeler = rules.kind(c.kind).radius.min(FEELER);
+    c.walk.at = slide(&w.map, who, feeler, from, step);
+    if c.fight.blow.is_none() {
+        c.does(if c.walk.at == from { Act::Stand } else { Act::Go }, tick);
     }
 }
 

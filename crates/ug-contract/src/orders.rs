@@ -98,7 +98,17 @@ pub struct Command {
     /// Carried out in this tick.
     pub tick: u32,
     pub by: Keeper,
+    /// Which of the people of that dungeon, 0 to [`PERSONS`] - 1. Their hands and eyes are their own, all else is shared.
+    #[serde(default, skip_serializing_if = "first")]
+    pub person: u8,
     pub order: Order,
+}
+/// People in one dungeon, at most.
+pub const PERSONS: u8 = 2;
+/// In [`Event::Refused`]: nobody asked for it, all people of the dungeon hear of it.
+pub const ANYBODY: u8 = u8::MAX;
+fn first(person: &u8) -> bool {
+    *person == 0
 }
 
 // ---- asks: from system to system. Vectors are emptied by the crate that answers, with `std::mem::take`. ------------------------
@@ -272,7 +282,8 @@ pub enum Event {
     Payday(Keeper, u32, u32),
     GoldBanked(Keeper, u16, Tile),
     Learned(Keeper, Goods),
-    Refused(Keeper, Why),
+    /// The keeper, and which of their people asked for it; [`ANYBODY`] when nobody did.
+    Refused(Keeper, u8, Why),
     Alarm(Keeper, Tile, News),
     /// A hero got out: so many tiles of your dungeon are on the town's map now.
     Escaped(CreatureId, u16),

@@ -1,6 +1,6 @@
 //! Picking up, holding, dropping and scolding.
 
-use crate::{eyes, forget, sees};
+use crate::{eyes, for_each_grip, forget, sees};
 use ug_contract::*;
 
 /// Held longer than this it complains, and again after the same time.
@@ -43,9 +43,7 @@ pub fn may_drop(w: &World, by: Keeper, at: Tile) -> bool {
 
 pub fn pick_up(w: &mut World, rules: &Rules, by: Keeper, id: CreatureId, out: &mut Vec<Event>) -> Result<(), Why> {
     may_pick(w, rules, by, id)?;
-    if w.state(by).magic.eyes == Some(id) {
-        eyes::release(w, rules, by);
-    }
+    eyes::let_go_of(w, rules, by, id);
     // Whoever was dragging it has empty hands now.
     for (_, c) in w.creatures.iter_mut().filter(|(_, c)| c.work.drags == Some(id)) {
         (c.work.drags, c.work.task) = (None, None);
@@ -183,45 +181,45 @@ pub fn scold(w: &mut World, by: Keeper, id: CreatureId, out: &mut Vec<Event>) ->
 
 /// Once a tick: whoever hangs in a hand complains, and whoever falls lands.
 pub fn keep(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
-    let tick = w.tick;
-    for nr in 0..w.keepers.len() {
-        let by = Keeper(nr as u8);
-        if w.keepers[nr].magic.hand.is_empty() && w.keepers[nr].magic.falling.is_empty() {
-            continue;
-        }
-        let hangs = |w: &World, id| w.creatures.get(id).is_some_and(|c| !c.gone && c.driver == Driver::Hand);
-        let mut hand = std::mem::take(&mut w.keepers[nr].magic.hand);
-        hand.retain(|id| hangs(w, *id));
-        // A keeper who is out holds nobody, and the hand does not keep the beaten alive.
-        let slips: Vec<CreatureId> = hand
-            .iter()
-            .copied()
-            .filter(|id| !w.keepers[nr].plays || w.creatures.get(*id).is_some_and(|c| c.body.health <= 0 && c.body.dies_at <= tick))
-            .collect();
-        hand.retain(|id| !slips.contains(id));
-        let mut held = std::mem::take(&mut w.keepers[nr].magic.held);
-        held.retain(|h| hand.contains(&h.0));
-        for (id, next) in &mut held {
-            if *next <= tick {
-                *next = tick + PATIENCE;
-                if w.creatures.get(*id).is_some_and(|c| c.captive.is_none() && c.body.health > 0) {
-                    w.asks.mood.push((*id, Mood::HeldLong));
-                }
+    for_each_grip(w, |w, by| hold(w, rules, by, out));
+}
+fn hold(w: &mut World, rules: &Rules, by: Keeper, out: &mut Vec<Event>) {
+    let (tick, nr) = (w.tick, usize::from(by.0));
+    if w.keepers[nr].magic.hand.is_empty() && w.keepers[nr].magic.falling.is_empty() {
+        return;
+    }
+    let hangs = |w: &World, id| w.creatures.get(id).is_some_and(|c| !c.gone && c.driver == Driver::Hand);
+    let mut hand = std::mem::take(&mut w.keepers[nr].magic.hand);
+    hand.retain(|id| hangs(w, *id));
+    // A keeper who is out holds nobody, and the hand does not keep the beaten alive.
+    let slips: Vec<CreatureId> = hand
+        .iter()
+        .copied()
+        .filter(|id| !w.keepers[nr].plays || w.creatures.get(*id).is_some_and(|c| c.body.health <= 0 && c.body.dies_at <= tick))
+        .collect();
+    hand.retain(|id| !slips.contains(id));
+    let mut held = std::mem::take(&mut w.keepers[nr].magic.held);
+    held.retain(|h| hand.contains(&h.0));
+    for (id, next) in &mut held {
+        if *next <= tick {
+            *next = tick + PATIENCE;
+            if w.creatures.get(*id).is_some_and(|c| c.captive.is_none() && c.body.health > 0) {
+                w.asks.mood.push((*id, Mood::HeldLong));
             }
         }
-        (w.keepers[nr].magic.hand, w.keepers[nr].magic.held) = (hand, held);
-        for id in slips {
-            let at = w.creatures.get(id).map(Creature::tile).unwrap_or_default();
-            let_go(w, by, id, at, 0);
-        }
-        let mut falling = std::mem::take(&mut w.keepers[nr].magic.falling);
-        falling.retain(|f| hangs(w, f.who));
-        for f in falling.iter().filter(|f| f.lands <= tick) {
-            land(w, rules, by, f.who, out);
-        }
-        falling.retain(|f| f.lands > tick);
-        w.keepers[nr].magic.falling = falling;
     }
+    (w.keepers[nr].magic.hand, w.keepers[nr].magic.held) = (hand, held);
+    for id in slips {
+        let at = w.creatures.get(id).map(Creature::tile).unwrap_or_default();
+        let_go(w, by, id, at, 0);
+    }
+    let mut falling = std::mem::take(&mut w.keepers[nr].magic.falling);
+    falling.retain(|f| hangs(w, f.who));
+    for f in falling.iter().filter(|f| f.lands <= tick) {
+        land(w, rules, by, f.who, out);
+    }
+    falling.retain(|f| f.lands > tick);
+    w.keepers[nr].magic.falling = falling;
 }
 
 fn land(w: &mut World, rules: &Rules, by: Keeper, id: CreatureId, out: &mut Vec<Event>) {

@@ -116,9 +116,13 @@ impl World {
     pub fn orders(&self) -> Vec<(Keeper, Order)> {
         self.queue.iter().filter(|c| c.tick == self.tick).map(|c| (c.by, c.order)).collect()
     }
+    /// The same, with the person of the dungeon who gave each: for hands, eyes and refusals.
+    pub fn signed(&self) -> Vec<(Keeper, u8, Order)> {
+        self.queue.iter().filter(|c| c.tick == self.tick).map(|c| (c.by, c.person, c.order)).collect()
+    }
     /// For the computer keeper: the same way in as for a player.
     pub fn send(&mut self, by: Keeper, order: Order) {
-        self.queue.push(Command { tick: self.tick + 1, by, order });
+        self.queue.push(Command { tick: self.tick + 1, by, person: 0, order });
     }
     pub fn keeper(&mut self, k: Keeper) -> &mut KeeperState {
         &mut self.keepers[usize::from(k.0)]

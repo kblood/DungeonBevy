@@ -20,12 +20,15 @@ pub fn hand_over(w: &mut World) {
             w.keeper(by).computer = Some(Rival { skill: SKILL, ..Rival::default() });
             // It knows nothing of what the person held on to: eyes and hand are let go.
             unlock(w, by);
-            if w.state(by).magic.eyes.is_some() {
-                at_once(w, by, Order::Release);
-            }
-            let holds = !w.state(by).magic.hand.is_empty() || w.state(by).magic.hand_gold > 0;
-            if let Some(at) = w.core(by).filter(|_| holds) {
-                at_once(w, by, Order::Drop { at, all: true });
+            for person in 0..w.state(by).magic.persons() {
+                let magic = &w.state(by).magic;
+                let (looks, holds) = (magic.eyes_of(person).is_some(), !magic.hand_of(person).is_empty() || magic.gold_of(person) > 0);
+                if looks {
+                    w.queue.push(Command { tick: w.tick, by, person, order: Order::Release });
+                }
+                if let Some(at) = w.core(by).filter(|_| holds) {
+                    w.queue.push(Command { tick: w.tick, by, person, order: Order::Drop { at, all: true } });
+                }
             }
         } else if w.keeper(by).computer.take().is_some() {
             // Its march is not the person's. Unasked: one it ordered in the last tick is still in the queue, ahead of this.
@@ -47,7 +50,7 @@ fn unlock(w: &mut World, by: Keeper) {
 }
 /// For the systems after this one, in this very tick.
 fn at_once(w: &mut World, by: Keeper, order: Order) {
-    w.queue.push(Command { tick: w.tick, by, order });
+    w.queue.push(Command { tick: w.tick, by, person: 0, order });
 }
 
 /// Writes down who fell in this tick; `Some` when that ends the game.
@@ -58,8 +61,9 @@ fn at_once(w: &mut World, by: Keeper, order: Order) {
 pub fn fallen(w: &mut World, rules: &Rules, out: &mut Vec<Event>) -> Option<Keeper> {
     let playing_before = dungeons_standing(w);
     let mut gave_up = Keepers::default();
-    for (by, order) in w.orders() {
-        if order == Order::GiveUp && by < HEROES {
+    // Only the first person of a dungeon can give it up: the other one is a guest there.
+    for (by, person, order) in w.signed() {
+        if order == Order::GiveUp && by < HEROES && person == 0 {
             gave_up.set(by, true);
         }
     }
@@ -120,6 +124,7 @@ fn abandon(w: &mut World, rules: &Rules, k: Keeper) {
     magic.hand_gold = 0;
     magic.eyes = None;
     magic.flag = None;
+    magic.more.clear();
     let ids: Vec<CreatureId> =
         w.creatures.iter().filter(|(_, c)| !c.gone && (c.keeper == k || c.captive.is_some_and(|p| p.of == k))).map(|(id, _)| id).collect();
     // Whoever is in a fight with one of them lets go: a foe that is no foe any more would be stared at for ever.
@@ -189,6 +194,11 @@ pub fn silence(w: &mut World) {
 /// waves everybody has three and the sum of their wave numbers differs by one at most.
 const FOUR: [[usize; 4]; 3] = [[0, 1, 2, 3], [1, 2, 3, 0], [3, 0, 2, 1]];
 
+/// The orders with which somebody lets go of all they hold and look through, for whoever leaves this dungeon.
+pub fn let_go(w: &World, k: Keeper) -> [Order; 2] {
+    [Order::Release, Order::Drop { at: w.core(k).unwrap_or_default(), all: true }]
+}
+
 /// Whom a wave is for. Waves grow, so plain turns would give the second keeper the larger one of every pair: after each round
 /// the order turns about (0 1, 1 0, 0 1). With four it is [`FOUR`]. Somebody has to be the first all the same: with more than two
 /// the number of the land says who, not the number of the chair.
@@ -236,7 +246,7 @@ pub fn turn_entrance(w: &mut World) {
             w.town.entrance = Some(if whom(w, w.town.wave) == Some(Keeper(1)) { far } else { near });
         }
         corners::KEY => {
-            let k = whom(w, w.town.wave).map_or(0, |k| usize::from(k.0));
+            let k = whom(w, w.town.wave).map_or(0, |k| corners::quarter(w.seed, k));
             w.town.entrance = Some(corners::stairs(k));
         }
         _ => {}

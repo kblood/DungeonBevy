@@ -9,7 +9,7 @@ use crate::{
     words::*,
 };
 use std::time::Duration;
-use ug_contract::{Rival, Rules, World};
+use ug_contract::{Keeper, Rival, Rules, World};
 
 /// What has happened between two looks at the room. `me` is not told about.
 pub(crate) fn notices(was: &Room, is: &Room, me: Option<u8>, out: &mut Vec<Notice>) {
@@ -76,8 +76,8 @@ impl Host {
         }
         let ready = matches!(&self.room.seats[seat].who, Who::Person { name: n, ready: true, .. } if *n == name);
         self.room.seats[seat].who = Who::Person { name, ready, here: true, ping: 0 };
-        let machine = self.held[seat].machine;
-        self.held[seat] = Held { pass: Some(pass), machine, ..Held::default() };
+        let Held { machine, let_go, .. } = self.held[seat];
+        self.held[seat] = Held { pass: Some(pass), machine, let_go, ..Held::default() };
         let playing = self.room.playing;
         let Some(far) = self.peers.get_mut(&peer) else { return };
         far.seat = Some(seat);
@@ -114,7 +114,7 @@ impl Host {
     /// A saved game goes on when each dungeon that stands has a person or the computer in its chair.
     fn fits_saved(&self) -> bool {
         self.room.seats.iter().enumerate().all(|(i, s)| match s.who {
-            Who::Open => !self.stands(i),
+            Who::Open => s.person > 0 || !self.stands(i),
             Who::Computer(_) => self.stands(i),
             Who::Person { .. } => true,
         })
@@ -128,7 +128,7 @@ impl Host {
 
     /// The computer minds the dungeons the table gives it, from the first tick of the saved game on.
     fn mind(&self, world: &mut World) {
-        for s in &self.room.seats {
+        for s in self.room.chairs() {
             if let Who::Computer(skill) = s.who
                 && let Some(k) = world.keepers.get_mut(usize::from(s.keeper.0))
             {
@@ -143,6 +143,7 @@ impl Host {
         let Some(seat) = self.peers.remove(&peer).and_then(|f| f.seat) else { return };
         if !self.room.playing {
             self.empty(seat);
+            self.settle();
         } else if let Some(Seat { who: Who::Person { here, .. }, .. }) = self.room.seats.get_mut(seat) {
             *here = false;
             (self.held[seat].away, self.held[seat].bye) = (Some(now), bye);
@@ -155,25 +156,81 @@ impl Host {
         }
     }
 
-    /// What everybody may wish. Returns the new seat of whoever has moved.
-    fn wished(&mut self, seat: usize, wish: &Wish) -> Option<usize> {
+    /// Before the game: a second person whose dungeon has nobody in its chair moves up into it, and one whose chair the computer has
+    /// must go. A seat for a second person stays only beside a person.
+    fn settle(&mut self) {
+        if self.room.playing {
+            return;
+        }
+        for i in (self.room.chairs().len()..self.room.seats.len()).rev() {
+            let Some(chair) = self.room.seat_of(self.room.seats[i].keeper, 0) else { continue };
+            if self.room.seats[chair].who == Who::Open && self.room.seats[i].who != Who::Open {
+                self.move_to(i, chair);
+            }
+            if !matches!(self.room.seats[chair].who, Who::Person { .. }) {
+                self.send_away(i);
+                self.reseat(|seats| {
+                    seats.remove(i);
+                });
+            }
+        }
+    }
+    /// Whoever sits in one seat goes to another that is open.
+    fn move_to(&mut self, from: usize, to: usize) {
+        self.room.seats[to].who = std::mem::replace(&mut self.room.seats[from].who, Who::Open);
+        self.held.swap(from, to);
+        if self.seat == from {
+            self.seat = to;
+        }
+        self.tell_seats(|s| if s == from { to } else { s });
+    }
+    /// Changes the row of seats: seats may be put in or, when nobody sits there, taken out. Everybody keeps their own.
+    fn reseat(&mut self, change: impl FnOnce(&mut Vec<(Option<usize>, Seat)>)) {
+        let mut row: Vec<(Option<usize>, Seat)> = self.room.seats.drain(..).enumerate().map(|(i, s)| (Some(i), s)).collect();
+        change(&mut row);
+        let old = self.held;
+        self.held = [Held::default(); SEATS];
+        for (held, (was, _)) in self.held.iter_mut().zip(&row) {
+            *held = was.map_or(Held::default(), |i| old[i]);
+        }
+        let place = |seat: usize| row.iter().position(|r| r.0 == Some(seat)).unwrap_or(0);
+        self.seat = place(self.seat);
+        self.tell_seats(place);
+        self.room.seats = row.into_iter().map(|r| r.1).collect();
+    }
+    /// The guests' seats have other numbers.
+    fn tell_seats(&mut self, place: impl Fn(usize) -> usize) {
+        for (peer, far) in &mut self.peers {
+            let Some(was) = far.seat else { continue };
+            let is = place(was);
+            if is != was {
+                far.seat = Some(is);
+                self.link.send(*peer, How::Sure, &Word::Admit { seat: is as u8 }.write());
+            }
+        }
+    }
+    /// All people of the dungeon of this seat are on this side.
+    fn take_side(&mut self, seat: usize, side: u8) {
+        let Some(k) = self.room.seats.get(seat).map(|s| s.keeper) else { return };
+        self.room.seats.iter_mut().filter(|s| s.keeper == k).for_each(|s| s.side = side);
+    }
+
+    /// What everybody may wish.
+    fn wished(&mut self, seat: usize, wish: &Wish) {
         match *wish {
             Wish::Sit(to) => {
                 let to = usize::from(to);
                 let open = self.room.seats.get(to).is_some_and(|s| s.who == Who::Open) && self.stands(to);
                 if !self.room.playing && open && seat < self.room.seats.len() {
-                    self.room.seats[to].who = std::mem::replace(&mut self.room.seats[seat].who, Who::Open);
-                    self.held.swap(seat, to);
+                    self.move_to(seat, to);
                     self.unready(Some(to));
-                    return Some(to);
+                    self.settle();
                 }
             }
             // The sides of a saved game are those of its world: they stay.
-            Wish::Side(side) if !self.room.playing && self.saved.is_none() && usize::from(side) < self.room.seats.len() => {
-                if let Some(s) = self.room.seats.get_mut(seat) {
-                    s.side = side;
-                    self.unready(Some(seat));
-                }
+            Wish::Side(side) if !self.room.playing && self.saved.is_none() && usize::from(side) < self.room.chairs().len() => {
+                self.take_side(seat, side);
+                self.unready(Some(seat));
             }
             Wish::Ready(is) if !self.room.playing => {
                 if let Some(Seat { who: Who::Person { ready, .. }, .. }) = self.room.seats.get_mut(seat) {
@@ -194,7 +251,6 @@ impl Host {
             }
             _ => {}
         }
-        None
     }
 
     /// The persons who are not the host, nor `except`, are not ready any more: they have to see what has changed.
@@ -207,57 +263,67 @@ impl Host {
         }
     }
 
-    pub(crate) fn guest_wish(&mut self, peer: Peer, seat: usize, wish: Wish) {
-        if let Some(to) = self.wished(seat, &wish)
-            && let Some(far) = self.peers.get_mut(&peer)
-        {
-            far.seat = Some(to);
-            self.link.send(peer, How::Sure, &Word::Admit { seat: to as u8 }.write());
-        }
+    pub(crate) fn guest_wish(&mut self, seat: usize, wish: Wish) {
+        self.wished(seat, &wish);
     }
 
     pub(crate) fn own_wish(&mut self, now: Duration, wish: Wish, world: &mut World, rules: &Rules, frame: &mut Frame) {
         match wish {
-            Wish::Sit(_) | Wish::Ready(_) | Wish::Pause(_) | Wish::Side(_) => {
-                if let Some(to) = self.wished(self.seat, &wish) {
-                    self.seat = to;
-                }
-            }
+            Wish::Sit(_) | Wish::Ready(_) | Wish::Pause(_) | Wish::Side(_) => self.wished(self.seat, &wish),
             Wish::Setting { land, seed, difficulty, raids, goal } if !self.room.playing && self.saved.is_none() => {
                 let Some(land) = ug_level::lands().iter().find(|l| l.key == land) else { return };
-                let seats = usize::from(land.keepers).min(SEATS);
                 // Nobody is sent away by a land: one that has no chair for a person is not chosen.
-                if self.room.seats.iter().skip(seats).any(|s| matches!(s.who, Who::Person { .. })) {
+                let beyond = |s: &Seat| s.keeper.0 >= land.keepers;
+                if self.room.seats.iter().any(|s| beyond(s) && matches!(s.who, Who::Person { .. })) {
                     return;
                 }
                 (self.room.land, self.room.seed, self.room.difficulty, self.room.raids) = (land.key.into(), seed, difficulty, raids);
                 self.room.goal = goal;
-                for seat in seats..self.room.seats.len() {
-                    self.send_away(seat);
-                }
-                self.room.seats.truncate(seats);
-                for k in self.room.seats.len()..seats {
-                    self.room.seats.push(Seat { keeper: ug_contract::Keeper(k as u8), side: k as u8, who: Who::Open });
-                }
+                let chairs = self.room.chairs().len();
+                self.reseat(|seats| {
+                    seats.retain(|s| !beyond(&s.1));
+                    for k in chairs..usize::from(land.keepers) {
+                        let chair = Seat { keeper: Keeper(k as u8), person: 0, side: k as u8, who: Who::Open };
+                        seats.insert(k, (None, chair));
+                    }
+                });
                 self.unready(None);
             }
             Wish::Chair { seat, who, side } if !self.room.playing => {
                 let seat = usize::from(seat);
-                if seat >= self.room.seats.len() || usize::from(side) >= self.room.seats.len() {
+                if seat >= self.room.seats.len() || usize::from(side) >= self.room.chairs().len() {
                     return;
                 }
-                // Only a dungeon that stands can be given to the computer; a saved game keeps its sides.
-                if matches!(who, Who::Computer(_)) && !self.stands(seat) {
+                // Only the chair of a dungeon that stands can be given to the computer; a saved game keeps its sides.
+                if matches!(who, Who::Computer(_)) && (self.room.seats[seat].person > 0 || !self.stands(seat)) {
+                    return;
+                }
+                // Nor a dungeon where the host helps.
+                let helps = self.room.seats[self.seat].person > 0 && self.room.seats[self.seat].keeper == self.room.seats[seat].keeper;
+                if helps && matches!(who, Who::Computer(_)) {
                     return;
                 }
                 if self.saved.is_none() {
-                    self.room.seats[seat].side = side;
+                    self.take_side(seat, side);
                 }
                 if seat != self.seat && !matches!(who, Who::Person { .. }) {
                     self.send_away(seat);
                     self.room.seats[seat].who = who;
+                    self.settle();
                 }
                 self.unready(None);
+            }
+            Wish::Second { keeper, on: true } if !self.room.playing && self.room.takes_second(keeper) => {
+                let side = self.room.seat_of(keeper, 0).map_or(0, |i| self.room.seats[i].side);
+                self.room.seats.push(Seat { keeper, person: 1, side, who: Who::Open });
+            }
+            Wish::Second { keeper, on: false } if !self.room.playing => {
+                if let Some(i) = self.room.seat_of(keeper, 1).filter(|i| *i != self.seat) {
+                    self.send_away(i);
+                    self.reseat(|seats| {
+                        seats.remove(i);
+                    });
+                }
             }
             Wish::Speed(speed) if [50, 100, 200, 300].contains(&speed) => self.room.speed = speed,
             Wish::Begin => self.begin(now, world, rules, frame),
@@ -310,7 +376,14 @@ impl Host {
             let k = usize::from(s.keeper.0);
             // Whoever the world hands to the computer is taken back when the person is here.
             self.held[i].machine = world.keepers.get(k).is_some_and(|k| k.computer.is_some());
-            (self.held[i].away, self.held[i].bye) = (None, false);
+            (self.held[i].away, self.held[i].bye, self.held[i].let_go) = (None, false, false);
+        }
+        // A saved game may know a second person who is not at this table: what they held is let go.
+        let helped = |k: Keeper| self.room.seat_of(k, 1).is_some_and(|i| matches!(self.room.seats[i].who, Who::Person { .. }));
+        for k in self.room.chairs().iter().map(|s| s.keeper).filter(|k| !helped(*k)) {
+            if world.keepers.get(usize::from(k.0)).is_some_and(|s| s.magic.persons() > 1) {
+                self.house.extend(ug_level::let_go(world, k).map(|o| (k, 1, o)));
+            }
         }
         for far in self.peers.values_mut().filter(|f| f.seat.is_some()) {
             let mut new = crate::host::Far::new(now);
@@ -354,5 +427,6 @@ impl Host {
                 *here = true;
             }
         }
+        self.settle();
     }
 }

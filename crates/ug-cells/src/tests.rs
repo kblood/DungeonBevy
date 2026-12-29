@@ -94,10 +94,10 @@ fn persuading_needs_a_parlour_and_makes_a_friend() {
     run(&mut w, &rules, 1);
     let order = |w: &mut World, by| w.send(by, Order::Judge { captive: id, fate: Fate::Persuade });
     order(&mut w, ME);
-    assert!(run(&mut w, &rules, 1).contains(&Event::Refused(ME, Why::NotThere)));
+    assert!(run(&mut w, &rules, 1).contains(&Event::Refused(ME, 0, Why::NotThere)));
     room(&mut w, RoomKind::Parlour, vec![Tile::new(9, 1)]);
     order(&mut w, Keeper(1));
-    assert!(run(&mut w, &rules, 1).contains(&Event::Refused(Keeper(1), Why::NotYours)));
+    assert!(run(&mut w, &rules, 1).contains(&Event::Refused(Keeper(1), 0, Why::NotYours)));
     order(&mut w, ME);
     let out = run(&mut w, &rules, rules.base.persuade * 5 / 4 + 200);
     assert!(out.contains(&Event::Turned(id, ME)), "{:?}", w.creatures.get(id));

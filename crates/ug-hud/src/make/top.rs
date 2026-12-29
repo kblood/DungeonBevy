@@ -160,7 +160,7 @@ impl Make<'_> {
 
     /// What the tool in hand is for, whom the hand holds, or that time stands still.
     pub fn guide(&self) -> Option<Guide> {
-        let (game, held) = (self.game, self.game.mine().magic.hand.len());
+        let (game, held) = (self.game, self.game.hand().len());
         let done = |key: &str| format!("{} {}", self.text(key), self.text("tool.done"));
         if self.tool == Tool::Hand
             && held == 0

@@ -7,7 +7,7 @@ use crate::{
     words::{Room, Why, Wish},
 };
 use std::time::Duration;
-use ug_contract::{Event, Keeper, Order, Rules, World};
+use ug_contract::{Event, Keeper, Order, Pos, Rules, World};
 
 /// A shared game as this machine sees it, from opening or joining until leaving. The game keeps the world and lends it once a frame.
 pub struct Table {
@@ -126,6 +126,24 @@ impl Table {
     /// Whose dungeon I have.
     pub fn me(&self) -> Option<Keeper> {
         Some(self.room()?.seats.get(usize::from(self.seat()?))?.keeper)
+    }
+    /// Which of the people of that dungeon I am: 0, or 1 for whoever helps there.
+    pub fn person(&self) -> Option<u8> {
+        Some(self.room()?.seats.get(usize::from(self.seat()?))?.person)
+    }
+    /// Where my hand is over the land; `None` while it is somewhere else. Say it every frame: it is sent with the next turn.
+    pub fn point(&mut self, at: Option<Pos>) {
+        match &mut self.side {
+            Side::Host(h) => h.point(at),
+            Side::Guest(g) => g.point(at),
+        }
+    }
+    /// Where the hand of the other person in my dungeon is, as it was last heard: a new place comes once a turn.
+    pub fn beside(&self) -> Option<Pos> {
+        match &self.side {
+            Side::Host(h) => h.beside(),
+            Side::Guest(g) => g.beside(),
+        }
     }
     pub fn hosts(&self) -> bool {
         matches!(self.side, Side::Host(_))

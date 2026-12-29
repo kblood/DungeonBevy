@@ -164,7 +164,7 @@ pub(crate) fn swing(
     }
 
     if let Some(ground) = ground {
-        let held = &game.mine().magic.hand;
+        let held = game.hand();
         // Room for the tallest of them between lantern and floor.
         let tall = held
             .iter()

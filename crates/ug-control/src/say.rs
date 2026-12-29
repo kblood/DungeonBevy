@@ -49,8 +49,7 @@ fn words(game: &Game, tool: Tool, task: Option<Task>, from: Tile, to: Tile, whom
     match tool {
         Tool::Hand if task.is_some() => None,
         Tool::Hand => {
-            let magic = &game.mine().magic;
-            let full = !magic.hand.is_empty() || magic.hand_gold > 0;
+            let full = game.hand_full();
             if whom.is_some() {
                 None
             } else if solid(game, to) {

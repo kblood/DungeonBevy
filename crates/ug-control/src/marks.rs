@@ -92,14 +92,13 @@ pub(crate) fn marks(
         drawn.key = None;
         return;
     };
-    let magic = &game.mine().magic;
     let key = Key {
         tool: *tool,
         task: drag.task,
         from: if drag.going() { drag.from } else { to },
         to,
         on_creature: pointer.creature.is_some_and(|id| mine(&game, id)),
-        full_hand: !magic.hand.is_empty() || magic.hand_gold > 0,
+        full_hand: game.hand_full(),
         whom: pointer.creature.filter(|_| matches!(*tool, Tool::Cast(_))),
         round: game.round,
         beat: game.sim.tick / 10,

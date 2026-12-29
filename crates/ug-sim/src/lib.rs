@@ -110,7 +110,7 @@ mod tests {
             play(
                 &mut w,
                 &rules,
-                &[Command { tick: 5, by: Keeper(0), order: Order::Mark { from: Tile::new(12, 28), to: Tile::new(12, 31), on: true } }],
+                &[Command { tick: 5, by: Keeper(0), person: 0, order: Order::Mark { from: Tile::new(12, 28), to: Tile::new(12, 31), on: true } }],
                 1200,
             );
             print_of(&w)

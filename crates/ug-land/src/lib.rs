@@ -18,7 +18,7 @@ use ug_contract::*;
 
 /// Orders [`Order::Mark`].
 pub fn orders(w: &mut World, _rules: &Rules, out: &mut Vec<Event>) {
-    for (by, order) in w.orders() {
+    for (by, person, order) in w.signed() {
         let Order::Mark { from, to, on } = order else { continue };
         if usize::from(by.0) >= OWNERS || w.map.cells.is_empty() {
             continue;
@@ -41,7 +41,7 @@ pub fn orders(w: &mut World, _rules: &Rules, out: &mut Vec<Event>) {
             }
         }
         if on && !any {
-            out.push(Event::Refused(by, Why::NotThere));
+            out.push(Event::Refused(by, person, Why::NotThere));
         }
     }
 }

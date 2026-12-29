@@ -6,7 +6,7 @@ use crate::{
     voices::{armoured, bony, throat_of},
 };
 use ug_contract::{
-    Act, AttackKind, CreatureId, Element, Event, Foe, HEROES, Keeper, KindId, News, Pos, Rules, Slot, Source, SpellKind, ThingKind, Tile,
+    ANYBODY, Act, AttackKind, CreatureId, Element, Event, Foe, HEROES, Keeper, KindId, News, Pos, Rules, Slot, Source, SpellKind, ThingKind, Tile,
     TrapKind, World,
 };
 
@@ -23,6 +23,8 @@ pub struct Ear<'a> {
     pub world: &'a World,
     pub rules: &'a Rules,
     pub me: Keeper,
+    /// Which of the people of that dungeon.
+    pub person: u8,
     pub dice: &'a mut Chance,
     /// Where each keeper's Ember stood: a fallen one is gone from the world, but it was there a tick before.
     pub cores: [Option<Tile>; HEROES.0 as usize],
@@ -193,7 +195,7 @@ impl Ear<'_> {
             Event::Payday(k, ..) if k == me => self.play(Cue::Payday, None, 0.5, 1.0),
             Event::GoldBanked(k, _, t) if k == me => self.here(Cue::Coins, t.middle(), 0.45),
             Event::Learned(k, _) if k == me => self.play(Cue::Learned, None, 0.5, 1.0),
-            Event::Refused(k, _) if k == me => self.play(Cue::Refused, None, 0.45, 1.0),
+            Event::Refused(k, person, _) if k == me && (person == self.person || person == ANYBODY) => self.play(Cue::Refused, None, 0.45, 1.0),
             Event::Alarm(k, _, news) if k == me => match news {
                 News::CoreUnderAttack => self.play(Cue::Alarm, None, 0.7, 1.0),
                 News::UnderAttack | News::WallBroken => self.play(Cue::Gong, None, 0.4, 1.2),

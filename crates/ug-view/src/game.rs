@@ -2,7 +2,7 @@
 
 use bevy::prelude::*;
 use std::{path::PathBuf, time::Duration};
-use ug_contract::{Command, CreatureId, Event, HEROES, HZ, Keeper, Map, Order, Rules, Tile, World};
+use ug_contract::{ANYBODY, Command, CreatureId, Event, HEROES, HZ, Keeper, Map, Order, Rules, Tile, World};
 use ug_net::{Phase, Room, Table, Who, Why, Wish};
 use ug_rules::Sheet;
 
@@ -18,6 +18,8 @@ pub struct Game {
     pub sheets: Vec<Option<Sheet>>,
     /// Whose dungeon the player has.
     pub me: Keeper,
+    /// Which of the people of that dungeon the player is: 1 for whoever helps in somebody else's, else 0.
+    pub person: u8,
     /// What happened in the ticks of this frame, in order.
     pub events: Vec<Event>,
     /// 0 to 1: how far the time of the picture is between the last tick and the next, for [`crate::between`].
@@ -52,6 +54,7 @@ impl Game {
             rules,
             sheets,
             me: Keeper(0),
+            person: 0,
             events: Vec::new(),
             part: 0.0,
             speed: 100,
@@ -73,19 +76,21 @@ impl Game {
             table.order(order);
             return;
         }
-        let command = Command { tick: self.sim.tick + 1, by: self.me, order };
+        // Alone nobody else is here to give the dungeon up.
+        let person = if order == Order::GiveUp { 0 } else { self.person };
+        let command = Command { tick: self.sim.tick + 1, by: self.me, person, order };
         self.played.push(command);
         self.sim.queue.push(command);
     }
     /// My orders that are not carried out yet, the oldest first: those in the queue and those still on their way to it.
     pub fn ordered(&self) -> impl DoubleEndedIterator<Item = &Order> {
-        let me = self.me;
-        let queued = self.sim.queue.iter().filter(move |c| c.by == me).map(|c| &c.order);
+        let me = (self.me, self.person);
+        let queued = self.sim.queue.iter().filter(move |c| (c.by, c.person) == me).map(|c| &c.order);
         queued.chain(self.table.as_ref().map_or(&[][..], Table::under_way))
     }
     /// The creature I look through. At a table letting go takes a moment, or waits for somebody else's pause; my own view does not.
     pub fn eyes(&self) -> Option<CreatureId> {
-        let eyes = self.mine().magic.eyes.filter(|id| self.sim.creatures.get(*id).is_some())?;
+        let eyes = self.mine().magic.eyes_of(self.person).filter(|id| self.sim.creatures.get(*id).is_some())?;
         let let_go = self.table.is_some() && self.ordered().any(|o| *o == Order::Release);
         (!let_go).then_some(eyes)
     }
@@ -165,10 +170,33 @@ impl Game {
     pub fn mine(&self) -> &ug_contract::KeeperState {
         self.sim.state(self.me)
     }
+    /// Whom I hold, the last one taken last, and how much gold. The other person in my dungeon has a hand of their own.
+    pub fn hand(&self) -> &[CreatureId] {
+        self.mine().magic.hand_of(self.person)
+    }
+    pub fn hand_gold(&self) -> u32 {
+        self.mine().magic.gold_of(self.person)
+    }
+    pub fn hand_full(&self) -> bool {
+        !self.hand().is_empty() || self.hand_gold() > 0
+    }
+    /// Whether this refusal is an answer to me.
+    pub fn refuses_me(&self, by: Keeper, person: u8) -> bool {
+        by == self.me && (person == self.person || person == ANYBODY)
+    }
+    /// The others in this dungeon are gone: what they held is let go.
+    fn others_let_go(&mut self) {
+        for person in (0..self.mine().magic.persons()).filter(|p| *p != self.person) {
+            for order in ug_level::let_go(&self.sim, self.me) {
+                self.sim.queue.push(Command { tick: self.sim.tick + 1, by: self.me, person, order });
+            }
+        }
+    }
     fn begin(&mut self, sim: ug_contract::World) {
         self.level.clone_from(&sim.story.level);
-        self.me = whose(&sim);
+        (self.me, self.person) = (whose(&sim), 0);
         self.sim = sim;
+        self.others_let_go();
         self.events.clear();
         self.played.clear();
         (self.part, self.ahead, self.speed) = (0.0, 0.0, 100);
@@ -181,7 +209,7 @@ impl Game {
         // The game on the screen, to tell its own world sent anew from another one.
         let was = (self.together && self.sim.over.is_none(), self.sim.seed, self.sim.tick);
         let frame = table.frame(now, &mut self.sim, &self.rules);
-        let (phase, me) = (table.phase(), table.me());
+        let (phase, me, person) = (table.phase(), table.me(), table.person());
         let going = table.room().filter(|r| r.paused.is_none() && phase == Phase::Playing).map_or(0, |r| r.speed);
         if frame.fresh {
             let (running, seed, tick) = was;
@@ -208,6 +236,7 @@ impl Game {
         self.speed = going;
         if self.together {
             self.me = me.unwrap_or(self.me);
+            self.person = person.unwrap_or(self.person);
             if phase == Phase::Waiting {
                 // Everybody back to the table.
                 self.together = false;
@@ -235,6 +264,7 @@ impl Game {
                 self.sim.send(k, Order::Computer { on: true });
             }
         }
+        self.others_let_go();
         self.speed = 0;
     }
 }

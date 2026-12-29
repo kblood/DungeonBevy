@@ -210,7 +210,7 @@ fn in_a_real_game_everybody_has_something_to_do() {
     let mut w = ug_level::start("meadow", 5, &rules);
     let core = w.core(ME).unwrap();
     let (from, to) = (Tile::new(core.x - 6, core.y - 6), Tile::new(core.x + 6, core.y + 6));
-    w.queue.push(Command { tick: 1, by: ME, order: Order::Mark { from, to, on: true } });
+    w.queue.push(Command { tick: 1, by: ME, person: 0, order: Order::Mark { from, to, on: true } });
     let (mut idle, mut all, mut dug) = (0, 0, 0);
     for _ in 0..secs(60) {
         dug += ug_sim::step(&mut w, &rules).iter().filter(|e| matches!(e, Event::Dug(..))).count();

@@ -22,6 +22,7 @@ mod tests;
 mod whisper;
 
 pub use company::{Chair, GOAL, Land, Setup, lands, start_company};
+pub use fall::let_go;
 pub use save::{load, save};
 pub use story::step;
 

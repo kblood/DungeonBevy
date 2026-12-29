@@ -315,7 +315,7 @@ fn tell(w: &World, rules: &Rules, e: &Event) {
         Event::BrokeOut(id, k) => println!("{time} {} {} breaks out of {}", kind(id), id.0, k.0),
         Event::Escaped(id, tiles) => println!("{time} hero {} gets home with {tiles} tiles", id.0),
         Event::Learned(k, what) => println!("{time} keeper {} learns {what:?}", k.0),
-        Event::Refused(k, why) => println!("{time} keeper {} refused: {why:?}", k.0),
+        Event::Refused(k, _, why) => println!("{time} keeper {} refused: {why:?}", k.0),
         Event::Payday(k, paid, owed) => println!("{time} payday of {}: {paid} paid, {owed} owed", k.0),
         Event::DoorBroken(t) => println!("{time} door broken at {},{}", t.x, t.y),
         Event::TrapSprung(_, trap, _) => println!("{time} trap {trap:?}"),

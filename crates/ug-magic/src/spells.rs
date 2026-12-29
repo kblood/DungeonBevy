@@ -203,7 +203,7 @@ fn falls(w: &World, by: Keeper, at: Tile, radius: u8) -> Vec<Tile> {
     // A little wider than the tile: somebody may walk in before the earth comes down at the end of the tick.
     let wide = ONE / 2 + ONE / 3;
     for (id, c) in w.creatures.iter().filter(|(_, c)| !c.gone) {
-        if c.driver == Driver::Hand && w.keepers.iter().any(|k| k.magic.hand.contains(&id)) {
+        if c.driver == Driver::Hand && w.keepers.iter().any(|k| k.magic.holds(id)) {
             continue;
         }
         tiles.retain(|t| (t.middle().x - c.walk.at.x).abs() > wide || (t.middle().y - c.walk.at.y).abs() > wide);

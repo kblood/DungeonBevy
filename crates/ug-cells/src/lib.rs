@@ -24,11 +24,14 @@ const OUT_AGAIN: u32 = secs(30);
 const HEAL: u32 = secs(4);
 
 pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
-    for (by, order) in w.orders() {
-        match order {
-            Order::Judge { captive, fate } => judge(w, rules, by, captive, fate, out),
-            Order::CellRule { fate } => rule(w, by, fate, out),
-            _ => {}
+    for (by, person, order) in w.signed() {
+        let answer = match order {
+            Order::Judge { captive, fate } => judge(w, rules, by, captive, fate),
+            Order::CellRule { fate } => rule(w, by, fate),
+            _ => Ok(()),
+        };
+        if let Err(why) = answer {
+            out.push(Event::Refused(by, person, why));
         }
     }
     let mut down = Vec::new();
@@ -54,31 +57,30 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     }
 }
 
-fn rule(w: &mut World, by: Keeper, fate: Fate, out: &mut Vec<Event>) {
+fn rule(w: &mut World, by: Keeper, fate: Fate) -> Result<(), Why> {
     if usize::from(by.0) >= w.keepers.len() {
-        return;
+        return Ok(());
     }
     if fate == Fate::Persuade && w.rooms_of(by, RoomKind::Parlour).next().is_none() {
-        out.push(Event::Refused(by, Why::NotThere));
-    } else {
-        w.keeper(by).jail.rule = fate;
+        return Err(Why::NotThere);
     }
+    w.keeper(by).jail.rule = fate;
+    Ok(())
 }
 
-fn judge(w: &mut World, rules: &Rules, by: Keeper, id: CreatureId, fate: Fate, out: &mut Vec<Event>) {
+fn judge(w: &mut World, rules: &Rules, by: Keeper, id: CreatureId, fate: Fate) -> Result<(), Why> {
     let parlour = w.rooms_of(by, RoomKind::Parlour).next().is_some();
-    let Some(c) = w.creatures.get_mut(id).filter(|c| !c.gone && c.captive.is_some()) else {
-        return out.push(Event::Refused(by, Why::NotThere));
-    };
+    let c = w.creatures.get_mut(id).filter(|c| !c.gone).ok_or(Why::NotThere)?;
     let hollow = rules.kind(c.kind).has(Trick::NeedsNothing);
-    let Some(cap) = c.captive.as_mut() else { return };
+    let cap = c.captive.as_mut().ok_or(Why::NotThere)?;
     if cap.of != by {
-        out.push(Event::Refused(by, Why::NotYours));
-    } else if fate == Fate::Persuade && !parlour {
-        out.push(Event::Refused(by, Why::NotThere));
-    } else {
-        decide(cap, fate, hollow);
+        return Err(Why::NotYours);
     }
+    if fate == Fate::Persuade && !parlour {
+        return Err(Why::NotThere);
+    }
+    decide(cap, fate, hollow);
+    Ok(())
 }
 
 /// Another fate begins from nothing. Hollow bones can't starve.

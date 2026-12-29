@@ -386,7 +386,7 @@ impl Log {
             Event::DoorBroken(at) if w.map[at].owner == me => {
                 self.tell(now, "DoorBroken", "door.Wood".into(), text(lang, "news.DoorBroken"), true, Some(at), None);
             }
-            Event::Refused(k, why) if k == me => self.refused = Some(Said { key: String::new(), text: text(lang, &key("why", why)), born: now }),
+            Event::Refused(k, person, why) if game.refuses_me(k, person) => self.refused = Some(Said { key: String::new(), text: text(lang, &key("why", why)), born: now }),
             Event::Whim { who, what, whom } => {
                 use Whim::*;
                 let ours = w.creatures.get(who).is_some_and(|c| c.keeper == me);

@@ -31,7 +31,7 @@ fn picked_up_dropped_and_home_again() {
     tick(&mut w, &rules, &[Order::PickUp { creature: id }]);
     assert_eq!((w.creatures.get(id).unwrap().driver, w.keepers[0].magic.hand.len()), (Driver::Hand, 1));
     let no = tick(&mut w, &rules, &[Order::Drop { at: Tile::new(6, 1), all: false }, Order::Drop { at: Tile::new(200, 200), all: true }]);
-    assert_eq!(no, [Event::Refused(ME, Why::NotThere); 2]);
+    assert_eq!(no, [Event::Refused(ME, 0, Why::NotThere); 2]);
     tick(&mut w, &rules, &[Order::Drop { at: Tile::new(4, 1), all: false }]);
     assert_eq!(w.creatures.get(id).unwrap().driver, Driver::Hand);
     for _ in 0..Falling::TIME {
@@ -50,7 +50,7 @@ fn the_hand_keeps_out_of_strange_affairs() {
     let mut orders = vec![Order::PickUp { creature: foe }, Order::PickUp { creature: CreatureId(999) }];
     orders.extend(mine.iter().map(|id| Order::PickUp { creature: *id }));
     let out = tick(&mut w, &rules, &orders);
-    let no: Vec<_> = out.iter().filter_map(|e| if let Event::Refused(_, why) = e { Some(*why) } else { None }).collect();
+    let no: Vec<_> = out.iter().filter_map(|e| if let Event::Refused(_, _, why) = e { Some(*why) } else { None }).collect();
     assert_eq!(no, [Why::NotYours, Why::NotThere, Why::HandFull]);
 }
 
@@ -96,7 +96,7 @@ fn spells_cost_wait_and_stay_out_of_the_dark() {
     let spark = Order::Cast { spell: SpellKind::Spark, at, whom: None };
     let dark = Order::Cast { spell: SpellKind::Firestorm, at: Tile::new(6, 1), whom: None };
     let out = tick(&mut w, &rules, &[spark, spark, dark]);
-    assert_eq!(out[1..], [Event::Refused(ME, Why::TooSoon), Event::Refused(ME, Why::NotThere)]);
+    assert_eq!(out[1..], [Event::Refused(ME, 0, Why::TooSoon), Event::Refused(ME, 0, Why::NotThere)]);
     assert_eq!((w.asks.hurt.len(), w.asks.hurt[0].whom), (1, Foe::Creature(foe)));
     assert_eq!(w.keepers[0].magic.mana, 6000 - 10 * rules.spell(SpellKind::Spark).mana);
     let all = [SpellKind::Firestorm, SpellKind::Dread, SpellKind::Frost].map(|spell| Order::Cast { spell, at, whom: None });
@@ -183,4 +183,36 @@ fn a_friend_with_a_full_house_gets_no_gift() {
         tick(&mut w, &rules, &[]);
     }
     assert_eq!(w.creatures.get(id).unwrap().keeper, ME);
+}
+
+#[test]
+fn two_people_in_a_dungeon_have_a_hand_and_eyes_each() {
+    let (mut w, rules) = hall();
+    let [a, b, c] = [1, 2, 3].map(|y| put(&mut w, &rules, false, ME, Tile::new(1, y)));
+    let both = |w: &mut World, orders: &[(u8, Order)]| {
+        w.queue.extend(orders.iter().map(|&(person, order)| Command { tick: w.tick + 1, by: ME, person, order }));
+        tick(w, &rules, &[])
+    };
+    let look = Order::Cast { spell: SpellKind::Possess, at: Tile::new(1, 3), whom: Some(c) };
+    both(&mut w, &[(0, Order::PickUp { creature: a }), (1, Order::PickUp { creature: b }), (1, look)]);
+    let magic = &w.keepers[0].magic;
+    assert_eq!((magic.hand_of(0), magic.hand_of(1)), (&[a][..], &[b][..]));
+    assert_eq!((magic.eyes_of(0), magic.eyes_of(1), magic.looks(c)), (None, Some(c), Some(1)));
+    // Nobody takes out of the other one's hand, and only who asked is told.
+    assert_eq!(both(&mut w, &[(1, Order::PickUp { creature: a })]).len(), 1);
+    assert_eq!(both(&mut w, &[(1, Order::Drop { at: Tile::new(200, 200), all: true })]), [Event::Refused(ME, 1, Why::NotThere)]);
+    let east = Steer { go: (1024, 0), look: (0, 0), strike: None };
+    both(&mut w, &[(1, Order::Steer(east))]);
+    for _ in 0..40 {
+        both(&mut w, &[]);
+    }
+    assert!(w.creatures.get(c).unwrap().tile().x > 1);
+    // Whoever is picked up is no more looked through, whoever did it.
+    both(&mut w, &[(0, Order::PickUp { creature: c }), (1, Order::Drop { at: Tile::new(4, 2), all: true })]);
+    for _ in 0..=Falling::TIME {
+        both(&mut w, &[]);
+    }
+    let magic = &w.keepers[0].magic;
+    assert_eq!((magic.hand_of(0), magic.hand_of(1), magic.eyes_of(1)), (&[a, c][..], &[][..], None));
+    assert_eq!(w.creatures.get(b).unwrap().driver, Driver::Life);
 }

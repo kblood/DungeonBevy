@@ -239,7 +239,8 @@ impl Watch {
     fn hands(&mut self, w: &World, bad: &mut Vec<String>) {
         let mut held: BTreeMap<CreatureId, u32> = BTreeMap::new();
         for (nr, k) in w.keepers.iter().enumerate() {
-            for id in k.magic.hand.iter().copied().chain(k.magic.falling.iter().map(|f| f.who)) {
+            let grips = (0..k.magic.persons()).flat_map(|p| k.magic.hand_of(p).iter().copied().chain(k.magic.falling_of(p).iter().map(|f| f.who)));
+            for id in grips {
                 *held.entry(id).or_default() += 1;
                 let driver = w.creatures.get(id).map(|c| c.driver);
                 if driver.is_some_and(|d| d != Driver::Hand) {
@@ -247,7 +248,8 @@ impl Watch {
                 }
             }
             // Beaten in this very tick is no fault: the hand notices at the next one.
-            let blind = k.magic.eyes.filter(|id| w.creatures.get(*id).is_some_and(|c| c.driver != Driver::Player));
+            let mut eyes = (0..k.magic.persons()).filter_map(|p| k.magic.eyes_of(p));
+            let blind = eyes.find(|id| w.creatures.get(*id).is_some_and(|c| c.driver != Driver::Player));
             if self.lasts("eyes", nr as u32, blind.is_some(), 2)
                 && let Some(id) = blind
             {
@@ -262,7 +264,7 @@ impl Watch {
             if c.driver == Driver::Hand && !held.contains_key(&id) {
                 bad.push(format!("hand: {} of {} hangs in nobody's hand", id.0, c.keeper.0));
             }
-            if c.driver == Driver::Player && !w.keepers.iter().any(|k| k.magic.eyes == Some(id)) {
+            if c.driver == Driver::Player && !w.keepers.iter().any(|k| k.magic.looks(id).is_some()) {
                 bad.push(format!("eyes: nobody looks through {} of {}", id.0, c.keeper.0));
             }
             if let Some(body) = c.work.drags
@@ -423,7 +425,7 @@ fn undone(w: &World, rules: &Rules, c: &Creature) -> Option<Task> {
 
 /// All gold there is, wherever it lies.
 pub fn all_gold(w: &World, rules: &Rules) -> u64 {
-    let stocks: u64 = w.keepers.iter().map(|k| u64::from(k.stock.gold) + u64::from(k.magic.hand_gold)).sum();
+    let stocks: u64 = w.keepers.iter().map(|k| u64::from(k.stock.gold) + u64::from(k.magic.in_hands())).sum();
     let seams: u64 = w.map.cells.iter().filter(|c| c.ground == Ground::Gold).map(|c| u64::from(c.left)).sum();
     let loose: u64 = w
         .things

@@ -185,7 +185,7 @@ fn listen(
         mind.cores = [None; HEROES.0 as usize];
     }
     let mut dice = mind.dice.clone();
-    let mut ear = Ear { world: &game.sim, rules: &game.rules, me: game.me, dice: &mut dice, cores: mind.cores, out: Vec::new() };
+    let mut ear = Ear { world: &game.sim, rules: &game.rules, me: game.me, person: game.person, dice: &mut dice, cores: mind.cores, out: Vec::new() };
     for ring in rings.read() {
         let (cue, loud) = match ring {
             Ring::Click => (Cue::Click, 0.5),

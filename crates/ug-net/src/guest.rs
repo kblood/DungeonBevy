@@ -10,7 +10,7 @@ use crate::{
     words::*,
 };
 use std::{collections::BTreeMap, time::Duration};
-use ug_contract::{Command, Event, HZ, Keeper, Order, Rules, World};
+use ug_contract::{Command, Event, HZ, Keeper, Order, Pos, Rules, World};
 
 /// What one tick counts on the clock: microseconds times ticks a second.
 const TICK: u64 = 1_000_000;
@@ -57,6 +57,9 @@ pub(crate) struct Guest {
     sent: Duration,
     /// There is an order or a world to tell of at once.
     urgent: bool,
+    /// Where my hand is, and that of the other person in my dungeon.
+    hand: Option<Pos>,
+    beside: Option<Pos>,
     failures: u8,
     stalled: Option<Duration>,
     stats: Stats,
@@ -91,6 +94,8 @@ impl Guest {
             catching: false,
             sent: Duration::ZERO,
             urgent: false,
+            hand: None,
+            beside: None,
             failures: 0,
             stalled: None,
             stats: Stats::default(),
@@ -237,6 +242,7 @@ impl Guest {
         if !self.newer(b.game) {
             return;
         }
+        self.beside = b.hand;
         let start = self.start(world).unwrap_or(0);
         for bundle in b.bundles.into_iter().filter(|x| x.turn >= start && x.turn < u32::MAX / TURN) {
             self.bundles.insert(bundle.turn, bundle);
@@ -275,8 +281,10 @@ impl Guest {
         if mine.tick == theirs.tick { what } else { format!("(ticks {} and {}) {what}", mine.tick, theirs.tick) }
     }
 
-    fn me(&self) -> Option<Keeper> {
-        Some(self.room.as_ref()?.seats.get(usize::from(self.seat?))?.keeper)
+    /// My dungeon, and which of its people I am.
+    fn me(&self) -> Option<(Keeper, u8)> {
+        let seat = self.room.as_ref()?.seats.get(usize::from(self.seat?))?;
+        Some((seat.keeper, seat.person))
     }
 
     /// Runs what the clock says and the bundles allow. `true` when a turn began.
@@ -330,8 +338,8 @@ impl Guest {
                     }
                     break;
                 };
-                for &(by, order) in &bundle.orders {
-                    if Some(by) == mine
+                for &(by, person, order) in &bundle.orders {
+                    if Some((by, person)) == mine
                         && let Some(i) = self.under.iter().position(|o| *o == order)
                     {
                         self.under.remove(i);
@@ -370,6 +378,7 @@ impl Guest {
             orders: self.unsent[..n].to_vec(),
             next_turn: self.start(world).map_or(0, |s| self.end(s)),
             tick: if loaded { world.tick } else { 0 },
+            hand: self.hand,
         });
         self.link.send(host, How::Loose, &word.write());
         (self.sent, self.urgent) = (now, false);
@@ -381,6 +390,12 @@ impl Guest {
             self.under.push(order);
             self.urgent = true;
         }
+    }
+    pub(crate) fn point(&mut self, at: Option<Pos>) {
+        self.hand = at;
+    }
+    pub(crate) fn beside(&self) -> Option<Pos> {
+        self.beside
     }
     pub(crate) fn under_way(&self) -> &[Order] {
         &self.under
@@ -427,5 +442,5 @@ impl Guest {
 /// The orders of a bundle, for the tick that is about to run.
 fn queue(world: &mut World, bundle: &Bundle) {
     let tick = world.tick + 1;
-    world.queue.extend(bundle.orders.iter().map(|&(by, order)| Command { tick, by, order }));
+    world.queue.extend(bundle.orders.iter().map(|&(by, person, order)| Command { tick, by, person, order }));
 }

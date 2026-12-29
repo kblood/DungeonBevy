@@ -23,10 +23,12 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
         mana(w, rules);
     }
     eyes::begin(w);
-    for (by, order) in w.orders() {
-        if usize::from(by.0) >= w.keepers.len() || by == HEROES || by == NOBODY {
+    for (by, person, order) in w.signed() {
+        if usize::from(by.0) >= w.keepers.len() || by == HEROES || by == NOBODY || person >= PERSONS {
             continue;
         }
+        // All below knows one hand and one pair of eyes: for this order they are this person's.
+        w.keeper(by).magic.swap(person);
         let answer = match order {
             Order::PickUp { creature } => hand::pick_up(w, rules, by, creature, out),
             Order::PickGold { thing } => hand::pick_gold(w, by, thing),
@@ -44,12 +46,24 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
             }
             _ => Ok(()),
         };
+        w.keeper(by).magic.swap(person);
         if let Err(why) = answer {
-            out.push(Event::Refused(by, why));
+            out.push(Event::Refused(by, person, why));
         }
     }
     hand::keep(w, rules, out);
     eyes::go(w, rules);
+}
+
+/// Does this for the grip of each person of each dungeon, which lies in the plain fields of [`Magic`] meanwhile.
+fn for_each_grip(w: &mut World, mut what: impl FnMut(&mut World, Keeper)) {
+    for by in (0..w.keepers.len()).map(|k| Keeper(k as u8)) {
+        for person in 0..w.state(by).magic.persons() {
+            w.keeper(by).magic.swap(person);
+            what(w, by);
+            w.keeper(by).magic.swap(person);
+        }
+    }
 }
 
 /// Whether this spell may be cast there now. The same as [`can`].

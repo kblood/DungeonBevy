@@ -183,8 +183,7 @@ fn finish(game: &mut Game, plans: &mut Plans, task: Task, from: Tile, to: Tile) 
 /// Left click with the empty tool. Says whether a rectangle of marks begins, and whether they are set or taken away.
 fn grasp(game: &mut Game, pointer: &Pointer, at: Tile, all: bool) -> Option<bool> {
     let me = game.me;
-    let magic = &game.mine().magic;
-    let (holds, gold) = (!magic.hand.is_empty(), magic.hand_gold > 0);
+    let (holds, gold) = (!game.hand().is_empty(), game.hand_gold() > 0);
     if let Some(id) = pointer.creature
         && let Some(c) = game.sim.creatures.get(id).filter(|c| c.keeper == me && c.captive.is_none())
     {
@@ -228,8 +227,7 @@ fn grasp(game: &mut Game, pointer: &Pointer, at: Tile, all: bool) -> Option<bool
 
 /// Right click with the empty tool: lets the last one go, else shakes the lantern at whom it hangs over.
 fn shake(game: &mut Game, pointer: &Pointer, drag: &mut Drag, all: bool) {
-    let magic = &game.mine().magic;
-    if !magic.hand.is_empty() || magic.hand_gold > 0 {
+    if game.hand_full() {
         if let Some(at) = pointer.tile {
             game.order(Order::Drop { at, all });
         }

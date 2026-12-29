@@ -284,7 +284,7 @@ fn four(seed: u64, goal: u16) -> World {
 fn the_land_of_four_is_the_same_quarter_turned() {
     let quarter = |k: Keeper| if k < HEROES { Keeper((k.0 + 1) % 4) } else { k };
     let turn = |t: Tile| Tile::new(crate::corners::SIDE - 1 - t.y, t.x);
-    for seed in 0..3 {
+    for seed in [0, 1, 6, 11] {
         let w = four(seed, 0);
         for t in w.map.tiles() {
             let (a, b) = (&w.map[t], &w.map[turn(t)]);

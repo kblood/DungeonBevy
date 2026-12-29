@@ -14,7 +14,7 @@ fn hall(rules: &Rules) -> World {
 }
 fn tell(w: &mut World, rules: &Rules, order: Order) -> Vec<Event> {
     let mut out = Vec::new();
-    w.queue = vec![Command { tick: w.tick, by: ME, order }];
+    w.queue = vec![Command { tick: w.tick, by: ME, person: 0, order }];
     orders(w, rules, &mut out);
     out
 }
@@ -38,11 +38,11 @@ fn what_can_be_paid_is_built_from_the_first_corner_on() {
     let mut w = hall(&rules);
     w.keeper(ME).stock.gold = 130;
     let out = build(&mut w, &rules, RoomKind::Den, (3, 2), (1, 1));
-    assert!(out.contains(&Event::Refused(ME, Why::NoGold)));
+    assert!(out.contains(&Event::Refused(ME, 0, Why::NoGold)));
     assert_eq!(w.rooms.iter().next().unwrap().1.tiles, [Tile::new(2, 2), Tile::new(3, 2)]);
     assert_eq!(w.state(ME).stock.gold, 10);
-    assert_eq!(build(&mut w, &rules, RoomKind::Core, (1, 1), (1, 1)), [Event::Refused(ME, Why::NotKnown)]);
-    assert_eq!(build(&mut w, &rules, RoomKind::Den, (0, 0), (255, 0)), [Event::Refused(ME, Why::NotYours)]);
+    assert_eq!(build(&mut w, &rules, RoomKind::Core, (1, 1), (1, 1)), [Event::Refused(ME, 0, Why::NotKnown)]);
+    assert_eq!(build(&mut w, &rules, RoomKind::Den, (0, 0), (255, 0)), [Event::Refused(ME, 0, Why::NotYours)]);
 }
 
 #[test]

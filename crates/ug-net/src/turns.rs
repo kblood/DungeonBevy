@@ -111,14 +111,14 @@ impl Host {
         let turn = world.tick / TURN;
         let mut orders = std::mem::take(&mut self.house);
         let mut used: usize = orders.iter().map(pack::size).sum();
-        let mut rows: Vec<(usize, Keeper, &mut Vec<Order>)> = Vec::new();
+        let mut rows: Vec<(usize, (Keeper, u8), &mut Vec<Order>)> = Vec::new();
         if let Some(s) = self.room.seats.get(self.seat) {
-            rows.push((self.seat, s.keeper, &mut self.own));
+            rows.push((self.seat, (s.keeper, s.person), &mut self.own));
         }
         for far in self.peers.values_mut() {
             let Some(seat) = far.seat else { continue };
             if let Some(s) = self.room.seats.get(seat) {
-                rows.push((seat, s.keeper, &mut far.pending));
+                rows.push((seat, (s.keeper, s.person), &mut far.pending));
             }
         }
         rows.sort_by_key(|r| r.0);
@@ -127,7 +127,7 @@ impl Host {
             let mut any = false;
             for (row, n) in rows.iter().zip(&mut taken) {
                 let Some(order) = row.2.get(i) else { continue };
-                let next = (row.1, *order);
+                let next = (row.1.0, row.1.1, *order);
                 used += pack::size(&next);
                 if used > pack::BUDGET {
                     break 'full;
@@ -142,8 +142,8 @@ impl Host {
         for (row, n) in rows.into_iter().zip(taken) {
             row.2.drain(..n);
         }
-        for &(by, order) in &orders {
-            world.queue.push(Command { tick: world.tick + 1, by, order });
+        for &(by, person, order) in &orders {
+            world.queue.push(Command { tick: world.tick + 1, by, person, order });
         }
         self.history.push_back(Bundle { turn, orders });
         while self.history.len() > (HISTORY * self.room.speed.max(100) / 100) as usize {
@@ -175,6 +175,7 @@ impl Host {
 
     /// The bundles a guest has not confirmed, also none: it says that the host is there.
     pub(crate) fn send_bundles(&mut self, now: Duration, peer: Peer) {
+        let hand = self.peers.get(&peer).and_then(|f| self.hand_beside(f.seat?));
         let Some(far) = self.peers.get_mut(&peer) else { return };
         far.sent = now;
         let first = self.history.front().map_or(u32::MAX, |b| b.turn);
@@ -184,7 +185,7 @@ impl Host {
             // A bundle is never longer than a packet, so one always goes.
             let n = pack::fitting(rest.clone()).max(usize::from(rest.len() > 0));
             let bundles: Vec<Bundle> = rest.take(n).cloned().collect();
-            let word = Word::Bundles(Bundles { game: self.game, bundles, next_order: far.next_order });
+            let word = Word::Bundles(Bundles { game: self.game, bundles, next_order: far.next_order, hand });
             self.link.send(peer, How::Loose, &word.write());
             from += n;
             if from >= self.history.len() {

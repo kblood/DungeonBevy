@@ -183,7 +183,7 @@ pub fn follow(
         *grip = at;
     }
     let pull = if real > 0.0 { ((*grip - before) / real).clamp_length_max(14.0) } else { Vec3::ZERO };
-    let hand = &game.mine().magic.hand;
+    let hand = game.hand();
     // The lantern of `ug-control` hangs so high that the tallest fits under it; their heads are at its foot.
     let tall = |k: c::KindId| cast.part(k).map_or(1.4, |p| p.height);
     let tallest = hand.iter().filter_map(|id| sim.creatures.get(*id)).map(|c| tall(c.kind)).fold(0.0, f32::max);
@@ -245,7 +245,7 @@ pub fn follow(
                 seen.elbows.stands(id.0, m.floor, r, most > 0.0);
             }
             m.swing *= (-8.0 * real).exp();
-            let others_hand = who.driver == c::Driver::Hand && sim.keepers.iter().any(|k| k.magic.hand.contains(id));
+            let others_hand = who.driver == c::Driver::Hand && sim.keepers.iter().any(|k| k.magic.holds(*id));
             let still = matches!(who.act, c::Act::Sleep | c::Act::Eat | c::Act::Lie | c::Act::Rise) || who.captive.is_some();
             let aim = match () {
                 _ if others_hand => HANG,

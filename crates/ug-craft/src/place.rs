@@ -51,7 +51,7 @@ fn standing(w: &World, at: Tile) -> Option<ThingId> {
 }
 
 pub fn orders(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
-    for (by, order) in w.orders() {
+    for (by, person, order) in w.signed() {
         if !w.keepers.get(usize::from(by.0)).is_some_and(|k| k.plays) {
             continue;
         }
@@ -66,7 +66,7 @@ pub fn orders(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
             _ => Ok(()),
         };
         if let Err(why) = answer {
-            out.push(Event::Refused(by, why));
+            out.push(Event::Refused(by, person, why));
         }
     }
 }

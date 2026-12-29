@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use ug_contract::*;
 
 pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
-    for (by, order) in w.orders() {
+    for (by, person, order) in w.signed() {
         if w.keepers.get(usize::from(by.0)).is_none_or(|k| !k.plays) {
             continue;
         }
@@ -16,7 +16,7 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
             _ => Ok(()),
         };
         if let Err(why) = answer {
-            out.push(Event::Refused(by, why));
+            out.push(Event::Refused(by, person, why));
         }
     }
 }
