@@ -11,6 +11,9 @@ use std::path::{Path, PathBuf};
 
 pub const TITLE: &str = "Let One Go";
 
+/// Version and source. Tables only take guests who have the same.
+pub const PROGRAM: &str = concat!(env!("CARGO_PKG_VERSION"), " ", env!("UG_SOURCE"));
+
 /// Next to the program, in the source tree, or in the working folder.
 pub fn find_assets() -> Result<PathBuf, String> {
     let exe = std::env::current_exe().ok().and_then(|p| Some(p.parent()?.join("assets")));
@@ -33,7 +36,7 @@ pub fn engine(assets: &Path) -> PluginGroupBuilder {
 /// The game itself, after Bevy's plugins and the resource `ug_view::Screen`.
 pub fn add_game(app: &mut App, assets: &Path) {
     sprites::mend(app);
-    app.insert_resource(ClearColor(Color::BLACK)).insert_resource(ug_view::Game::new(assets));
+    app.insert_resource(ClearColor(Color::BLACK)).insert_resource(ug_view::Game::new(assets)).insert_resource(ug_view::Program(PROGRAM));
     times::add(app, ug_view::ViewPlugin);
     times::add(app, ug_terrain::TerrainPlugin);
     times::add(app, ug_props::PropsPlugin);

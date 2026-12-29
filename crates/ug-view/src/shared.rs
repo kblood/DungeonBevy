@@ -26,6 +26,33 @@ pub enum Show {
     Sound,
 }
 
+/// The program's version and source, for `ug_net::Table`: everybody at a table must have the same. The program sets it.
+#[derive(Resource, Clone, Copy, Debug, Default)]
+pub struct Program(pub &'static str);
+
+/// Opens a game for others or goes to one, as the buttons of the menu do; the program's flags `--host` and `--join` send it too.
+/// `ug-menu` hears it.
+#[derive(Message, Clone, Debug)]
+pub enum Gather {
+    Host {
+        port: u16,
+        /// Key of one of `ug_level::lands()`.
+        land: String,
+        seed: u64,
+        name: String,
+        /// So many of the last seats are played by the computer.
+        computers: u8,
+        /// Begins by itself when so many persons, the host among them, sit there and are ready.
+        begin: Option<u8>,
+    },
+    Join {
+        address: String,
+        name: String,
+        /// Says "ready" by itself.
+        ready: bool,
+    },
+}
+
 /// Where the picture goes: the window, or an image in runs without one. The program sets it before all plugins.
 #[derive(Resource, Clone, Debug)]
 pub struct Screen {
@@ -212,6 +239,7 @@ impl Plugin for ViewPlugin {
             .insert_resource(Options { danish: has("--danish") || !has("--english") && speaks_danish(), ..Options::default() })
             .init_resource::<Mode>()
             .init_resource::<Folder>()
+            .init_resource::<Program>()
             .init_resource::<Mouse>()
             .init_resource::<Pointer>()
             .init_resource::<Tool>()
@@ -226,6 +254,7 @@ impl Plugin for ViewPlugin {
             .add_message::<QuitToTitle>()
             .add_message::<Notice>()
             .add_message::<LookAt>()
+            .add_message::<Gather>()
             .add_message::<Ring>()
             .configure_sets(Update, (Show::Sim, Show::Panels, Show::Control, Show::World, Show::Effects, Show::Hud, Show::Sound).chain())
             .add_systems(PreStartup, (paints, cameras))
