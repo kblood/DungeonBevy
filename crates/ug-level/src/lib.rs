@@ -20,7 +20,7 @@ mod story;
 mod tests;
 mod whisper;
 
-pub use company::{Chair, Land, Setup, lands, start_company};
+pub use company::{Chair, GOAL, Land, Setup, lands, start_company};
 pub use save::{load, save};
 pub use story::step;
 

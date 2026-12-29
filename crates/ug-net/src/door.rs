@@ -155,9 +155,10 @@ impl Host {
                     self.seat = to;
                 }
             }
-            Wish::Setting { land, seed, difficulty, raids } if !self.room.playing => {
+            Wish::Setting { land, seed, difficulty, raids, goal } if !self.room.playing => {
                 let Some(land) = ug_level::lands().iter().find(|l| l.key == land) else { return };
                 (self.room.land, self.room.seed, self.room.difficulty, self.room.raids) = (land.key.into(), seed, difficulty, raids);
+                self.room.goal = goal;
                 let seats = usize::from(land.keepers).min(SEATS);
                 for seat in seats..self.room.seats.len() {
                     self.send_away(seat);

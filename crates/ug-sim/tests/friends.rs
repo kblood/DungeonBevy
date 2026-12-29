@@ -9,7 +9,7 @@ const ONE_TEAM: [Keeper; 2] = [Keeper(0), Keeper(1)];
 
 fn team(rules: &Rules, seed: u64, computer: Option<u16>) -> World {
     let chairs = vec![Chair { keeper: ONE_TEAM[0], side: 1, computer: None }, Chair { keeper: ONE_TEAM[1], side: 1, computer }];
-    ug_level::start_company(&Setup { land: "duel".into(), seed, difficulty: Difficulty::Normal, raids: false, chairs }, rules)
+    ug_level::start_company(&Setup { land: "duel".into(), seed, difficulty: Difficulty::Normal, raids: false, goal: 0, chairs }, rules)
 }
 
 /// Whether the event hurts or takes one of the team: a creature hit or downed or jailed, a door or trap of the team hit.

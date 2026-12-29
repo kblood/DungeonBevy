@@ -12,7 +12,7 @@ const OTHER_SIDE: Keeper = Keeper(1);
 
 fn duel(rules: &Rules, seed: u64, raids: bool) -> World {
     let chairs = [ONE_SIDE, OTHER_SIDE].map(|keeper| Chair { keeper, side: keeper.0, computer: None }).to_vec();
-    ug_level::start_company(&Setup { land: "duel".into(), seed, difficulty: Difficulty::Normal, raids, chairs }, rules)
+    ug_level::start_company(&Setup { land: "duel".into(), seed, difficulty: Difficulty::Normal, raids, goal: 0, chairs }, rules)
 }
 /// One tick with these people at the mouse.
 fn turn(w: &mut World, rules: &Rules, players: &mut [(Keeper, Player)]) -> Vec<Event> {

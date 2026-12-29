@@ -193,7 +193,7 @@ fn the_difficulty_stands_behind_the_key() {
 
 fn duel(seed: u64, sides: [u8; 2]) -> World {
     let chairs = [ME, YOU].map(|keeper| Chair { keeper, side: sides[usize::from(keeper.0)], computer: None });
-    let setup = Setup { land: "duel".into(), seed, difficulty: Difficulty::Normal, raids: true, chairs: chairs.to_vec() };
+    let setup = Setup { land: "duel".into(), seed, difficulty: Difficulty::Normal, raids: true, goal: 0, chairs: chairs.to_vec() };
     start_company(&setup, &ug_rules::rules())
 }
 

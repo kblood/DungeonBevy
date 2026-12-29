@@ -13,7 +13,16 @@ pub struct Company {
     pub tallies: Vec<Tally>,
     /// Whose Ember is out or who gave up, and in which tick. The game goes on while two sides are left.
     pub out: Vec<(Keeper, u32)>,
+    /// All on one side against the town: they have won when so many waves are beaten. 0: no such goal.
+    #[serde(skip_serializing_if = "none")]
+    pub goal: u16,
 }
+fn none(goal: &u16) -> bool {
+    *goal == 0
+}
+/// The colour of each keeper (red, green, blue), then of the heroes and of nobody: floors, banners, map, menu. One table for all.
+pub const COLOURS: [u32; OWNERS] = [0x22BFAE, 0xD94436, 0x9A5FE0, 0xB9CC3A, 0x5B8FF0, 0x8A8078];
+
 impl Company {
     /// One person and perhaps computer keepers: all the rules are those of before.
     pub fn alone(&self) -> bool {

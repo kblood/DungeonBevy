@@ -85,6 +85,7 @@ pub fn retune(game: &mut Game, seed: Option<u64>, difficulty: Option<Difficulty>
             seed: seed.unwrap_or(room.seed),
             difficulty: difficulty.unwrap_or(room.difficulty),
             raids: raids.unwrap_or(room.raids),
+            goal: room.goal,
         },
         _ => return,
     };

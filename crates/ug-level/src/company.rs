@@ -16,6 +16,9 @@ pub fn lands() -> &'static [Land] {
     &LANDS
 }
 
+/// [`Setup::goal`] of a new table.
+pub const GOAL: u16 = 8;
+
 /// Who has which dungeon, as the players have agreed.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Setup {
@@ -25,6 +28,9 @@ pub struct Setup {
     pub difficulty: Difficulty,
     /// Whether heroes come.
     pub raids: bool,
+    /// Where all chairs are on one side: that side wins once so many waves are beaten; 0: it goes on until all have fallen.
+    /// Means nothing while there is another side to outlast.
+    pub goal: u16,
     pub chairs: Vec<Chair>,
 }
 /// One dungeon. Dungeons without a chair stay empty: no Ember, `plays` false.
@@ -73,6 +79,7 @@ pub fn start_company(setup: &Setup, rules: &Rules) -> World {
     if mates.iter().any(|m| m.0.count_ones() > 1) {
         w.map.mates = mates;
     }
+    w.company.goal = if setup.raids && chairs.iter().all(|c| c.side == chairs[0].side) { setup.goal } else { 0 };
     for chair in &chairs {
         w.keeper(chair.keeper).computer = chair.computer.map(|skill| Rival { skill, ..Rival::default() });
     }

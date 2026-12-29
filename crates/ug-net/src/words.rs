@@ -120,6 +120,7 @@ pub enum Wish {
         seed: u64,
         difficulty: Difficulty,
         raids: bool,
+        goal: u16,
     },
     /// Open, or for the computer; a person who sits there has to go.
     Chair {
@@ -141,6 +142,8 @@ pub struct Room {
     pub seed: u64,
     pub difficulty: Difficulty,
     pub raids: bool,
+    /// See [`Setup::goal`].
+    pub goal: u16,
     pub seats: Vec<Seat>,
     pub playing: bool,
     /// Who has stopped time (place in `seats`).
@@ -181,6 +184,7 @@ impl Room {
             seed,
             difficulty: Difficulty::Normal,
             raids: true,
+            goal: ug_level::GOAL,
             seats: (0..land.keepers).map(seat).collect(),
             playing: false,
             paused: None,
@@ -203,6 +207,7 @@ impl Room {
             seed: self.seed,
             difficulty: self.difficulty,
             raids: self.raids,
+            goal: self.goal,
             chairs: self.seats.iter().filter_map(chair).collect(),
         }
     }
