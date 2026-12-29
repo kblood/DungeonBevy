@@ -1,0 +1,218 @@
+//! What machines say to each other. Written with postcard, so no `skip_serializing_if` here; the world inside [`Word::World`] is the
+//! save of `ug-level`, packed.
+
+use crate::PROTOCOL;
+use serde::{Deserialize, Serialize};
+use ug_contract::{Difficulty, Keeper, Order};
+use ug_level::Setup;
+
+/// Up to four people. Eight could sit here once two may share a dungeon.
+pub const SEATS: usize = 8;
+/// Longer names are cut.
+pub const NAME: usize = 24;
+
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+pub enum Word {
+    // ---- a guest to the host
+    /// The first word. `program` and `rules` must be those of the host.
+    Hello {
+        protocol: u32,
+        program: String,
+        /// [`crate::of_rules`].
+        rules: u64,
+        name: String,
+        /// A number this program made up when it began: who comes back with it gets their seat again.
+        pass: u64,
+    },
+    /// Loose, every turn, also when there is nothing to say.
+    Orders(Orders),
+    /// Sure.
+    Wish(Wish),
+    /// Sure: the state after this tick. Now and then `full`: [`ug_sim::print_of`], else [`crate::brief`].
+    Print {
+        tick: u32,
+        print: u64,
+        full: bool,
+    },
+    /// "I can't go on": bundles are missing that the host does not say again, or the world could not be read.
+    Lost,
+
+    // ---- the host to a guest
+    /// Sure: come in; this is your seat (place in [`Room::seats`]).
+    Admit {
+        seat: u8,
+    },
+    /// Sure, and then the link is closed.
+    Refuse(Why),
+    /// Sure, whenever something in it has changed.
+    Room(Room),
+    /// Loose, every turn.
+    Bundles(Bundles),
+    /// Sure: a part of the packed save of the world after the last tick of turn `turn`. Whoever has all parts throws his own world away.
+    World {
+        turn: u32,
+        part: u16,
+        of: u16,
+        bytes: Vec<u8>,
+    },
+
+    /// Either way, sure: goodbye.
+    Bye,
+}
+/// All orders of a guest that the host has not confirmed yet, the oldest first, as many as fit.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Orders {
+    /// Number of the first one below. A guest counts its orders from 0; the count goes on after a new world.
+    pub first: u32,
+    pub orders: Vec<Order>,
+    /// The guest has all bundles before this turn.
+    pub next_turn: u32,
+    /// And has carried out so many ticks: how far behind it is.
+    pub tick: u32,
+}
+/// The bundles a guest has not confirmed yet, the oldest first, as many as fit.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Bundles {
+    pub bundles: Vec<Bundle>,
+    /// The host has all orders of this guest before this number.
+    pub next_order: u32,
+}
+/// Turn `n` is the ticks from `n * TURN + 1` on. Orders are carried out in the first of them, in this sequence.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Bundle {
+    pub turn: u32,
+    pub orders: Vec<(Keeper, Order)>,
+}
+
+/// Why somebody may not come in, or had to go. The menu has a text for each: `net.why.<name in small letters>`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Why {
+    /// Another version of the program or the words.
+    Version,
+    /// The same version, but other numbers in the files of the creatures.
+    Rules,
+    /// No seat is free.
+    Full,
+    /// The host has closed the game.
+    Closed,
+    /// Nobody answered.
+    Silent,
+    /// The port is in use, or the address makes no sense.
+    Address,
+    /// Sent away by the host.
+    Out,
+}
+/// What people ask for besides orders. The host decides; what comes of it is in the next [`Room`].
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Wish {
+    /// Before the game: I want that seat, if it is open.
+    Sit(u8),
+    Ready(bool),
+    /// Anybody may stop time, and anybody may let it go on.
+    Pause(bool),
+
+    // ---- only the host's own
+    Setting {
+        land: String,
+        seed: u64,
+        difficulty: Difficulty,
+        raids: bool,
+    },
+    /// Open, or for the computer; a person who sits there has to go.
+    Chair {
+        seat: u8,
+        who: Who,
+        side: u8,
+    },
+    /// Hundredths: 50, 100, 200, 300.
+    Speed(u32),
+    /// Begins the game, also anew after its end. Seats that are still open stay empty dungeons.
+    Begin,
+    /// Everybody back to the table.
+    End,
+}
+/// The table before and during the game, as everybody sees it. Only the host changes it.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Room {
+    pub land: String,
+    pub seed: u64,
+    pub difficulty: Difficulty,
+    pub raids: bool,
+    pub seats: Vec<Seat>,
+    pub playing: bool,
+    /// Who has stopped time (place in `seats`).
+    pub paused: Option<u8>,
+    pub speed: u32,
+    /// Whom the game waits for, because they are too far behind.
+    pub waits_for: Option<u8>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Seat {
+    pub keeper: Keeper,
+    /// Equal numbers are friends.
+    pub side: u8,
+    pub who: Who,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Who {
+    Open,
+    /// With this skill, 0 to 1000.
+    Computer(u16),
+    Person {
+        name: String,
+        ready: bool,
+        /// False while they are gone; the computer looks after the dungeon then.
+        here: bool,
+        /// There and back in milliseconds; 0 for the host.
+        ping: u16,
+    },
+}
+impl Room {
+    /// The host in the first seat, the other ones open, everybody for himself.
+    pub fn new(land: &str, seed: u64, name: &str) -> Room {
+        let land = ug_level::lands().iter().find(|l| l.key == land).unwrap_or(&ug_level::lands()[0]);
+        let me = Who::Person { name: name.chars().take(NAME).collect(), ready: true, here: true, ping: 0 };
+        let seat = |k: u8| Seat { keeper: Keeper(k), side: k, who: if k == 0 { me.clone() } else { Who::Open } };
+        Room {
+            land: land.key.into(),
+            seed,
+            difficulty: Difficulty::Normal,
+            raids: true,
+            seats: (0..land.keepers).map(seat).collect(),
+            playing: false,
+            paused: None,
+            speed: 100,
+            waits_for: None,
+        }
+    }
+    /// What the world is made of when the game begins.
+    pub fn setup(&self) -> Setup {
+        let chair = |s: &Seat| {
+            let computer = match s.who {
+                Who::Open => return None,
+                Who::Computer(skill) => Some(skill),
+                Who::Person { .. } => None,
+            };
+            Some(ug_level::Chair { keeper: s.keeper, side: s.side, computer })
+        };
+        Setup {
+            land: self.land.clone(),
+            seed: self.seed,
+            difficulty: self.difficulty,
+            raids: self.raids,
+            chairs: self.seats.iter().filter_map(chair).collect(),
+        }
+    }
+}
+impl Word {
+    pub fn hello(program: &str, rules: u64, name: &str, pass: u64) -> Word {
+        Word::Hello { protocol: PROTOCOL, program: program.into(), rules, name: name.chars().take(NAME).collect(), pass }
+    }
+    pub fn write(&self) -> Vec<u8> {
+        postcard::to_stdvec(self).unwrap_or_default()
+    }
+    /// `None` for anything that is not a word. Never panics, whatever comes in.
+    pub fn read(bytes: &[u8]) -> Option<Word> {
+        postcard::from_bytes(bytes).ok()
+    }
+}

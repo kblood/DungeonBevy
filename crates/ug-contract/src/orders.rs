@@ -88,6 +88,10 @@ pub enum Order {
     Steer(Steer),
     // ---- ug-level
     GiveUp,
+    /// The computer looks after this dungeon from now on, or its person is back. Only the host of a shared game sends it.
+    Computer {
+        on: bool,
+    },
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Command {

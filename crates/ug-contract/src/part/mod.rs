@@ -1,6 +1,7 @@
 //! One file for each lane: the state it alone writes. The owner may add fields (with a `Default`), nobody else edits the file.
 
 pub mod cells;
+pub mod company;
 pub mod craft;
 pub mod fight;
 pub mod invade;

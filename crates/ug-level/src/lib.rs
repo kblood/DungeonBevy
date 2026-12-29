@@ -7,6 +7,7 @@
 mod arena;
 mod bones;
 mod cellar;
+mod company;
 mod meadow;
 mod neighbours;
 mod paint;
@@ -18,6 +19,7 @@ mod story;
 mod tests;
 mod whisper;
 
+pub use company::{Chair, Land, Setup, lands, start_company};
 pub use save::{load, save};
 pub use story::step;
 

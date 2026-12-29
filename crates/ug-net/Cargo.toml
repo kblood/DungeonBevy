@@ -1,0 +1,25 @@
+[package]
+name = "ug-net"
+description = "Several people in one game: the host puts all orders in one row, every machine plays the whole game"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "company"
+
+[dependencies]
+ug-contract.workspace = true
+ug-rules.workspace = true
+ug-level.workspace = true
+ug-sim.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+postcard.workspace = true
+miniz_oxide.workspace = true
+
+[lints]
+workspace = true

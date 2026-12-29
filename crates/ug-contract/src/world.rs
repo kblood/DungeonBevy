@@ -25,6 +25,9 @@ pub struct World {
     pub town: Town,
     /// Who won. `ug-level` writes it; after that nothing moves.
     pub over: Option<Keeper>,
+    /// `ug-level`: sides and scores when several people play.
+    #[serde(default, skip_serializing_if = "Company::alone")]
+    pub company: Company,
 
     /// These follow from the rest and are made anew at the start of a tick.
     #[serde(skip)]

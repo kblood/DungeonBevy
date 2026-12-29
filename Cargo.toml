@@ -25,6 +25,8 @@ bevy = { version = "=0.20.1", default-features = false, features = [
 glam = { version = "0.33", features = ["serde"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+miniz_oxide = "0.8"
 ug-contract = { path = "crates/ug-contract" }
 ug-rules = { path = "crates/ug-rules" }
 ug-land = { path = "crates/ug-land" }
@@ -39,6 +41,7 @@ ug-magic = { path = "crates/ug-magic" }
 ug-craft = { path = "crates/ug-craft" }
 ug-level = { path = "crates/ug-level" }
 ug-sim = { path = "crates/ug-sim" }
+ug-net = { path = "crates/ug-net" }
 ug-shape = { path = "crates/ug-shape" }
 ug-canvas = { path = "crates/ug-canvas" }
 ug-text = { path = "crates/ug-text" }

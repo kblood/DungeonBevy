@@ -1,6 +1,7 @@
 # For one lane's own work: one job that does what the commit message asks for, one wish a line.
 #   play <name>: <arguments of the program>     pictures, as artifact `lane`
 #   match <name>: <arguments of match>          a whole game without pictures
+#   company <name>: <arguments of company>      a shared game of several scripted people, the same
 #   test                                        the rule tests
 #   sounds                                      every sound as a WAV file, as artifact `lane-shell`
 #   pages                                       every page of the menu as a picture, the same
@@ -51,7 +52,7 @@ jobs:
         if: always()
         with: { name: lane, path: test-results, if-no-files-found: ignore }
   rules:
-    if: contains(github.event.head_commit.message, 'match ') || contains(github.event.head_commit.message, 'test') || contains(github.event.head_commit.message, 'boards')
+    if: contains(github.event.head_commit.message, 'match ') || contains(github.event.head_commit.message, 'company ') || contains(github.event.head_commit.message, 'test') || contains(github.event.head_commit.message, 'boards')
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -60,16 +61,17 @@ jobs:
       - name: Games
         run: |
           mkdir -p test-results
-          if printf '%s\n' "$WISHES" | grep -qE '^match '; then
-            cargo build --release --locked -p ug-sim --bin match --message-format=short || exit 1
-            printf '%s\n' "$WISHES" | tr -d '\r' | grep -E '^match [a-z0-9-]+: ' > wishes.txt
-            while read -r _ name args; do
+          printf '%s\n' "$WISHES" | tr -d '\r' | grep -E '^(match|company) [a-z0-9-]+: ' > wishes.txt || true
+          if [ -s wishes.txt ]; then
+            bins="-p ug-sim --bin match"; grep -q '^company ' wishes.txt && bins="$bins -p ug-net --bin company"
+            cargo build --release --locked $bins --message-format=short || exit 1
+            while read -r bin name args; do
               name=${name%:}; eval "words=($args)"
-              (timeout 600 ./target/release/match "${words[@]}" < /dev/null > test-results/$name.log 2>&1 || echo "$name: exit $?") &
+              (timeout 600 ./target/release/$bin "${words[@]}" < /dev/null > test-results/$name.log 2>&1 || echo "$name: exit $?") &
               while [ "$(jobs -r | wc -l)" -ge 4 ]; do sleep 0.2; done
             done < wishes.txt
             wait
-            for f in test-results/*.log; do echo "== $f"; grep -aE "BROKEN|panicked" -A1 $f | head -20 | cut -c1-400; grep -aE '^seed' $f; done
+            for f in test-results/*.log; do echo "== $f"; grep -aE "BROKEN|panicked" -A1 $f | head -20 | cut -c1-400; grep -aE '^seed|"print"' $f | cut -c1-900; done
           fi
       - name: Boards
         if: contains(github.event.head_commit.message, 'boards')

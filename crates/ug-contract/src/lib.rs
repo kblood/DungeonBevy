@@ -21,7 +21,7 @@ pub use beings::*;
 pub use land::*;
 pub use nav::*;
 pub use orders::*;
-pub use part::{cells::*, craft::*, fight::*, invade::*, life::*, magic::*, rival::*, rooms::*, story::*, walk::*, work::*};
+pub use part::{cells::*, company::*, craft::*, fight::*, invade::*, life::*, magic::*, rival::*, rooms::*, story::*, walk::*, work::*};
 pub use rules::*;
 pub use world::*;
 

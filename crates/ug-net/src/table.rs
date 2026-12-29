@@ -1,0 +1,132 @@
+//! All that the game knows of the others.
+
+use crate::{
+    guest::Guest,
+    host::Host,
+    link::{Link, Traffic},
+    words::{Room, Why, Wish},
+};
+use std::time::Duration;
+use ug_contract::{Event, Keeper, Order, Rules, World};
+
+/// A shared game as this machine sees it, from opening or joining until leaving. The game keeps the world and lends it once a frame.
+pub struct Table {
+    side: Side,
+}
+enum Side {
+    Host(Box<Host>),
+    Guest(Box<Guest>),
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Phase {
+    /// A guest waits for an answer.
+    Knocking,
+    /// People sit round the table and choose.
+    Waiting,
+    /// A guest has a seat in a game that goes on, and its world is on the way.
+    Fetching,
+    Playing,
+    /// It is over for this machine; throw the table away. The world stays as it was: whoever wants may go on with it.
+    Ended(Why),
+}
+/// What has changed in a frame.
+#[derive(Clone, Debug, Default)]
+pub struct Frame {
+    /// Of all ticks that ran in this frame, in order.
+    pub events: Vec<Event>,
+    /// 0 to 1: how far the time of the picture is between the last tick and the next.
+    pub part: f32,
+    /// The world is another one (a new game, or it was fetched anew): whoever draws begins from nothing.
+    pub fresh: bool,
+    pub notices: Vec<Notice>,
+}
+/// For the log of the HUD; `net.<name in small letters>` are the texts, with the name of the person in `{}`.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Notice {
+    Came(String),
+    /// The computer looks after their dungeon.
+    Left(String),
+    Back(String),
+    Paused(String),
+    GoesOn(String),
+    /// Two machines did not agree and the host's world was taken. The first part of the save that differed, for the log file.
+    Mended(String),
+}
+impl Table {
+    /// Opens a game. With a world (a save of a shared game) that one goes on: its chairs are taken from `room`.
+    /// `program` is the version that everybody must have.
+    pub fn host(link: Box<dyn Link>, program: &str, room: Room, world: Option<World>) -> Table {
+        Table { side: Side::Host(Box::new(Host::new(link, program, room, world))) }
+    }
+    /// Knocks at a host's door. The link leads there or will soon.
+    pub fn join(link: Box<dyn Link>, program: &str, name: &str, pass: u64) -> Table {
+        Table { side: Side::Guest(Box::new(Guest::new(link, program, name, pass))) }
+    }
+    /// Once in every frame, whatever is on the screen: hears, answers, runs the ticks that are due in `world`. `now` as in [`Link::pump`].
+    pub fn frame(&mut self, now: Duration, world: &mut World, rules: &Rules) -> Frame {
+        match &mut self.side {
+            Side::Host(h) => h.frame(now, world, rules),
+            Side::Guest(g) => g.frame(now, world, rules),
+        }
+    }
+    /// An order of mine. It is carried out by everybody in the same tick, soon.
+    pub fn order(&mut self, order: Order) {
+        match &mut self.side {
+            Side::Host(h) => h.order(order),
+            Side::Guest(g) => g.order(order),
+        }
+    }
+    /// My orders that are not in the queue of the world yet: for marks that shall be seen at once.
+    pub fn under_way(&self) -> &[Order] {
+        match &self.side {
+            Side::Host(h) => h.under_way(),
+            Side::Guest(g) => g.under_way(),
+        }
+    }
+    pub fn wish(&mut self, wish: Wish) {
+        match &mut self.side {
+            Side::Host(h) => h.wish(wish),
+            Side::Guest(g) => g.wish(wish),
+        }
+    }
+    /// `None` until a guest has heard of it.
+    pub fn room(&self) -> Option<&Room> {
+        match &self.side {
+            Side::Host(h) => Some(h.room()),
+            Side::Guest(g) => g.room(),
+        }
+    }
+    /// My place in [`Room::seats`].
+    pub fn seat(&self) -> Option<u8> {
+        match &self.side {
+            Side::Host(h) => h.seat(),
+            Side::Guest(g) => g.seat(),
+        }
+    }
+    /// Whose dungeon I have.
+    pub fn me(&self) -> Option<Keeper> {
+        Some(self.room()?.seats.get(usize::from(self.seat()?))?.keeper)
+    }
+    pub fn hosts(&self) -> bool {
+        matches!(self.side, Side::Host(_))
+    }
+    pub fn phase(&self) -> Phase {
+        match &self.side {
+            Side::Host(h) => h.phase(),
+            Side::Guest(g) => g.phase(),
+        }
+    }
+    pub fn traffic(&self) -> Traffic {
+        match &self.side {
+            Side::Host(h) => h.traffic(),
+            Side::Guest(g) => g.traffic(),
+        }
+    }
+    /// Says goodbye. One more [`Table::frame`] sends it; then throw the table away.
+    pub fn leave(&mut self) {
+        match &mut self.side {
+            Side::Host(h) => h.leave(),
+            Side::Guest(g) => g.leave(),
+        }
+    }
+}

@@ -13,6 +13,7 @@ ug-contract.workspace = true
 ug-rules.workspace = true
 ug-sim.workspace = true
 ug-level.workspace = true
+ug-net.workspace = true
 ug-shape.workspace = true
 serde.workspace = true
 serde_json.workspace = true

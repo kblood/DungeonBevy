@@ -85,7 +85,7 @@ pub struct WaveNote {
     pub beaten: bool,
 }
 /// Counted from events by `ug-sim` for keeper 0.
-#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Tally {
     pub dug: u32,
     pub gold: u32,
