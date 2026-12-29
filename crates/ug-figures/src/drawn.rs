@@ -102,9 +102,9 @@ pub fn draw(
             let lies = m.lies();
             let keeper = who.captive.map_or(who.keeper, |c| c.of);
             let (at, ink) = (m.floor + Vec3::Y * 0.05 - low, owner(keeper));
-            let foe = game.me.hates(keeper);
-            if lies && !hover && keeper != game.me {
-                // Out of the fight: a ring says that somebody has to be reckoned with.
+            let foe = game.sim.foes(game.me, keeper);
+            if lies && !hover && !game.sim.company.friends(game.me, keeper) {
+                // Out of the fight: a ring says that somebody has to be reckoned with, unless he is a friend.
                 marks::shadow(&mut floor, at, r, m.high, if *far < 14.0 { 28 } else { 18 });
             } else {
                 marks::ring(&mut floor, &Ring { at, r, yaw: m.yaw(), high: m.high, ink, worker, foe, hover, far: *far });
@@ -223,7 +223,7 @@ fn over_head(pen: &mut Pen, game: &Game, who: &Creature, n: &Near, t: f32) {
         _ => 0.95 * fresh,
     };
     if alpha > 0.02 {
-        signs::health(pen, share, owner(who.keeper), game.me.hates(who.keeper), half, alpha, t);
+        signs::health(pen, share, owner(who.keeper), game.sim.foes(game.me, who.keeper), half, alpha, t);
     }
     if hover || (n.far < CLOSE && who.act != Act::Sleep) {
         signs::level(pen, who.level);

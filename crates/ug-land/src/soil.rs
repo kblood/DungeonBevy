@@ -88,7 +88,7 @@ pub fn claimable(w: &World, by: Keeper, at: Tile) -> bool {
     let core = || w.room_at(at).is_some_and(|(_, r)| r.kind == RoomKind::Core && w.state(r.owner).core.is_some());
     by < HEROES
         && matches!(cell.ground, Ground::Path | Ground::Land | Ground::Bridge)
-        && cell.owner != by
+        && !w.company.friends(by, cell.owner)
         && cell.latch == Latch::None
         && w.map.sides(at).any(|t| floor_of(&w.map[t], by))
         && !core()

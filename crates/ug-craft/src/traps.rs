@@ -45,17 +45,17 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
 }
 
 /// Whether this creature can set the trap off.
-fn wakes(c: &Creature, rules: &Rules, trap: &Ready) -> bool {
+fn wakes(w: &World, c: &Creature, rules: &Rules, trap: &Ready) -> bool {
     let kind = rules.kind(c.kind);
     let on_foot = !kind.flies || !matches!(trap.kind, TrapKind::Snap | TrapKind::Boulder);
-    c.about() && c.keeper.hates(trap.owner) && on_foot && !kind.has(Trick::Disarms) && !c.body.has(Status::Away)
+    c.about() && w.foes(c.keeper, trap.owner) && on_foot && !kind.has(Trick::Disarms) && !c.body.has(Status::Away)
 }
 
 /// The nearest enemy within reach that nothing hides.
 fn nearest(w: &World, rules: &Rules, trap: &Ready, reach: i32) -> Option<(CreatureId, Pos)> {
     w.crowd
         .near(trap.at, reach)
-        .filter(|(id, p)| w.creatures.get(*id).is_some_and(|c| wakes(c, rules, trap)) && clear(&w.map, trap.at, *p))
+        .filter(|(id, p)| w.creatures.get(*id).is_some_and(|c| wakes(w, c, rules, trap)) && clear(&w.map, trap.at, *p))
         .min_by_key(|(id, p)| (p.dist2(trap.at), *id))
 }
 
@@ -112,7 +112,7 @@ fn spring(w: &mut World, rules: &Rules, trap: &Ready, out: &mut Vec<Event>) {
                 cloud(Status::Slow, FROST_SPEED);
                 let near: Vec<_> = w.crowd.near(trap.at, wide).map(|(id, _)| id).collect();
                 for id in near {
-                    if w.creatures.get(id).is_some_and(|c| c.keeper.hates(trap.owner)) {
+                    if w.creatures.get(id).is_some_and(|c| w.foes(c.keeper, trap.owner)) {
                         hurt(w, trap.owner, id, row.power, Element::Cold, from);
                     }
                 }
@@ -160,7 +160,7 @@ fn lane(w: &World, rules: &Rules, trap: &Ready) -> Option<Tile> {
     let foes: Vec<Tile> = w
         .crowd
         .near(trap.at, BOULDER_SEES as i32 * ONE + ONE / 2)
-        .filter(|(id, _)| w.creatures.get(*id).is_some_and(|c| wakes(c, rules, trap)))
+        .filter(|(id, _)| w.creatures.get(*id).is_some_and(|c| wakes(w, c, rules, trap)))
         .map(|(_, p)| p.tile())
         .collect();
     if foes.is_empty() {

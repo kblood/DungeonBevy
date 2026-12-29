@@ -27,14 +27,73 @@ impl Company {
         let side = |k: Keeper| self.sides.get(usize::from(k.0));
         a == b || side(a).is_some_and(|s| side(b) == Some(s) && a < HEROES && b < HEROES)
     }
+    /// Against each other: both are somebody, and they are neither the same keeper nor friends. Alone that is `a != b`.
+    pub fn foes(&self, a: Keeper, b: Keeper) -> bool {
+        a != NOBODY && b != NOBODY && !self.friends(a, b)
+    }
+    /// Who sees what `k` sees: `k` itself and its friends.
+    pub fn mates(&self, k: Keeper) -> Keepers {
+        let mut out = Keepers::default();
+        for o in 0..OWNERS as u8 {
+            if self.friends(k, Keeper(o)) {
+                out.set(Keeper(o), true);
+            }
+        }
+        out
+    }
 }
 impl World {
     /// Whether this keeper has won, by himself or with his side. [`World::over`] names one of the winners, the lowest number.
     pub fn won(&self, k: Keeper) -> bool {
         self.over.is_some_and(|winner| self.company.friends(winner, k))
     }
+    /// Whether two keepers are foes: see [`Company::foes`].
+    pub fn foes(&self, a: Keeper, b: Keeper) -> bool {
+        self.company.foes(a, b)
+    }
     /// What this keeper has done so far, for the result page.
     pub fn tally(&self, k: Keeper) -> Tally {
         self.company.tallies.get(usize::from(k.0)).unwrap_or(&self.story.tally).clone()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::*;
+
+    fn team() -> World {
+        let mut w = World::new(1, 12, 8);
+        w.company.sides = vec![1, 1, 2, 3, 4, 105];
+        w.map.mates = (0..OWNERS as u8).map(|k| w.company.mates(Keeper(k))).collect();
+        w
+    }
+    fn pass(k: u8) -> Traveller {
+        Traveller { keeper: Keeper(k), fireproof: false, breaks: false }
+    }
+
+    #[test]
+    fn friends_are_no_foes() {
+        let w = team();
+        assert!(!w.foes(Keeper(0), Keeper(1)) && !w.foes(Keeper(0), Keeper(0)));
+        assert!(w.foes(Keeper(0), Keeper(2)) && w.foes(HEROES, Keeper(0)));
+        assert!(!w.foes(Keeper(0), NOBODY));
+    }
+
+    #[test]
+    fn alone_everybody_else_is_a_foe() {
+        let w = World::new(1, 12, 8);
+        assert!(w.foes(Keeper(0), Keeper(1)) && !w.foes(Keeper(0), Keeper(0)) && !w.foes(Keeper(0), NOBODY));
+        assert_eq!(w.map.mates_of(Keeper(0)), Keepers(1));
+    }
+
+    #[test]
+    fn friends_pass_shut_doors_but_not_locked_ones() {
+        let mut w = team();
+        let t = Tile::new(3, 3);
+        w.map[t] = Cell { ground: Ground::Land, owner: Keeper(1), latch: Latch::Shut, ..Cell::default() };
+        assert!(price(&w.map[t], pass(0), w.map.mates_of(Keeper(0))).is_some());
+        assert!(price(&w.map[t], pass(2), w.map.mates_of(Keeper(2))).is_none());
+        w.map[t].latch = Latch::Locked;
+        assert!(price(&w.map[t], pass(0), w.map.mates_of(Keeper(0))).is_none());
     }
 }

@@ -67,7 +67,7 @@ pub fn time(w: &mut World, rules: &Rules) {
 fn mend_cores(w: &mut World, rules: &Rules) {
     for (k, id) in w.keepers.iter().enumerate().filter_map(|(k, s)| Some((Keeper(k as u8), s.core?))).collect::<Vec<_>>() {
         let Some(at) = w.things.get(id).map(|t| t.at) else { continue };
-        let peace = !w.crowd.near(at, 6 * ONE).any(|(c, _)| w.creatures.get(c).is_some_and(|c| c.keeper.hates(k)));
+        let peace = !w.crowd.near(at, 6 * ONE).any(|(c, _)| w.creatures.get(c).is_some_and(|c| w.foes(c.keeper, k)));
         if peace
             && let Some(Thing { kind: ThingKind::Core { health }, .. }) = w.things.get_mut(id)
             && *health > 0
@@ -181,7 +181,7 @@ fn one(w: &mut World, rules: &Rules, id: CreatureId, h: &Hurt, luck: i32, out: &
 /// Doors, traps, the Ember. Gives back what a rune door returns.
 fn thing(w: &mut World, rules: &Rules, id: ThingId, h: &Hurt, luck: i32, out: &mut Vec<Event>) -> Option<Hurt> {
     let t = w.things.get(id).filter(|t| !t.gone)?;
-    if h.harm <= 0 || h.element == Element::None || h.keeper == t.owner {
+    if h.harm <= 0 || h.element == Element::None || w.company.friends(h.keeper, t.owner) {
         return None;
     }
     let can = |trick| h.by.and_then(|b| w.creatures.get(b)).is_some_and(|c| rules.kind(c.kind).has(trick));

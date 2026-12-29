@@ -13,14 +13,18 @@ const THINGS: u32 = 40;
 const SWEEP: usize = 64;
 
 fn mark(w: &mut World, t: Tile, by: Keeper) {
+    // What one sees, its friends see too.
+    let mates = w.map.mates_of(by);
     let cell = &mut w.map[t];
-    if cell.seen.has(by) {
+    if cell.seen.0 & mates.0 == mates.0 {
         return;
     }
-    cell.seen.set(by, true);
-    if cell.marked.has(by) && (!cell.ground.diggable() || cell.ground == Ground::Wall && cell.owner != by) {
-        // Marked in the dark, and now one sees that there is nothing to dig.
-        cell.marked.set(by, false);
+    cell.seen.0 |= mates.0;
+    for k in (0..OWNERS as u8).map(Keeper).filter(|k| mates.has(*k)) {
+        if cell.marked.has(k) && (!cell.ground.diggable() || cell.ground == Ground::Wall && cell.owner != k) {
+            // Marked in the dark, and now one sees that there is nothing to dig.
+            cell.marked.set(k, false);
+        }
     }
     if by != HEROES {
         // What the heroes see changes nothing in the pictures.

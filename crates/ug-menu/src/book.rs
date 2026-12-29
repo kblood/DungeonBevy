@@ -5,6 +5,9 @@ use std::collections::BTreeMap;
 use ug_contract::Difficulty;
 use ug_text::Lang;
 
+/// Longest name; the same as `ug_net::words::NAME`, so that pages can be drawn without the network.
+pub const NAME: usize = 24;
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Page {
     #[default]
@@ -19,6 +22,20 @@ pub enum Page {
     Result,
     /// The result is put aside to look at the dungeon; only a small button is left.
     Aside,
+    /// Play with others: the name, opening a game, joining one by its address.
+    Others,
+    /// The table of a shared game: settings, chairs and ready, before and between games.
+    Table,
+    /// The people at the table during a game, to look at only.
+    Players,
+}
+
+/// A text field that takes the keys once it has been clicked.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Field {
+    Name,
+    Address,
+    Seed,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -66,6 +83,26 @@ pub enum Act {
     Again,
     /// The level that this win has opened.
     Next,
+    /// Opens a game here, with the name and the land of the menu.
+    Open,
+    /// Knocks at the address that is typed.
+    Join,
+    /// Knocks at one of the last addresses that worked.
+    Recent(usize),
+    /// Knocks at the last address again, with the same seat.
+    Rejoin,
+    /// Puts the keys into a text field.
+    Field(Field),
+    /// Says "ready", or takes it back.
+    Ready,
+    /// Sits down in an open chair (a guest).
+    Sit(u8),
+    /// The host's chair: open, the computer, or open again.
+    Chair(u8),
+    /// The host's raids on or off.
+    Raids,
+    /// Everybody back to the table (the host).
+    Lobby,
 }
 impl Act {
     pub fn by_keys(self) -> bool {
@@ -136,6 +173,8 @@ pub struct Slot {
     pub wave: u16,
     /// Minutes since it was written.
     pub age: u64,
+    /// Written at a table: its others stay persons, so it is not taken up alone.
+    pub table: bool,
 }
 
 /// Somebody of the dungeon: id of the kind, seed of the name, level.
@@ -160,10 +199,64 @@ pub struct Report {
     pub rows: Vec<(&'static str, String)>,
 }
 
+/// What a seat is.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SeatKind {
+    Open,
+    /// With this skill.
+    Computer(u16),
+    Person,
+}
+
+/// One chair at the table, as the pages show it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SeatRow {
+    /// Number of the keeper: the colour of the dungeon.
+    pub keeper: u8,
+    pub side: u8,
+    pub kind: SeatKind,
+    pub name: String,
+    pub ready: bool,
+    pub here: bool,
+    /// Milliseconds there and back; 0 for the host and the computer.
+    pub ping: u16,
+    pub mine: bool,
+}
+
+/// A shared game as the menu shows it. Taken from the table every frame; the menu never changes it directly.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Lobby {
+    /// There is a table at all.
+    pub on: bool,
+    pub host: bool,
+    /// Knocking at a door that has not answered yet.
+    pub knocking: bool,
+    /// The address that is knocked at.
+    pub address: String,
+    pub land: String,
+    pub seed: u64,
+    pub difficulty: Difficulty,
+    pub raids: bool,
+    pub playing: bool,
+    /// Whose time stands still, by name.
+    pub paused: Option<String>,
+    pub seats: Vec<SeatRow>,
+    /// My place at the table, when I have one.
+    pub mine: Option<u8>,
+    /// I am ready.
+    pub ready: bool,
+    /// The host may begin: everybody here and ready, and two sides with a dungeon.
+    pub can_begin: bool,
+    /// The host may begin anew after a game: everybody here and ready.
+    pub again: bool,
+    /// Key of what the table waits for, for the foot of the page; empty when nothing.
+    pub status: &'static str,
+}
+
 #[derive(Clone, Debug, Default)]
 pub struct Book {
     pub page: Page,
-    /// The page to which Back leads from options, help and saves.
+    /// The page to which Back leads from options, help, saves and the lists.
     pub from: Page,
     pub choices: Choices,
     /// Newest first.
@@ -185,19 +278,32 @@ pub struct Book {
     pub asked: Option<Act>,
     /// Key of a line at the foot of the page.
     pub note: Option<&'static str>,
+    /// The name of the player, as the others see it.
+    pub name: String,
+    /// The address typed on the page of joining.
+    pub address: String,
+    /// The last addresses that worked, newest first.
+    pub recent: Vec<String>,
+    /// The text field that takes the keys.
+    pub typing: Option<Field>,
+    /// "Join again" is what the last try needs: nobody answered.
+    pub rejoin: bool,
+    pub lobby: Lobby,
 }
 impl Book {
     pub fn go(&mut self, page: Page) {
-        if matches!(self.page, Page::Title | Page::Pause | Page::Result) {
+        // The table is never a place to come back to: from it, Back still leads to the page before the list of games.
+        let kept = matches!(self.page, Page::Title | Page::Pause | Page::Result | Page::Others);
+        if kept && !(self.page == Page::Others && page == Page::Table) {
             self.from = self.page;
         }
         self.page = page;
-        (self.asked, self.note) = (None, None);
+        (self.asked, self.note, self.typing) = (None, None, None);
     }
     /// Where Escape leads; `None` when the menu closes or nothing happens.
     pub fn back(&self) -> Option<Page> {
         match self.page {
-            Page::New | Page::Load | Page::Save | Page::Options | Page::Help => Some(self.from),
+            Page::New | Page::Load | Page::Save | Page::Options | Page::Help | Page::Others | Page::Players => Some(self.from),
             Page::Aside => Some(Page::Result),
             _ => None,
         }
@@ -210,7 +316,7 @@ impl Book {
         let risky = match act {
             Act::GiveUp => true,
             Act::Save(nr) => self.slot(nr).is_some(),
-            Act::Begin => self.locked(self.level),
+            Act::Begin => self.page != Page::Table && self.locked(self.level),
             Act::Load(_) => self.from == Page::Pause,
             _ => false,
         };
@@ -234,9 +340,54 @@ impl Book {
             self.seed = self.seed * 10 + digit;
         }
     }
+    /// A character typed into the field that has the keys: names take letters the font has, addresses take no spaces.
+    pub fn type_char(&mut self, c: char) {
+        match self.typing {
+            Some(Field::Name) if self.name.chars().count() < NAME && letter_ok(c) => self.name.push(c),
+            Some(Field::Address) if self.address.len() < 260 && (c.is_ascii_alphanumeric() || ".:-[]".contains(c)) => {
+                self.address.push(c)
+            }
+            _ => {}
+        }
+    }
+    /// The name as it goes to the table: never empty.
+    pub fn who(&self) -> String {
+        let name = self.name.trim();
+        if name.is_empty() { "Keeper".into() } else { name.into() }
+    }
+    /// The address goes to the front of the last ones; at most three.
+    pub fn remember(&mut self, address: &str) {
+        self.recent.retain(|a| a != address);
+        self.recent.insert(0, address.to_owned());
+        self.recent.truncate(3);
+    }
+}
+
+/// Whether the font has this letter, or it is a space: what a name may hold.
+pub fn letter_ok(c: char) -> bool {
+    !c.is_control() && ug_canvas::letter(c) != "VHHHHHV"
 }
 
 pub fn clock(seconds: u32) -> String {
     let (h, m, s) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
     if h > 0 { format!("{h}:{m:02}:{s:02}") } else { format!("{m}:{s:02}") }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn back_from_others_leads_to_the_title_after_a_table_has_ended() {
+        let mut book = Book { page: Page::Title, ..Book::default() };
+        book.go(Page::Others);
+        book.go(Page::Table);
+        // The table is gone: the list of games comes back, and Escape still leads to the title.
+        book.go(Page::Others);
+        assert_eq!(book.back(), Some(Page::Title));
+        book.go(Page::Table);
+        book.go(Page::Title);
+        book.go(Page::Others);
+        assert_eq!(book.back(), Some(Page::Title));
+    }
 }

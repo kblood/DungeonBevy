@@ -16,12 +16,6 @@ impl Default for Keeper {
         NOBODY
     }
 }
-impl Keeper {
-    /// Everybody fights everybody but his own. Alliances come in here later.
-    pub fn hates(self, other: Keeper) -> bool {
-        self != other && self != NOBODY && other != NOBODY
-    }
-}
 
 /// A set of keepers, one bit each.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -105,6 +99,9 @@ pub struct Map {
     pub w: u8,
     pub h: u8,
     pub cells: Vec<Cell>,
+    /// By keeper: the keepers that see and pass what it does, its friends. Empty when alone; then not in the save.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mates: Vec<Keepers>,
 }
 impl Index<Tile> for Map {
     type Output = Cell;
@@ -121,7 +118,7 @@ impl IndexMut<Tile> for Map {
 impl Map {
     /// Earth with rock around it.
     pub fn new(w: u8, h: u8) -> Map {
-        let mut map = Map { w, h, cells: vec![Cell::default(); usize::from(w) * usize::from(h)] };
+        let mut map = Map { w, h, cells: vec![Cell::default(); usize::from(w) * usize::from(h)], mates: Vec::new() };
         for i in 0..map.cells.len() {
             let t = map.tile(i);
             if t.x == 0 || t.y == 0 || t.x + 1 == w || t.y + 1 == h {
@@ -129,6 +126,10 @@ impl Map {
             }
         }
         map
+    }
+    /// The keepers that see and pass what the keeper does: itself and its friends, itself alone when there are no sides.
+    pub fn mates_of(&self, k: Keeper) -> Keepers {
+        self.mates.get(usize::from(k.0)).copied().unwrap_or(Keepers(1u8 << k.0))
     }
     pub fn nr(&self, t: Tile) -> usize {
         usize::from(t.y) * usize::from(self.w) + usize::from(t.x)

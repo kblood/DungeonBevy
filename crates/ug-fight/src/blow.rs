@@ -155,8 +155,8 @@ fn land(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, blow: &Blow, 
     let mut whom: Vec<(Foe, i32)> = Vec::new();
     let reached = gap <= row.reach + SLACK && place.is_some_and(|p| clear(&w.map, me.at, p.at));
     let meant = blow.foe.filter(|f| match f {
-        Foe::Creature(id) => field.get(*id).is_some_and(|f| !f.away && me.keeper.hates(f.keeper)),
-        Foe::Thing(_) => place.is_some_and(|p| me.keeper.hates(p.owner)),
+        Foe::Creature(id) => field.get(*id).is_some_and(|f| !f.away && w.foes(me.keeper, f.keeper)),
+        Foe::Thing(_) => place.is_some_and(|p| w.foes(me.keeper, p.owner)),
     });
     let round = |w: &World, at: Pos, radius: i32| {
         field
@@ -237,7 +237,7 @@ fn breach(w: &mut World, by: Keeper, at: Pos, radius: i32) {
     let mut walls: Vec<(i32, Tile)> = w
         .map
         .around(at.tile())
-        .filter(|t| w.map[*t].ground == Ground::Wall && by.hates(w.map[*t].owner))
+        .filter(|t| w.map[*t].ground == Ground::Wall && w.foes(by, w.map[*t].owner))
         .map(|t| (at.dist(t.middle()), t))
         .filter(|(far, _)| *far <= radius.max(ONE) + ONE / 4)
         .collect();

@@ -7,17 +7,24 @@
 //! `--late` one leaves and another takes the seat, `--spoil` hurts a creature in one guest's world only, `--pause` stops time for a while.
 //! Prints one JSON line a game and fails when the worlds differ, a rule of `ug_sim::check` was broken or the trial did not work out.
 //!
-//! Owner: lane `line`.
+//! `--wire` plays the same over real UDP on loopback, in real time; with weather the packets go through a relay that loses and delays
+//! them. `--port` is the host's port there. `--drop` and `--late` need the hub.
+//! `--host <port> --people <n>` opens a game in this program and plays one person in it; `--join <address>` goes to one. Each program
+//! prints `print <tick> <hex>` for every 400 ticks at the end and fails when it was mended. `--fast <n>` runs the clock n times faster.
+//!
+//! Owner: lane `proof`.
 
 use std::{
     collections::{BTreeMap, VecDeque},
     hint::black_box,
+    net::{Ipv4Addr, SocketAddr, UdpSocket},
     path::Path,
     process::ExitCode,
+    sync::Arc,
     time::{Duration, Instant},
 };
 use ug_contract::*;
-use ug_net::{Hub, Notice, Phase, Room, Table, Weather, Who, Wish};
+use ug_net::{Hub, Notice, Phase, Room, Table, Weather, Who, Wish, udp};
 use ug_sim::{
     check,
     player::{Grade, Player},
@@ -25,6 +32,21 @@ use ug_sim::{
 
 const PROGRAM: &str = "company";
 const MINUTE: u32 = 60 * HZ;
+/// The tick every print of a game is taken at, from the host and the guests alike.
+const PRINTS: u32 = 400;
+
+/// How the people of a trial reach each other.
+#[derive(Clone, Debug, PartialEq)]
+enum Net {
+    /// Inside the program, with the hub's weather.
+    Hub,
+    /// Real UDP on loopback, all people in this program.
+    Wire,
+    /// This program opens a game on the port and plays its host.
+    Host(u16),
+    /// This program goes to a game at the address and plays one guest.
+    Join(String),
+}
 
 struct Trial {
     land: String,
@@ -37,6 +59,20 @@ struct Trial {
     late: Option<u32>,
     spoil: Option<u32>,
     pause: Option<u32>,
+    net: Net,
+    port: u16,
+    name: String,
+    /// The clock of the tables against the real one.
+    fast: f64,
+}
+
+/// The way the people of a trial are joined; the host is the first person of it, the guests come after.
+enum Ways {
+    Hub(Hub),
+    /// Guests knock at `knock`: the host, or the relay in front of it.
+    Wire { knock: SocketAddr },
+    /// Only this program's person; nobody else is made here.
+    Alone,
 }
 
 /// One machine with somebody before it.
@@ -53,18 +89,158 @@ struct Person {
     joined: Duration,
     /// Cut off or gone.
     off: bool,
+    /// Print of the world at every [`PRINTS`] tick.
+    prints: BTreeMap<u32, u64>,
 }
 impl Person {
     fn new(table: Table, way: u32, now: Duration) -> Person {
-        Person { table, world: World::default(), player: None, due: now, way, asked: VecDeque::new(), joined: now, off: false }
-    }
-    /// A guest who knocks now.
-    fn guest(hub: &Hub, weather: Weather, nr: u32, pass: u64, now: Duration) -> Person {
-        let link = hub.join(weather);
-        Person::new(Table::join(link, PROGRAM, &format!("p{nr}"), pass), hub.joined(), now)
+        Person {
+            table,
+            world: World::default(),
+            player: None,
+            due: now,
+            way,
+            asked: VecDeque::new(),
+            joined: now,
+            off: false,
+            prints: BTreeMap::new(),
+        }
     }
     fn playing(&self) -> bool {
         self.table.phase() == Phase::Playing
+    }
+}
+
+impl Ways {
+    /// The first person of the trial: the host, or this program's own guest.
+    fn open(trial: &Trial, seed: u64) -> Option<(Ways, Person)> {
+        let room = || Room::new(&trial.land, seed, &trial.name);
+        match &trial.net {
+            Net::Hub => {
+                let (hub, link) = Hub::open(seed);
+                let host = Table::host(link, PROGRAM, room(), None);
+                Some((Ways::Hub(hub), Person::new(host, 0, Duration::ZERO)))
+            }
+            Net::Wire => {
+                let link = udp::open(trial.port).map_err(|why| eprintln!("BROKEN: port {} is not free: {why:?}", trial.port)).ok()?;
+                let host = SocketAddr::from((Ipv4Addr::LOCALHOST, trial.port));
+                let knock = if trial.weather == Weather::default() { host } else { relay(host, trial.weather, seed).ok()? };
+                let table = Table::host(link, PROGRAM, room(), None);
+                Some((Ways::Wire { knock }, Person::new(table, 0, Duration::ZERO)))
+            }
+            Net::Host(port) => {
+                let link = udp::open(*port).map_err(|why| eprintln!("BROKEN: port {port} is not free: {why:?}")).ok()?;
+                Some((Ways::Alone, Person::new(Table::host(link, PROGRAM, room(), None), 0, Duration::ZERO)))
+            }
+            Net::Join(address) => {
+                let link = udp::join(address).map_err(|why| eprintln!("BROKEN: {address} is no address: {why:?}")).ok()?;
+                let table = Table::join(link, PROGRAM, &trial.name, u64::from(std::process::id()));
+                Some((Ways::Alone, Person::new(table, 0, Duration::ZERO)))
+            }
+        }
+    }
+    /// A guest who knocks now.
+    fn knock(&self, weather: Weather, nr: u32, now: Duration) -> Option<Person> {
+        let (link, way) = match self {
+            Ways::Hub(hub) => (hub.join(weather), hub.joined()),
+            Ways::Wire { knock } => (udp::join(&knock.to_string()).ok()?, 0),
+            Ways::Alone => return None,
+        };
+        Some(Person::new(Table::join(link, PROGRAM, &format!("p{nr}"), 1000 + u64::from(nr)), way, now))
+    }
+}
+
+/// The time of the tables: the real one, as fast as asked.
+struct Clock {
+    began: Instant,
+    fast: f64,
+}
+impl Clock {
+    fn now(&self) -> Duration {
+        self.began.elapsed().mul_f64(self.fast)
+    }
+    /// Sleeps until `due` and gives the time then; never less than `due`.
+    fn until(&self, due: Duration) -> Duration {
+        let now = self.now();
+        if due > now {
+            std::thread::sleep((due - now).div_f64(self.fast));
+        }
+        self.now().max(due)
+    }
+}
+
+/// Chance for one way through the relay: what is lost and how late the rest comes.
+struct Lane {
+    weather: Weather,
+    chance: u64,
+}
+impl Lane {
+    /// None when the packet is lost; else how late it comes.
+    fn pass(&mut self) -> Option<Duration> {
+        self.chance = self.chance.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+        let roll = ((self.chance >> 11) % 1_000_000) as f32 / 1_000_000.0;
+        if roll < self.weather.loss {
+            return None;
+        }
+        let spread = self.weather.jitter.as_micros() as u64 + 1;
+        Some(self.weather.delay + Duration::from_micros((self.chance >> 20) % spread))
+    }
+}
+
+/// Guests talk to the host through here, and the host to them: packets may be lost or come late as the weather says. Returns where
+/// the guests knock.
+fn relay(host: SocketAddr, weather: Weather, seed: u64) -> std::io::Result<SocketAddr> {
+    let front = Arc::new(UdpSocket::bind((Ipv4Addr::LOCALHOST, 0))?);
+    let knock = front.local_addr()?;
+    std::thread::spawn(move || {
+        let mut ways: BTreeMap<SocketAddr, Arc<UdpSocket>> = BTreeMap::new();
+        let mut out = Lane { weather, chance: seed };
+        let mut buf = vec![0u8; 65_536];
+        loop {
+            let Ok((n, from)) = front.recv_from(&mut buf) else { continue };
+            let up = match ways.get(&from).cloned() {
+                Some(up) => up,
+                None => {
+                    let Some(up) = dial(host) else { continue };
+                    ways.insert(from, up.clone());
+                    let back = Lane { weather, chance: seed ^ u64::from(from.port()) };
+                    let (front, up_back) = (front.clone(), up.clone());
+                    std::thread::spawn(move || carry_back(front, up_back, from, back));
+                    up
+                }
+            };
+            if let Some(late) = out.pass() {
+                let data = buf[..n].to_vec();
+                std::thread::spawn(move || {
+                    std::thread::sleep(late);
+                    let _ = up.send(&data);
+                });
+            }
+        }
+    });
+    Ok(knock)
+}
+
+/// A socket of the relay that talks to the host alone.
+fn dial(host: SocketAddr) -> Option<Arc<UdpSocket>> {
+    let up = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).ok()?;
+    up.connect(host).ok()?;
+    Some(Arc::new(up))
+}
+
+/// The packets of the host for one guest, on their way back through the relay.
+fn carry_back(front: Arc<UdpSocket>, up: Arc<UdpSocket>, to: SocketAddr, mut lane: Lane) {
+    let mut buf = vec![0u8; 65_536];
+    loop {
+        let Ok(n) = up.recv(&mut buf) else { continue };
+        if let Some(late) = lane.pass() {
+            let data = buf[..n].to_vec();
+            let front = front.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(late);
+                let _ = front.send_to(&data, to);
+            });
+        }
     }
 }
 
@@ -109,6 +285,16 @@ fn main() -> ExitCode {
     let minute = |name: &str| value(name).and_then(|v| v.parse().ok());
     let (rules, _) = ug_rules::load(Path::new(value("--assets").map_or("assets", String::as_str)));
     let millis = |name: &str| Duration::from_millis(number(name, 0).into());
+    let net = if args.iter().any(|a| a == "--wire") {
+        Net::Wire
+    } else if let Some(address) = value("--join") {
+        Net::Join(address.clone())
+    } else if args.iter().any(|a| a == "--host") {
+        Net::Host(value("--host").and_then(|v| v.parse().ok()).unwrap_or(ug_net::PORT))
+    } else {
+        Net::Hub
+    };
+    let joining = matches!(net, Net::Join(_));
     let trial = Trial {
         land: value("--land").cloned().unwrap_or_else(|| "duel".into()),
         minutes: number("--minutes", 10),
@@ -120,6 +306,10 @@ fn main() -> ExitCode {
         late: minute("--late"),
         spoil: minute("--spoil"),
         pause: minute("--pause"),
+        net,
+        port: value("--port").and_then(|v| v.parse().ok()).unwrap_or(ug_net::PORT),
+        name: value("--name").cloned().unwrap_or_else(|| if joining { "p1".into() } else { "p0".into() }),
+        fast: value("--fast").and_then(|v| v.parse::<f64>().ok()).filter(|f| f.is_finite() && *f > 0.0 && *f <= 1000.0).unwrap_or(1.0),
     };
     let mut good = true;
     for seed in (u64::from(number("--seed", 1))..).take(number("--games", 1) as usize) {
@@ -129,12 +319,20 @@ fn main() -> ExitCode {
 }
 
 fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
-    let began = Instant::now();
-    let (hub, link) = Hub::open(seed);
-    let host = Table::host(link, PROGRAM, Room::new(&trial.land, seed, "p0"), None);
-    let mut all = vec![Person::new(host, 0, Duration::ZERO)];
-    for nr in 1..trial.people {
-        all.push(Person::guest(&hub, trial.weather, nr, 1000 + u64::from(nr), Duration::ZERO));
+    let clock = Clock { began: Instant::now(), fast: trial.fast };
+    let real = trial.net != Net::Hub;
+    let alone = matches!(trial.net, Net::Host(_) | Net::Join(_));
+    if real && (trial.drop.is_some() || trial.late.is_some()) {
+        eprintln!("BROKEN: --drop and --late need the hub, not the wire or two programs");
+        return false;
+    }
+    let Some((ways, first)) = Ways::open(trial, seed) else { return false };
+    let mut all = vec![first];
+    if !alone {
+        for nr in 1..trial.people {
+            let Some(guest) = ways.knock(trial.weather, nr, Duration::ZERO) else { return false };
+            all.push(guest);
+        }
     }
     let mut faults = Faults::default();
     let mut course = Course::default();
@@ -145,15 +343,16 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
     let mut failed: Vec<String> = Vec::new();
     let now = loop {
         let i = (0..all.len()).min_by_key(|i| all[*i].due).unwrap_or(0);
-        let now = all[i].due;
+        let now = if real { clock.until(all[i].due) } else { all[i].due };
         if now > limit {
             failed.push("the game does not get to its end".into());
             break now;
         }
-        if i == 0 {
+        let hosts = all[i].table.hosts();
+        if i == 0 && hosts {
             lobby(trial, &mut all[0].table);
             if ending.is_none() {
-                events(trial, &hub, &mut all, &mut course, now);
+                events(trial, &ways, &mut all, &mut course, now);
             }
         }
         let person = &mut all[i];
@@ -163,27 +362,38 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
         {
             person.table.wish(Wish::Ready(true));
         }
-        step(person, i == 0, now, rules, trial.grade, ending.is_some(), &mut faults, &mut waits);
+        step(person, now, rules, trial.grade, ending.is_some(), &mut faults, &mut waits);
         chance = chance.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1);
         let frame = match () {
-            _ if i == 0 => 16,
+            _ if hosts => 16,
             _ if (chance >> 40).is_multiple_of(150) => 400,
             _ => 33,
         };
         person.due = now + Duration::from_millis(frame);
-        let host = &all[0];
-        if ending.is_none() && host.table.room().is_some_and(|r| r.playing) {
-            if host.world.tick >= trial.minutes * MINUTE || host.world.over.is_some() {
-                ending = Some(now);
-                all[0].table.wish(Wish::Pause(true));
+        if i == 0 && hosts {
+            if ending.is_none() && all[0].table.room().is_some_and(|r| r.playing) {
+                if all[0].world.tick >= trial.minutes * MINUTE || all[0].world.over.is_some() {
+                    ending = Some(now);
+                    all[0].table.wish(Wish::Pause(true));
+                }
+            } else if let Some(since) = ending {
+                // Everybody to the same tick.
+                let tick = all[0].world.tick;
+                let there = |p: &Person| p.off || p.playing() && p.world.tick == tick;
+                if now > since + Duration::from_secs(2) && all.iter().all(there) || now > since + Duration::from_secs(30) {
+                    break now;
+                }
             }
-        } else if let Some(since) = ending
-            && i == 0
-        {
-            // Everybody to the same tick.
-            let there = |p: &Person| p.off || p.playing() && p.world.tick == host.world.tick;
-            if now > since + Duration::from_secs(2) && all.iter().all(there) || now > since + Duration::from_secs(30) {
-                break now;
+        } else if i == 0 {
+            // A guest of this program alone: it is done when its game is over or its own tick has come far enough.
+            let done = matches!(all[0].table.phase(), Phase::Ended(_)) || all[0].world.tick >= trial.minutes * MINUTE;
+            match ending {
+                None if done => {
+                    ending = Some(now);
+                    all[0].table.leave();
+                }
+                Some(since) if now > since + Duration::from_secs(1) => break now,
+                _ => {}
             }
         }
     };
@@ -191,8 +401,18 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
     let host = &all[0];
     let print = ug_sim::print_of(&host.world);
     let live: Vec<&Person> = all.iter().skip(1).filter(|p| !p.off).collect();
-    let agree = live.iter().all(|p| p.playing() && p.world.tick == host.world.tick && ug_sim::print_of(&p.world) == print);
+    // Alone there is nobody here to compare with: the consumer compares the prints, so the answer is unknown (null).
+    let agree = (!alone).then(|| {
+        live.iter().all(|p| p.playing() && p.world.tick == host.world.tick && ug_sim::print_of(&p.world) == print)
+    });
     let stats = host.table.stats();
+    if host.world.tick == 0 {
+        failed.push(format!("the game never began: {:?}", host.table.phase()));
+    }
+    let goal = trial.minutes * MINUTE;
+    if alone && host.world.tick < goal && host.world.over.is_none() {
+        failed.push(format!("the game ended at tick {} before its goal {goal}: {:?}", host.world.tick, host.table.phase()));
+    }
     if trial.drop.is_some() && !(course.back && all.get(1).is_some_and(|p| p.playing())) {
         failed.push("the one who was cut off did not come back".into());
     }
@@ -201,6 +421,9 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
     }
     if trial.spoil.is_some() && !(course.spoiled && stats.mended > 0) {
         failed.push("the spoiled world was not found".into());
+    }
+    if trial.spoil.is_none() && stats.mended > 0 {
+        failed.push(format!("{} worlds were mended, two machines did not agree", stats.mended));
     }
     if trial.pause.is_some() && course.stood != Some(true) {
         failed.push("time did not stand still".into());
@@ -211,10 +434,15 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
     for what in &failed {
         eprintln!("BROKEN seed {seed}: {what}");
     }
-    if !agree {
+    if agree == Some(false) {
         for p in &live {
             let what = ug_net::first_difference(&host.world, &p.world).unwrap_or_default();
             eprintln!("BROKEN seed {seed}: differs, ticks {} and {}, {:?}: {what}", host.world.tick, p.world.tick, p.table.phase());
+        }
+    }
+    if alone {
+        for (tick, print) in &host.prints {
+            println!("print {tick} {print:016x}");
         }
     }
     waits.sort_unstable();
@@ -245,7 +473,7 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
             black_box(ug_level::save(&host.world));
         }),
     ];
-    let good = agree && faults.found.is_empty() && failed.is_empty();
+    let good = agree != Some(false) && faults.found.is_empty() && failed.is_empty();
     println!(
         "{}",
         serde_json::json!({
@@ -253,7 +481,7 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
             "worlds_sent": stats.worlds, "mended": stats.mended, "bytes_up_down": rates,
             "order_ms_median_most": [waits.get(waits.len() / 2), waits.last()], "orders": waits.len(), "stall_ms": stall,
             "save_packed": [save.len(), packed], "us_brief_print_save": costs, "took_over": course.took_over,
-            "broken": faults.found.len(), "failed": failed.len(), "s": began.elapsed().as_secs(),
+            "broken": faults.found.len(), "failed": failed.len(), "s": clock.began.elapsed().as_secs(),
         })
     );
     good
@@ -275,7 +503,7 @@ fn lobby(trial: &Trial, table: &mut Table) {
 }
 
 /// What was asked for happens when the host's game has come so far.
-fn events(trial: &Trial, hub: &Hub, all: &mut [Person], course: &mut Course, now: Duration) {
+fn events(trial: &Trial, ways: &Ways, all: &mut [Person], course: &mut Course, now: Duration) {
     if all.len() < 2 || !all[0].table.room().is_some_and(|r| r.playing) {
         return;
     }
@@ -283,7 +511,9 @@ fn events(trial: &Trial, hub: &Hub, all: &mut [Person], course: &mut Course, now
     let reached = |minute: Option<u32>, share: u32| minute.is_some_and(|m| tick >= m * MINUTE / share);
     if reached(trial.drop, 1) && course.cut.is_none() {
         course.cut = Some((now, all[1].table.me()));
-        hub.cut(all[1].way);
+        if let Ways::Hub(hub) = ways {
+            hub.cut(all[1].way);
+        }
         all[1].off = true;
     }
     if let Some((at, keeper)) = course.cut {
@@ -291,7 +521,7 @@ fn events(trial: &Trial, hub: &Hub, all: &mut [Person], course: &mut Course, now
         course.took_over |= all[1].off && machine;
         if !course.back && now >= at + Duration::from_secs(40) {
             course.back = true;
-            comes(hub, trial, &mut all[1], 1001, now);
+            comes(ways, trial, &mut all[1], 1001, now);
         }
     }
     if reached(trial.late, 2) && !course.left {
@@ -301,7 +531,7 @@ fn events(trial: &Trial, hub: &Hub, all: &mut [Person], course: &mut Course, now
     }
     if reached(trial.late, 1) && course.left && !course.back {
         course.back = true;
-        comes(hub, trial, &mut all[1], 2001, now);
+        comes(ways, trial, &mut all[1], 2001, now);
     }
     if reached(trial.spoil, 1) && !course.spoiled && all[1].playing() {
         let w = &mut all[1].world;
@@ -330,20 +560,27 @@ fn events(trial: &Trial, hub: &Hub, all: &mut [Person], course: &mut Course, now
     }
 }
 
-/// The second person, anew: the same name, with its old world still in memory.
-fn comes(hub: &Hub, trial: &Trial, person: &mut Person, pass: u64, now: Duration) {
-    let world = std::mem::take(&mut person.world);
-    *person = Person::guest(hub, trial.weather, 1, pass, now);
-    person.world = world;
+/// The second person, anew: the same name, with its old world still in memory. Only the hub can cut a way and let it come back.
+fn comes(ways: &Ways, trial: &Trial, person: &mut Person, pass: u64, now: Duration) {
+    let Ways::Hub(hub) = ways else { return };
+    let (world, prints) = (std::mem::take(&mut person.world), std::mem::take(&mut person.prints));
+    let link = hub.join(trial.weather);
+    *person = Person::new(Table::join(link, PROGRAM, "p1", pass), hub.joined(), now);
+    (person.world, person.prints) = (world, prints);
 }
 
-fn step(p: &mut Person, hosts: bool, now: Duration, rules: &Rules, grade: Grade, ending: bool, faults: &mut Faults, waits: &mut Vec<u64>) {
+fn step(p: &mut Person, now: Duration, rules: &Rules, grade: Grade, ending: bool, faults: &mut Faults, waits: &mut Vec<u64>) {
     let before = p.table.under_way().len();
-    let frame = if hosts {
-        p.table.frame_with(now, &mut p.world, rules, &mut |w, news| faults.see(w, rules, news))
-    } else {
-        p.table.frame(now, &mut p.world, rules)
-    };
+    let hosts = p.table.hosts();
+    let prints = &mut p.prints;
+    let frame = p.table.frame_with(now, &mut p.world, rules, &mut |w, news| {
+        if news.is_some() && w.tick.is_multiple_of(PRINTS) {
+            prints.insert(w.tick, ug_sim::print_of(w));
+        }
+        if hosts {
+            faults.see(w, rules, news);
+        }
+    });
     for _ in p.table.under_way().len()..before {
         if let Some(at) = p.asked.pop_front() {
             waits.push(now.saturating_sub(at).as_millis() as u64);

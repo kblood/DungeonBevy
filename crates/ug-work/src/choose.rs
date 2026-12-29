@@ -176,7 +176,7 @@ pub fn claimable(w: &World, k: Keeper, t: Tile) -> bool {
     let cell = &w.map[t];
     let core = || w.room_at(t).is_some_and(|(_, r)| r.kind == RoomKind::Core && w.state(r.owner).core.is_some());
     matches!(cell.ground, Ground::Path | Ground::Land | Ground::Bridge)
-        && cell.owner != k
+        && !w.company.friends(k, cell.owner)
         && cell.latch == Latch::None
         && beside_own(w, k, t)
         && !core()
@@ -218,7 +218,7 @@ fn errands(w: &World, rules: &Rules, k: Keeper) -> Vec<Errand> {
         let wanted = if friend {
             !drag::at_rest(w, c)
         } else {
-            let lies_free = c.keeper.hates(k) && w.map[at].owner == k && !in_cells(w, k, at);
+            let lies_free = w.foes(c.keeper, k) && w.map[at].owner == k && !in_cells(w, k, at);
             lies_free && *places.get_or_insert_with(|| drag::places_left(w, k)) > 0
         };
         if wanted && !danger(w, rules, k, c.walk.at) {
@@ -233,6 +233,6 @@ fn in_cells(w: &World, k: Keeper, t: Tile) -> bool {
 }
 /// Nobody fetches the fallen out of a fight.
 fn danger(w: &World, rules: &Rules, k: Keeper, at: Pos) -> bool {
-    let foe = |c: &Creature| c.about() && c.keeper.hates(k) && !rules.kind(c.kind).worker;
+    let foe = |c: &Creature| c.about() && w.foes(c.keeper, k) && !rules.kind(c.kind).worker;
     w.crowd.near(at, 4 * ONE).any(|(id, _)| w.creatures.get(id).is_some_and(foe))
 }

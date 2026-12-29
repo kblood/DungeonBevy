@@ -63,7 +63,7 @@ const WEB_CLINGS: u32 = HZ + HZ / 4;
 fn webs(w: &mut World, rules: &Rules) {
     let caught = |c: &Creature| {
         let kind = rules.kind(c.kind);
-        let nest = |r: &Room| r.kind == RoomKind::WebNest && r.owner.hates(c.keeper) && w.state(r.owner).plays;
+        let nest = |r: &Room| r.kind == RoomKind::WebNest && w.foes(r.owner, c.keeper) && w.state(r.owner).plays;
         c.about() && !kind.flies && kind.likes != Some(RoomKind::WebNest) && w.room_at(c.tile()).is_some_and(|(_, r)| nest(r))
     };
     let all: Vec<CreatureId> = w.creatures.iter().filter(|(_, c)| caught(c)).map(|(id, _)| id).collect();

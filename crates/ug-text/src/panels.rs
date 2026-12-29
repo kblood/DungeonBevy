@@ -335,4 +335,5 @@ pub(crate) const WORDS: Words = &[
     ("net.left.result", "Somebody has left the table.", "En har forladt bordet."),
     ("net.again.waits", "Not everybody is at the table and ready.", "Ikke alle er ved bordet og klar."),
     ("net.load.failed", "No save can be loaded in a shared game.", "Man kan ikke hente et gemt spil, mens man spiller sammen."),
+    ("net.load.table", "A game saved at a table cannot be taken up alone.", "Et spil gemt ved et fælles bord kan ikke tages op alene."),
 ];

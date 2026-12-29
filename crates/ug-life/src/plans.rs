@@ -225,7 +225,7 @@ fn travel(w: &mut World, rules: &Rules, id: CreatureId) {
     let (tick, again) = (w.tick, w.turn_of(id.0, HZ));
     // Under the flag a full corridor is not the end of the way, and before a strange door ug-fight takes over.
     let waits = w.creatures.get(id).filter(|c| c.life.plan == Plan::Rally).is_some_and(|c| match c.walk.state {
-        Going::Door(t) => c.keeper.hates(w.map[t].owner),
+        Going::Door(t) => w.foes(c.keeper, w.map[t].owner),
         Going::NoWay => c.life.place.is_some_and(|t| w.links.joined(&w.map, places::to_flag(w, rules, c), c.tile(), t)),
         _ => false,
     });

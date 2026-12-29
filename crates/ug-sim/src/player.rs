@@ -206,7 +206,7 @@ impl Player {
             && let Some(gate) = w
                 .rooms
                 .iter()
-                .filter(|(_, r)| r.kind == RoomKind::Gate && r.owner != me)
+                .filter(|(_, r)| r.kind == RoomKind::Gate && !w.company.friends(me, r.owner))
                 .filter_map(|(_, r)| middle(r))
                 .min_by_key(|t| field.cost[w.map.nr(*t)])
         {
@@ -262,7 +262,9 @@ impl Player {
         let who = Traveller { keeper: self.me, fireproof: false, breaks: false };
         let cut_off = |t: Tile| !w.links.joined(&w.map, who, core, t);
         let rooms = w.rooms.iter().filter(|(_, r)| r.owner == self.me).filter_map(|(_, r)| middle(r));
-        let gates = w.rooms.iter().filter(|(_, r)| r.kind == RoomKind::Gate && r.owner != self.me).filter_map(|(_, r)| middle(r));
+        let gates = w.rooms.iter()
+            .filter(|(_, r)| r.kind == RoomKind::Gate && !w.company.friends(self.me, r.owner))
+            .filter_map(|(_, r)| middle(r));
         let finds = w.things.iter().filter(|(_, t)| matches!(t.kind, ThingKind::Find(_))).map(|(_, t)| t.at.tile());
         let sleepers = w.creatures.iter().filter(|(_, c)| c.keeper == NOBODY).map(|(_, c)| c.tile());
         let near = |t: &Tile| field.cost[w.map.nr(*t)] < 80;
@@ -313,7 +315,7 @@ impl Player {
         let mut foes: Vec<(u32, CreatureId, Tile)> = w
             .creatures
             .iter()
-            .filter(|(_, c)| c.about() && self.me.hates(c.keeper) && !rules.kind(c.kind).worker && near(c.tile()))
+            .filter(|(_, c)| c.about() && w.foes(self.me, c.keeper) && !rules.kind(c.kind).worker && near(c.tile()))
             .map(|(id, c)| (c.tile().far(core), id, c.tile()))
             .collect();
         foes.sort();
@@ -359,10 +361,10 @@ impl Player {
 
     /// To the neighbour's Ember when it is clearly the stronger one: the flag goes ahead of its people, a few tiles at a time.
     fn attack(&mut self, w: &World, rules: &Rules, core: Tile, out: &mut Vec<Order>) -> Option<Tile> {
-        let goal = (0..HEROES.0).map(Keeper).filter(|k| self.me.hates(*k)).find_map(|k| w.core(k))?;
+        let goal = (0..HEROES.0).map(Keeper).filter(|k| w.foes(self.me, *k)).find_map(|k| w.core(k))?;
         let (start, tenths) = self.habits.war;
         let force = |mine: bool| {
-            let side = |c: &Creature| if mine { c.keeper == self.me } else { c.keeper < HEROES && self.me.hates(c.keeper) };
+            let side = |c: &Creature| if mine { c.keeper == self.me } else { c.keeper < HEROES && w.foes(self.me, c.keeper) };
             let strong = |c: &Creature| rules.strength(c.kind, c.level) * c.body.share() as u32 / 100;
             w.creatures.iter().filter(|(_, c)| c.about() && side(c)).map(|(_, c)| strong(c)).sum::<u32>()
         };

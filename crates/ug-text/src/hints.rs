@@ -228,6 +228,7 @@ pub(crate) const WORDS: Words = &[
     ("say.rock", "Rock. Nobody digs through that.", "Klippe. Den graver ingen sig igennem."),
     ("say.wall", "Another keeper's wall. You can't mark it.", "En anden herskers mur. Den kan du ikke markere."),
     ("say.drop", "Only onto your own floor.", "Kun ned på dit eget gulv."),
+    ("say.gift", "A gift: what you drop here goes to your friend.", "En gave: det, du slipper her, går til din ven."),
     ("say.own", "Point at one of your own creatures.", "Peg på et af dine egne væsner."),
     ("say.well", "Nobody here is hurt.", "Ingen her er såret."),
     ("say.foe", "Point at an enemy.", "Peg på en fjende."),

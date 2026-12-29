@@ -149,7 +149,8 @@ fn one(w: &mut World, rules: &Rules, field: &Field, id: ThingId, out: &mut Vec<E
         let reach = i64::from(at.dist(next));
         for (whom, _) in w.crowd.near(at, step + 2 * ONE) {
             let Some(f) = field.get(whom) else { continue };
-            if f.away || Some(whom) == by || !rolls && !owner.hates(f.keeper) {
+            let spared = if rolls { w.company.friends(owner, f.keeper) && f.keeper != owner } else { !w.foes(owner, f.keeper) };
+            if f.away || Some(whom) == by || spared {
                 continue;
             }
             let (along, beside) = split(at, next, f.at);
@@ -170,7 +171,7 @@ fn one(w: &mut World, rules: &Rules, field: &Field, id: ThingId, out: &mut Vec<E
         }
         return settle_shot(w, id, at, next, ThingKind::Shot { from, by, to, target, speed }, ends);
     }
-    let door = blocked.and_then(|p| door_at(w, p.tile())).filter(|d| owner.hates(d.1)).map(|d| Foe::Thing(d.0));
+    let door = blocked.and_then(|p| door_at(w, p.tile())).filter(|d| w.foes(owner, d.1)).map(|d| Foe::Thing(d.0));
     let thing =
         target.filter(|f| ends && matches!(f, Foe::Thing(_)) && field.place(w, *f).is_some_and(|p| p.at.dist(next) <= p.radius + ONE / 2));
     let first = hits.first().map(|h| h.1).or(door).or(thing);

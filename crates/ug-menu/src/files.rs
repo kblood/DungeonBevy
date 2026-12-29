@@ -1,6 +1,6 @@
-//! Options and the list of saves on the disk. What cannot be read is as if it were not there.
+//! Options, the list of saves and the name of the player on the disk. What cannot be read is as if it were not there.
 
-use crate::book::Slot;
+use crate::book::{self, Slot};
 use serde::{Deserialize, Serialize};
 use std::{
     collections::BTreeMap,
@@ -18,6 +18,22 @@ pub struct Line {
     pub level: String,
     pub seconds: u32,
     pub wave: u16,
+    /// Written at a table; older saves have none.
+    #[serde(default)]
+    pub table: bool,
+}
+
+/// The name and the last addresses that worked, in `shared.json`.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Shared {
+    pub name: String,
+    pub recent: Vec<String>,
+}
+impl Default for Shared {
+    fn default() -> Self {
+        Shared { name: "Keeper".into(), recent: Vec::new() }
+    }
 }
 
 fn list(folder: &Path) -> PathBuf {
@@ -39,6 +55,27 @@ pub fn write_options(folder: &Folder, options: &Options) {
     {
         let _ = std::fs::create_dir_all(folder);
         let _ = std::fs::write(folder.join("options.json"), text);
+    }
+}
+
+/// The name and the addresses; a name that cannot be shown is the default one.
+pub fn read_shared(folder: &Folder) -> Shared {
+    let read: Option<Shared> = folder.0.as_ref().and_then(|f| std::fs::read(f.join("shared.json")).ok()).and_then(|b| serde_json::from_slice(&b).ok());
+    let mut shared = read.unwrap_or_default();
+    shared.name = shared.name.chars().filter(|c| book::letter_ok(*c)).take(book::NAME).collect::<String>().trim().to_owned();
+    if shared.name.is_empty() {
+        shared.name = "Keeper".into();
+    }
+    shared.recent.retain(|a| !a.trim().is_empty());
+    shared.recent.truncate(3);
+    shared
+}
+pub fn write_shared(folder: &Folder, shared: &Shared) {
+    if let Some(folder) = &folder.0
+        && let Ok(text) = serde_json::to_vec_pretty(shared)
+    {
+        let _ = std::fs::create_dir_all(folder);
+        let _ = std::fs::write(folder.join("shared.json"), text);
     }
 }
 
@@ -76,7 +113,7 @@ pub fn slots(folder: &Folder) -> Vec<Slot> {
             let written = std::fs::metadata(folder.slot(nr)?).ok()?.modified().ok()?;
             let age = written.elapsed().map_or(0, |d| d.as_secs());
             let line = lines.get(&nr).cloned().unwrap_or_default();
-            Some((age, Slot { nr, level: line.level, seconds: line.seconds, wave: line.wave, age: age / 60 }))
+            Some((age, Slot { nr, level: line.level, seconds: line.seconds, wave: line.wave, age: age / 60, table: line.table }))
         })
         .collect();
     found.sort_by_key(|f| f.0);

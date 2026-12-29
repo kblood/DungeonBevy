@@ -1,7 +1,9 @@
 # Multiplayer: the plan
 
-Status 2026-12-29: step 1 is built (several games in one program stay the same over bad links; the running game can sit at a table), and
-so is the UDP link of step 2. Opening and joining from the menu comes next. Written after reading the co-op work in OpenCityBevy.
+Status 2026-12-29: steps 1 and 2 are built. Two programs have played a duel over UDP on one machine with equal prints; two machines have not
+tried it yet. The rules for teams (step 3) are in the world: friends share sight and doors and don't fight. Still to come: a map for four,
+choosing sides at the table, together against the town, going on with a saved shared game; then step 4. Written after reading the co-op work
+in OpenCityBevy.
 
 ## In short
 - **Every machine plays the whole game; only orders travel.** The host puts the orders of all players in one row and sends the row out.

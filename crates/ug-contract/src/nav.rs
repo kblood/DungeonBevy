@@ -25,7 +25,7 @@ impl Traveller {
 }
 
 /// What a tile costs on top of the 10 or 14 of the step; `None` where this traveller can't go.
-pub fn price(cell: &Cell, who: Traveller) -> Option<u32> {
+pub fn price(cell: &Cell, who: Traveller, mates: Keepers) -> Option<u32> {
     let ground = match cell.ground {
         Ground::Land | Ground::Bridge | Ground::Path => 0,
         Ground::Water => 5,
@@ -34,7 +34,7 @@ pub fn price(cell: &Cell, who: Traveller) -> Option<u32> {
     };
     match cell.latch {
         Latch::None => Some(ground),
-        Latch::Shut if cell.owner == who.keeper => Some(ground),
+        Latch::Shut if mates.has(cell.owner) => Some(ground),
         _ if who.breaks => Some(ground + 200),
         _ => None,
     }
@@ -42,9 +42,10 @@ pub fn price(cell: &Cell, who: Traveller) -> Option<u32> {
 
 /// Every tile one can step to. Never cuts a corner.
 fn steps(map: &Map, who: Traveller, from: Tile, mut visit: impl FnMut(Tile, u32)) {
+    let mates = map.mates_of(who.keeper);
     let open = |dx: i32, dy: i32| {
         let t = map.at(i32::from(from.x) + dx, i32::from(from.y) + dy)?;
-        Some((t, price(&map[t], who)?))
+        Some((t, price(&map[t], who, mates)?))
     };
     let side = [open(0, -1), open(1, 0), open(0, 1), open(-1, 0)];
     for (t, more) in side.into_iter().flatten() {
@@ -163,7 +164,8 @@ impl Links {
         let lava = map.cells.iter().any(|c| c.ground == Ground::Lava);
         let sort = |i: usize| {
             let who = Traveller::of(i);
-            let doors = !who.breaks && map.cells.iter().any(|c| c.latch == Latch::Shut && c.owner == who.keeper);
+            let mates = map.mates_of(who.keeper);
+            let doors = !who.breaks && map.cells.iter().any(|c| c.latch == Latch::Shut && mates.has(c.owner));
             (who.breaks, doors.then_some(who.keeper), lava && who.fireproof)
         };
         let mut drawn: Vec<((bool, Option<Keeper>, bool), usize)> = Vec::new();
@@ -178,9 +180,10 @@ impl Links {
             }
             drawn.push((sort, i));
             let (layer, who) = (&mut self.0[i], Traveller::of(i));
+            let mates = map.mates_of(who.keeper);
             *layer = Layer { fresh: true, part: vec![0; map.cells.len()], root: vec![0] };
             for t in map.tiles() {
-                if layer.part[map.nr(t)] != 0 || price(&map[t], who).is_none() {
+                if layer.part[map.nr(t)] != 0 || price(&map[t], who, mates).is_none() {
                     continue;
                 }
                 let part = layer.root.len() as u32;
@@ -190,7 +193,7 @@ impl Links {
                 while let Some(here) = open.pop() {
                     for to in map.sides(here) {
                         let n = map.nr(to);
-                        if layer.part[n] == 0 && price(&map.cells[n], who).is_some() {
+                        if layer.part[n] == 0 && price(&map.cells[n], who, mates).is_some() {
                             layer.part[n] = part;
                             open.push(to);
                         }
@@ -202,7 +205,8 @@ impl Links {
     /// A tile was dug, bridged or lost its door. Cheap. Call it after the cell is changed.
     pub fn opened(&mut self, map: &Map, t: Tile) {
         for (i, layer) in self.0.iter_mut().enumerate().filter(|l| l.1.fresh) {
-            if price(&map[t], Traveller::of(i)).is_none() {
+            let who = Traveller::of(i);
+            if price(&map[t], who, map.mates_of(who.keeper)).is_none() {
                 continue;
             }
             let mut mine = layer.find(map, t);

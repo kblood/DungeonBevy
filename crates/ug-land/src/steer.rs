@@ -22,10 +22,10 @@ pub enum Pass {
     No,
 }
 /// Ways of fighters lead through strange doors, but only ghosts really go through them.
-pub fn pass(cell: &Cell, who: Traveller, ghost: bool) -> Pass {
-    if price(cell, Traveller { breaks: ghost, ..who }).is_some() {
+pub fn pass(cell: &Cell, who: Traveller, ghost: bool, mates: Keepers) -> Pass {
+    if price(cell, Traveller { breaks: ghost, ..who }, mates).is_some() {
         Pass::Free
-    } else if who.breaks && price(cell, who).is_some() {
+    } else if who.breaks && price(cell, who, mates).is_some() {
         Pass::Door
     } else {
         Pass::No
@@ -69,7 +69,7 @@ pub fn clear(map: &Map, who: Traveller, a: Pos, b: Pos, radius: i32) -> bool {
         let p = between(a, b, i, n);
         for (known, s) in last.iter_mut().zip([1, -1]) {
             let Some(t) = tile_at(map, Pos { x: p.x + side.x * s, y: p.y + side.y * s }) else { return false };
-            if t != *known && price(&map[t], who) != Some(0) {
+            if t != *known && price(&map[t], who, map.mates_of(who.keeper)) != Some(0) {
                 return false;
             }
             *known = t;
@@ -118,7 +118,10 @@ pub fn push(w: &World, rules: &Rules, id: CreatureId, at: Pos, radius: i32, head
 pub fn off_walls(map: &Map, who: Traveller, ghost: bool, at: Pos, radius: i32, most: i32) -> Pos {
     let Some(t) = tile_at(map, at) else { return at };
     let r = wide(radius);
-    let shut = |dx: i32, dy: i32| map.at(i32::from(t.x) + dx, i32::from(t.y) + dy).is_none_or(|n| pass(&map[n], who, ghost) == Pass::No);
+    let mates = map.mates_of(who.keeper);
+    let shut = |dx: i32, dy: i32| {
+        map.at(i32::from(t.x) + dx, i32::from(t.y) + dy).is_none_or(|n| pass(&map[n], who, ghost, mates) == Pass::No)
+    };
     let along = |v: i32, tile: u8, low: bool, high: bool| {
         let start = i32::from(tile) * ONE;
         let v = if low { v.max(start + r) } else { v };
@@ -136,7 +139,7 @@ pub fn way_out(map: &Map, who: Traveller, at: Pos) -> Option<Pos> {
         let ring = (-r..=r).flat_map(|dy| (-r..=r).map(move |dx| (dx, dy))).filter(|(dx, dy)| dx.abs().max(dy.abs()) == r);
         let best = ring
             .filter_map(|(dx, dy)| map.at(x + dx, y + dy))
-            .filter(|t| price(&map[*t], who).is_some())
+            .filter(|t| price(&map[*t], who, map.mates_of(who.keeper)).is_some())
             .map(Tile::middle)
             .min_by_key(|p| (p.dist2(at), p.y, p.x));
         if best.is_some() {

@@ -102,3 +102,22 @@ fn study_goes_on_by_itself_and_ends() {
     assert_eq!(out.len(), menu().filter(|g| rules.study(*g) > 0).count());
     assert_eq!(w.state(ME).craft.topic, None);
 }
+
+#[test]
+fn a_friends_trap_does_not_go_off_for_me() {
+    let (mut w, rules) = ready(&["RRRRR", "R,,,R", "RRRRR"]);
+    w.company.sides = vec![1, 1, 2, 3, 4, 105];
+    let row = rules.device(Device::Trap(TrapKind::Snap));
+    let at = Tile::new(2, 1);
+    w.add_thing(ThingKind::Trap { kind: TrapKind::Snap, health: 80, shots: row.shots, ready_at: 0 }, at.middle(), Keeper(1));
+    let kind = rules.find("levyman").unwrap();
+    w.add_creature(&rules, Arrive { kind, level: 1, keeper: ME, at });
+    let sprung = |w: &mut World, ticks| {
+        let all: Vec<_> = (0..ticks).flat_map(|_| tick(w, &rules)).collect();
+        all.iter().filter(|e| matches!(e, Event::TrapSprung(..))).count()
+    };
+    assert_eq!(sprung(&mut w, row.wait), 0);
+    // The same trap springs once the two are foes.
+    w.company.sides.clear();
+    assert_eq!(sprung(&mut w, row.wait), 1);
+}

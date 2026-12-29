@@ -23,7 +23,7 @@ impl Walker<'_> {
                     None => false,
                 },
             },
-            Going::Door(t) => self.valid(t) && pass(&map[t], self.who, self.ghost) == Pass::Door,
+            Going::Door(t) => self.valid(t) && pass(&map[t], self.who, self.ghost, map.mates_of(self.who.keeper)) == Pass::Door,
             Going::NoWay => tick < walk.wait_until || !self.reachable(here, goal),
         };
         if !holds {
@@ -88,8 +88,9 @@ impl Walker<'_> {
         let here = walk.at.tile();
         walk.wait_until = self.w.tick + AGAIN;
         let mut way = self.way(self.who, here, goal, searches);
-        // A fighter does not break down his own locked door: round it, or not at all.
-        let own = |t: &Tile| self.w.map[*t].latch == Latch::Locked && self.w.map[*t].owner == self.who.keeper;
+        // A fighter does not break down his own or his friend's locked door: round it, or not at all.
+        let mates = self.w.map.mates_of(self.who.keeper);
+        let own = |t: &Tile| self.w.map[*t].latch == Latch::Locked && mates.has(self.w.map[*t].owner);
         if !self.ghost && way.as_ref().is_some_and(|w| w.tiles.iter().any(own)) {
             way = self.way(Traveller { breaks: false, ..self.who }, here, goal, searches);
         }

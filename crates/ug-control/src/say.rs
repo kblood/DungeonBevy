@@ -60,6 +60,10 @@ fn words(game: &Game, tool: Tool, task: Option<Task>, from: Tile, to: Tile, whom
                     Ground::Wall => know("say.wall"),
                     _ => know("say.rock"),
                 }
+            } else if full && w.company.friends(me, w.map[to].owner) && w.map[to].owner != me
+                && matches!(w.map[to].ground, Ground::Land | Ground::Bridge)
+            {
+                know("say.gift")
             } else {
                 (full && !ug_magic::may_drop(w, me, to)).then_some(("say.drop", true))
             }

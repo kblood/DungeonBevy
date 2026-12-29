@@ -2,6 +2,8 @@
 #   play <name>: <arguments of the program>     pictures, as artifact `lane`
 #   match <name>: <arguments of match>          a whole game without pictures
 #   company <name>: <arguments of company>      a shared game of several scripted people, the same
+#   pair <name>: <arguments of the smokes>      a host and a guest smoke of one shared game on this runner, over loopback; their prints
+#                                               at common ticks must be equal
 #   test                                        the rule tests
 #   wintest                                     the tests of ug-net on Windows: sockets are another matter there
 #   sounds                                      every sound as a WAV file, as artifact `lane-shell`
@@ -83,6 +85,52 @@ jobs:
       - name: Tests
         if: contains(github.event.head_commit.message, 'test')
         run: cargo sim-test --no-fail-fast
+  # Two machines in one runner: the host opens its door, the guest comes in over loopback. Both play by the processor.
+  pair:
+    if: contains(github.event.head_commit.message, 'pair ')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libasound2-dev libudev-dev libx11-dev libxkbcommon-dev mesa-vulkan-drivers
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: linux-release, save-if: "false" }
+      - run: cargo build --release --locked --message-format=short
+      - name: Pair
+        run: |
+          mkdir -p test-results
+          printf '%s\n' "$WISHES" | tr -d '\r' > wishes.txt
+          # A line that looks like a wish must be one; 'pair ' inside prose is not a wish.
+          grep -iE '^pair[ :]' wishes.txt > candidates.txt || true
+          grep -E '^pair [a-z0-9-]+: ' candidates.txt > pairs.txt || true
+          if [ ! -s candidates.txt ]; then echo "no pair wish in this commit"; exit 0; fi
+          if [ "$(wc -l < candidates.txt)" -ne "$(wc -l < pairs.txt)" ]; then
+            echo "malformed pair wish, want: pair <name>: <args>"; cat candidates.txt; exit 1
+          fi
+          fail=0
+          while read -r _ name args; do
+            name=${name%:}; mkdir -p test-results/$name/host test-results/$name/guest; eval "words=($args)"
+            timeout 400 ./target/release/DungeonBevy --smoke --host 47820 "${words[@]}" --out test-results/$name/host < /dev/null > test-results/$name/host.log 2>&1 &
+            host=$!
+            # The host opens its door after a few frames; the guest knocks for eight seconds.
+            sleep 20
+            timeout 500 ./target/release/DungeonBevy --smoke --join 127.0.0.1:47820 --name Guest "${words[@]}" --out test-results/$name/guest < /dev/null > test-results/$name/guest.log 2>&1 || { echo "$name: guest exit $?"; fail=1; }
+            wait $host || { echo "$name: host exit $?"; fail=1; }
+            python3 - test-results/$name/host/smoke.json test-results/$name/guest/smoke.json <<'EOF' || fail=1
+          import json, sys
+          host, guest = (json.load(open(p)) for p in sys.argv[1:3])
+          ph, pg = host.get("prints", {}), guest.get("prints", {})
+          common = sorted(set(ph) & set(pg), key=int)
+          differ = [t for t in common if ph[t] != pg[t]]
+          # Prints come at frame boundaries, so a few common ticks would prove nothing: a floor of 10 or a fiftieth of the game.
+          need = max(10, min(host.get("tick", 0), guest.get("tick", 0)) // 50)
+          print(f"common ticks {len(common)} (need {need}), differ {len(differ)}, pass {host.get('pass')} {guest.get('pass')}, mended {host.get('mended')} {guest.get('mended')}")
+          sys.exit(0 if len(common) >= need and not differ and host.get("pass") and guest.get("pass") else 1)
+          EOF
+          done < pairs.txt
+          exit $fail
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: lane-pair, path: test-results, if-no-files-found: ignore }
   shell:
     if: contains(github.event.head_commit.message, 'sounds') || contains(github.event.head_commit.message, 'pages')
     runs-on: ubuntu-latest
@@ -98,7 +146,7 @@ jobs:
         with: { shared-key: linux-release, save-if: "false" }
       - name: Pages
         if: contains(github.event.head_commit.message, 'pages')
-        run: cargo run --release --locked --message-format=short -p ug-menu --example pages -- test-results/pages
+        run: cargo run --release --locked --message-format=short -p ug-menu --example pages -- test-results/pages && cargo test --release --locked -p ug-menu --lib
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: lane-shell, path: test-results, if-no-files-found: ignore }

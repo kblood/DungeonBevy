@@ -172,8 +172,8 @@ pub fn finish(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
         }
         let row = rules.device(what);
         let kind = match what {
-            // A foe in a shut door would find no way out; wait until it has gone on.
-            Device::Door(_) if somebody(w, at, |c| c.keeper != owner) => continue,
+            // A foe in a shut door would find no way out; wait until it has gone on. A friend walks through.
+            Device::Door(_) if somebody(w, at, |c| !w.company.friends(owner, c.keeper)) => continue,
             Device::Door(kind) => {
                 w.asks.land.push(LandAsk::Latch { at, latch: Latch::Shut });
                 ThingKind::Door { kind, health: row.health }

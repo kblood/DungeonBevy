@@ -137,7 +137,7 @@ fn seat(w: &World, field: &Field, me: &Fighter, who: Traveller, foe: Foe, s: &Se
         return None;
     }
     let free = |t: &Tile| {
-        price(&w.map[*t], who).is_some()
+        price(&w.map[*t], who, w.map.mates_of(who.keeper)).is_some()
             && w.map[*t].latch == Latch::None
             && !others.iter().any(|o| o.goes.unwrap_or(o.at.tile()) == *t)
             && clear(&w.map, t.middle(), s.place.at)
@@ -156,7 +156,8 @@ pub fn away_tile(w: &World, field: &Field, me: &Fighter, who: Traveller, steps: 
         for dx in -steps..=steps {
             let Some(t) = w.map.at(i32::from(here.x) + dx, i32::from(here.y) + dy) else { continue };
             let at = t.middle();
-            if t == here || w.map[t].latch != Latch::None || price(&w.map[t], who).is_none() || !clear(&w.map, me.at, at) {
+            let mates = w.map.mates_of(who.keeper);
+            if t == here || w.map[t].latch != Latch::None || price(&w.map[t], who, mates).is_none() || !clear(&w.map, me.at, at) {
                 continue;
             }
             if keep.is_some_and(|(p, far)| at.dist(p) > far) {
@@ -192,7 +193,7 @@ pub fn slide(map: &Map, who: Traveller, from: Pos, dir: Pos, parts: i32, radius:
     at
 }
 pub fn stands(map: &Map, who: Traveller, t: Tile) -> bool {
-    t.x < map.w && t.y < map.h && map[t].latch == Latch::None && price(&map[t], who).is_some()
+    t.x < map.w && t.y < map.h && map[t].latch == Latch::None && price(&map[t], who, map.mates_of(who.keeper)).is_some()
 }
 
 /// Moves everybody who is in the air. The path is forgotten: it began somewhere else.

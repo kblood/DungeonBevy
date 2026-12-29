@@ -166,7 +166,8 @@ pub(crate) fn doors(time: Res<Time>, game: Res<Game>, mut all: Query<(&mut Leaf,
         if latch != Latch::Locked {
             friend = game.sim.crowd.near(door.at, 1450).find_map(|(id, _)| {
                 let c = game.sim.creatures.get(id)?;
-                (c.keeper == door.owner || c.captive.is_some_and(|k| k.of == door.owner)).then(|| between(c.walk.was, c.walk.at, game.part))
+                let kin = game.sim.company.friends(c.keeper, door.owner) || c.captive.is_some_and(|k| k.of == door.owner);
+                kin.then(|| between(c.walk.was, c.walk.at, game.part))
             });
         }
         if let Some(friend) = friend

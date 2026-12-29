@@ -8,6 +8,8 @@
 //! `--title` stays on the start screen; `--intro [--from <seconds>]` plays the film before it.
 //! `--hands "<script>"` lets scripted hands play with mouse and keys (see `hands.rs`), which
 //! also take pictures of their own and move the camera.
+//! `--host` or `--join` (see main.rs) play a shared game in real time: the scripted person plays the keeper it has at the table, and
+//! `--seconds` are seconds of that game. Prints at the ticks of the game go into `smoke.json`, to compare two smokes with each other.
 //!
 //! The HUD is on the pictures; not with `--bare`, nor where a look begins with `clean:`, as in `clean:fight`.
 //!
@@ -25,6 +27,7 @@ use bevy::{
     time::TimeUpdateStrategy,
 };
 use std::{
+    collections::BTreeMap,
     path::PathBuf,
     time::{Duration, Instant},
 };
@@ -32,6 +35,11 @@ use ug_contract::{Act, Arrive, Creature, CreatureId, Driver, Foe, HEROES, HZ, Ki
 use ug_figures::Muster;
 use ug_sim::player::Player;
 use ug_view::{Bare, Eye, Game, Glass, Mode, Rig, Screen, Show, StartGame, TownView, middle, place, tile_at};
+
+/// A shared game that has not ended after this long is given up: the run fails.
+const SHARED_LIMIT: Duration = Duration::from_secs(300);
+/// A shared game plays on this many game seconds past its goal, so that a guest a little behind comes to the goal before the host leaves.
+const SHARED_GRACE: f32 = 4.0;
 
 pub struct PlayPlugin {
     pub start: StartGame,
@@ -107,6 +115,17 @@ struct Run {
     /// Frames since the time was up.
     ending: u32,
     title: bool,
+    /// A shared game: the clock is real and the game ends by its own ticks.
+    shared: bool,
+    /// When the shared game began to play here.
+    game_began: Option<Instant>,
+    /// The round of the game the scripted person plays.
+    player_round: Option<u32>,
+    /// Print of the shared world at each tick it was seen at, while it plays.
+    prints: BTreeMap<u32, u64>,
+    last_tick: u32,
+    /// Counters of the table, as they were the last time it was there.
+    reading: Option<(ug_view::net::Stats, ug_view::net::Traffic)>,
 }
 const FRAMES: f32 = 30.0;
 /// With `--coarse`: one frame far from a picture, one near it, and how near that is. In seconds.
@@ -145,12 +164,25 @@ impl Plugin for PlayPlugin {
             times::build(app);
         }
         let script = value("--hands");
-        let plays = lived_in(level) && !args.iter().any(|a| a == "--idle") && script.is_none();
+        let shared = args.iter().any(|a| a == "--host" || a == "--join");
+        // A shared game has the clock of the computer; the scripted person gets its keeper once the game has begun.
+        let plays = lived_in(level) && !args.iter().any(|a| a == "--idle") && script.is_none() && !shared;
         if let Some(script) = script {
             app.insert_resource(Hands::new(script, self.out.clone())).add_plugins(HandsPlugin);
         }
-        app.insert_resource(TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / FRAMES)))
+        let clock = if shared {
+            TimeUpdateStrategy::Automatic
+        } else {
+            TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(1.0 / FRAMES))
+        };
+        app.insert_resource(clock)
             .insert_resource(Run {
+                shared,
+                game_began: None,
+                player_round: None,
+                prints: BTreeMap::new(),
+                last_tick: u32::MAX,
+                reading: None,
                 start: self.start.clone(),
                 out: self.out.clone(),
                 seconds: self.seconds,
@@ -293,6 +325,7 @@ fn run(
     adapter: Option<Res<RenderAdapterInfo>>,
     mut start: MessageWriter<StartGame>,
     mut exit: MessageWriter<AppExit>,
+    real: Res<Time<Real>>,
 ) {
     let run = &mut *run;
     run.frames += 1;
@@ -305,19 +338,22 @@ fn run(
         // Drawing nothing yet: give the loader threads some real time.
         std::thread::sleep(Duration::from_millis(15));
     }
-    if run.frames == LOAD && !run.title {
+    if run.frames == LOAD && !run.title && !run.shared {
         start.write(run.start.clone());
     }
     let since = run.frames.saturating_sub(LOAD);
     if since == 0 {
         return;
     }
+    if run.shared && run.game_began.is_none() && game.room().is_some_and(|r| r.playing) {
+        run.game_began = Some(Instant::now());
+    }
     if let Some(hands) = &mut hands
         && !hands.go
     {
         hands.go = true;
     }
-    if since == 1 && run.skip > 0 && !run.title {
+    if since == 1 && run.skip > 0 && !run.title && !run.shared {
         // With scripted hands the scripted person builds the dungeon they find.
         if hands.is_some() && lived_in(&run.start.level) {
             run.player = Some(Player::new(ug_contract::Keeper(0)));
@@ -360,14 +396,18 @@ fn run(
         run.took.push(now.duration_since(last).as_secs_f32() * 1000.0);
     }
     run.busy = run.busy.saturating_sub(1);
-
-    run.clock += run.step;
+    if run.shared {
+        sample(run, &game);
+        run.clock = run.game_began.map_or(0.0, |t| t.elapsed().as_secs_f32());
+    } else {
+        run.clock += run.step;
+    }
     let next = (run.taken + 1) as f32 * run.every;
     let due = run.clock + 0.001 >= next;
     // Long enough for the table, even on a slow computer.
     let late = run.times && run.began.elapsed() > Duration::from_secs(80);
     // The last picture may be due a part of a step late.
-    let over = run.clock > run.seconds + run.step || late;
+    let over = if run.shared { run.finished(&game) } else { run.clock > run.seconds + run.step || late };
     if due && !over && run.times {
         (run.taken, run.whom) = (run.taken + 1, None);
     } else if due
@@ -390,7 +430,10 @@ fn run(
         let left = if due { run.every } else { next - run.clock };
         let left = left.min(hands.as_ref().and_then(|h| h.next()).unwrap_or(f32::INFINITY));
         run.step = if left > NEAR + LONG { LONG } else { SHORT };
-        *time = TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(run.step));
+        // A shared game keeps the clock of the computer.
+        if !run.shared {
+            *time = TimeUpdateStrategy::ManualDuration(Duration::from_secs_f32(run.step));
+        }
         // Far from a picture nothing is drawn at all.
         for mut camera in &mut cameras {
             let on = run.step < LONG || due || run.busy > 0;
@@ -409,8 +452,15 @@ fn run(
         let at = |hundredths: usize| run.took.get((run.took.len() * hundredths / 100).min(run.took.len().saturating_sub(1))).copied();
         let mean = run.took.iter().sum::<f32>() / run.took.len().max(1) as f32;
         let mut watch = ug_sim::check::Watch::default();
+        let (stats, traffic) = run.reading.unwrap_or_default();
+        // A shared game fails when it never began, was mended, or left its table before its goal (a lost link looks like a goodbye).
+        let reached = sim.tick as f32 >= run.seconds * HZ as f32 || sim.over.is_some();
+        let pass = run.taken > 0 && (!run.shared || (run.game_began.is_some() && stats.mended == 0 && reached));
+        let prints: BTreeMap<String, String> = run.prints.iter().map(|(t, p)| (t.to_string(), format!("{p:016x}"))).collect();
         let report = serde_json::json!({
-            "schema": "dungeon-bevy.smoke.v2", "pass": run.taken > 0, "pictures": run.names, "level": game.level, "seed": sim.seed,
+            "schema": "dungeon-bevy.smoke.v3", "pass": pass, "pictures": run.names, "level": game.level, "seed": sim.seed,
+            "shared": run.shared, "mended": stats.mended, "worlds": stats.worlds, "stall_ms": stats.stall.as_millis() as u64,
+            "traffic": [traffic.sent, traffic.received], "prints": prints,
             "tick": sim.tick, "print": format!("{:016x}", ug_sim::print_of(sim)), "over": sim.over.map(|k| k.0),
             "creatures": sim.creatures.len(), "heroes": sim.creatures.iter().filter(|(_, c)| c.keeper == HEROES).count(),
             "rooms": sim.rooms.len(), "wave": sim.town.wave, "broken": watch.look(sim, &game.rules),
@@ -423,12 +473,39 @@ fn run(
         if run.times {
             commands.queue(|world: &mut World| println!("{}", times::report(world)));
         }
-        exit.write(if written && run.taken > 0 { AppExit::Success } else { AppExit::error() });
+        // Goodbye, so that the other machine's report does not wait for this one.
+        game.leave(real.elapsed());
+        exit.write(if written && pass { AppExit::Success } else { AppExit::error() });
+    }
+}
+
+/// Keeps the print of the shared world at each tick it is seen at, while the table is there and the game plays.
+fn sample(run: &mut Run, game: &Game) {
+    let Some(table) = &game.table else { return };
+    run.reading = Some((table.stats(), table.traffic()));
+    let tick = game.sim.tick;
+    if run.game_began.is_some() && table.phase() == ug_view::net::Phase::Playing && tick != run.last_tick {
+        run.last_tick = tick;
+        run.prints.insert(tick, ug_sim::print_of(&game.sim));
+    }
+}
+
+impl Run {
+    /// A shared game is over when its ticks have come past its goal and the grace, or it has ended, or its table is gone after it began.
+    fn finished(&self, game: &Game) -> bool {
+        let end = (self.seconds + SHARED_GRACE) * HZ as f32;
+        let over = self.game_began.is_some_and(|_| game.sim.tick as f32 >= end || game.sim.over.is_some() || !game.shared());
+        over || self.began.elapsed() > SHARED_LIMIT
     }
 }
 
 /// The orders of the scripted person go the way of a player's.
 fn ask(run: &mut Run, game: &mut Game) {
+    if run.shared && game.shared() && game.room().is_some_and(|r| r.playing) && run.player_round != Some(game.round) {
+        // The keeper of this table is known only now: a new round may bring another one.
+        run.player = Some(Player::new(game.me));
+        run.player_round = Some(game.round);
+    }
     let Some(player) = &mut run.player else { return };
     for order in player.think(&game.sim, &game.rules) {
         game.order(order);

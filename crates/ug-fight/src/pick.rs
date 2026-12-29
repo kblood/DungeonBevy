@@ -73,12 +73,12 @@ pub fn foe(w: &World, rules: &Rules, field: &Field, me: &Fighter, far: i32) -> O
     };
     field.foes(w, me, far).for_each(&mut weigh);
     // Whoever hit it from the dark is known as well.
-    if let Some(f) = hit_by.and_then(|id| field.get(id)).filter(|f| me.keeper.hates(f.keeper))
+    if let Some(f) = hit_by.and_then(|id| field.get(id)).filter(|f| w.foes(me.keeper, f.keeper))
         && (far..far.max(12 * ONE)).contains(&me.at.dist(f.at))
     {
         weigh(f);
     }
-    for k in (0..OWNERS as u8).map(Keeper).filter(|k| me.keeper.hates(*k)) {
+    for k in (0..OWNERS as u8).map(Keeper).filter(|k| w.foes(me.keeper, *k)) {
         let Some(id) = w.state(k).core else { continue };
         let Some(p) = thing_place(w, id) else { continue };
         let d = me.at.dist(p.at) - me.radius - p.radius;
@@ -88,7 +88,7 @@ pub fn foe(w: &World, rules: &Rules, field: &Field, me: &Fighter, far: i32) -> O
     }
     // The town's own have an errand for this, in `ug-invade`.
     if kind.has(Trick::Disarms) && me.keeper < HEROES {
-        for (id, t) in w.things.iter().filter(|(_, t)| !t.gone && matches!(t.kind, ThingKind::Trap { .. }) && me.keeper.hates(t.owner)) {
+        for (id, t) in w.things.iter().filter(|(_, t)| !t.gone && matches!(t.kind, ThingKind::Trap { .. }) && w.foes(me.keeper, t.owner)) {
             let d = me.at.dist(t.at);
             if d < far.min(TRAPS) && shuns != Some(Foe::Thing(id)) {
                 best.push((d + CORE_LAST, Foe::Thing(id), t.at));

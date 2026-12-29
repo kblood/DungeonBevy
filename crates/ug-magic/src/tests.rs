@@ -127,3 +127,60 @@ fn workers_cost_more_and_more() {
     }
     assert!(worker_price(&w, &rules, ME) > first);
 }
+
+#[test]
+fn a_creature_dropped_on_a_friends_floor_is_his_gift_and_so_is_gold() {
+    let (mut w, rules) = hall();
+    w.company.sides = vec![1, 1, 2, 3, 4, 105];
+    w.map.mates = (0..OWNERS as u8).map(|k| w.company.mates(Keeper(k))).collect();
+    w.map[Tile::new(6, 1)].owner = Keeper(1);
+    w.map[Tile::new(6, 1)].ground = Ground::Land;
+    w.keepers[1].stock.room_for_gold = 60;
+    let id = put(&mut w, &rules, false, ME, Tile::new(1, 1));
+    tick(&mut w, &rules, &[Order::PickUp { creature: id }]);
+    tick(&mut w, &rules, &[Order::Drop { at: Tile::new(6, 1), all: false }]);
+    for _ in 0..Falling::TIME {
+        tick(&mut w, &rules, &[]);
+    }
+    let c = w.creatures.get(id).unwrap();
+    assert_eq!((c.keeper, c.tile()), (Keeper(1), Tile::new(6, 1)));
+    w.keepers[0].magic.hand_gold = 100;
+    tick(&mut w, &rules, &[Order::Drop { at: Tile::new(6, 1), all: true }]);
+    assert_eq!((w.keepers[1].stock.gold, w.keepers[0].magic.hand_gold), (60, 40));
+}
+
+#[test]
+fn a_worker_dropped_on_my_floor_leaves_a_friends_gold_alone() {
+    let (mut w, rules) = hall();
+    w.company.sides = vec![1, 1, 2, 3, 4, 105];
+    w.map.mates = (0..OWNERS as u8).map(|k| w.company.mates(Keeper(k))).collect();
+    w.map[Tile::new(3, 1)].owner = Keeper(1);
+    let gold = w.add_thing(ThingKind::Gold(50), Tile::new(3, 1).middle(), Keeper(1));
+    let id = put(&mut w, &rules, true, ME, Tile::new(1, 1));
+    tick(&mut w, &rules, &[Order::PickUp { creature: id }]);
+    tick(&mut w, &rules, &[Order::Drop { at: Tile::new(2, 1), all: false }]);
+    for _ in 0..Falling::TIME {
+        tick(&mut w, &rules, &[]);
+    }
+    let c = w.creatures.get(id).unwrap();
+    assert_eq!((c.keeper, c.work.asked), (ME, None), "gold {gold:?} of a friend is not fetched for me");
+}
+
+#[test]
+fn a_friend_with_a_full_house_gets_no_gift() {
+    let (mut w, rules) = hall();
+    w.company.sides = vec![1, 1, 2, 3, 4, 105];
+    w.map.mates = (0..OWNERS as u8).map(|k| w.company.mates(Keeper(k))).collect();
+    w.map[Tile::new(6, 1)].owner = Keeper(1);
+    w.map[Tile::new(6, 1)].ground = Ground::Land;
+    for _ in 0..rules.base.most_creatures {
+        put(&mut w, &rules, false, Keeper(1), Tile::new(4, 3));
+    }
+    let id = put(&mut w, &rules, false, ME, Tile::new(1, 1));
+    tick(&mut w, &rules, &[Order::PickUp { creature: id }]);
+    tick(&mut w, &rules, &[Order::Drop { at: Tile::new(6, 1), all: false }]);
+    for _ in 0..Falling::TIME {
+        tick(&mut w, &rules, &[]);
+    }
+    assert_eq!(w.creatures.get(id).unwrap().keeper, ME);
+}

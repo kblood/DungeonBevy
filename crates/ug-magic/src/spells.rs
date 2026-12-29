@@ -153,7 +153,7 @@ fn target(w: &World, by: Keeper, spell: SpellKind, at: Tile, whom: Option<Creatu
     let fits = |id: CreatureId| -> Result<CreatureId, Why> {
         let c = w.creatures.get(id).filter(|c| c.about() && sees(w, by, c.tile())).ok_or(Why::NotThere)?;
         match spell {
-            SpellKind::Spark if !by.hates(c.keeper) || c.body.has(Status::Away) => Err(Why::NotThere),
+            SpellKind::Spark if !w.foes(by, c.keeper) || c.body.has(Status::Away) => Err(Why::NotThere),
             SpellKind::Spark => Ok(id),
             _ if c.keeper != by => Err(Why::NotYours),
             SpellKind::Mend if c.body.health >= c.body.full => Err(Why::NotThere),
@@ -170,7 +170,7 @@ fn target(w: &World, by: Keeper, spell: SpellKind, at: Tile, whom: Option<Creatu
 }
 
 fn foes(w: &World, by: Keeper, at: Tile, radius: u8) -> Vec<CreatureId> {
-    let foe = |id: &CreatureId| w.creatures.get(*id).is_some_and(|c| c.about() && by.hates(c.keeper) && sees(w, by, c.tile()));
+    let foe = |id: &CreatureId| w.creatures.get(*id).is_some_and(|c| c.about() && w.foes(by, c.keeper) && sees(w, by, c.tile()));
     w.crowd.near(at.middle(), wide(radius)).map(|(id, _)| id).filter(foe).collect()
 }
 

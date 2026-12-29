@@ -73,7 +73,7 @@ pub fn ways(w: &mut World, rules: &Rules, mind: &mut Rival, v: &View) {
 }
 
 pub fn has_rival(w: &World, me: Keeper) -> bool {
-    (0..HEROES.0).any(|k| k != me.0 && w.state(Keeper(k)).plays)
+    (0..HEROES.0).any(|k| w.foes(me, Keeper(k)) && w.state(Keeper(k)).plays)
 }
 
 /// Where a person would look: the middle first, then round about, then the corner across. The same list every time.

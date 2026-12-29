@@ -172,3 +172,15 @@ fn a_crowd_gets_everywhere() {
     println!("{arrived} arrived, {lost} lost, {} us a tick", spent.as_micros() / 300);
     assert!(arrived > 25 && lost == 0, "{arrived} arrived, {lost} lost");
 }
+
+#[test]
+fn what_one_friend_sees_the_other_sees_too() {
+    let rules = ug_rules::rules();
+    let mut w = draw(&["RRRRRR", "R,,,,R", "RRRRRR"]);
+    w.map.mates = vec![Keepers(0b11), Keepers(0b11)];
+    let far = Tile::new(4, 1);
+    w.map[far].seen = Keepers::default();
+    w.asks.land.push(LandAsk::See { at: Tile::new(3, 1), by: ME, radius: 1 });
+    settle(&mut w, &rules, &mut Vec::new());
+    assert!(w.map[far].seen.has(ME) && w.map[far].seen.has(FOE));
+}

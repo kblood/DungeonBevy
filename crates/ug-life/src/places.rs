@@ -103,7 +103,7 @@ pub fn legs(rules: &Rules, c: &Creature) -> Traveller {
 /// To the flag it does, as long as there is a strange door: its own locked one it leaves alone.
 pub fn to_flag(w: &World, rules: &Rules, c: &Creature) -> Traveller {
     let legs = legs(rules, c);
-    let strange = |t: &Thing| !t.gone && matches!(t.kind, ThingKind::Door { .. }) && c.keeper.hates(t.owner);
+    let strange = |t: &Thing| !t.gone && matches!(t.kind, ThingKind::Door { .. }) && w.foes(c.keeper, t.owner);
     Traveller { breaks: legs.breaks || w.things.iter().any(|(_, t)| strange(t)), ..legs }
 }
 
@@ -112,7 +112,7 @@ pub fn round_flag(w: &World, rules: &Rules, id: CreatureId, c: &Creature, flag: 
     w.map.at(flag.x.into(), flag.y.into())?;
     let (who, from) = (to_flag(w, rules, c), c.tile());
     // In its own doorway one does not stand, but on both sides of it.
-    let doorway = w.map[flag].latch != Latch::None && !c.keeper.hates(w.map[flag].owner);
+    let doorway = w.map[flag].latch != Latch::None && !w.foes(c.keeper, w.map[flag].owner);
     let good = |t: &Tile| w.map[*t].latch == Latch::None && (doorway || open(&w.map, t.middle(), flag.middle()));
     let ring = |n: u32| {
         let n = (id.0.wrapping_mul(7).wrapping_add(n) % 25) as i32;

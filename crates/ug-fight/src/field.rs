@@ -78,7 +78,7 @@ impl Field {
     }
     /// Whether anybody is there whom `k` hates.
     pub fn enemies_of(&self, w: &World, k: Keeper) -> bool {
-        (0..OWNERS as u8).map(Keeper).any(|o| k.hates(o) && (self.sides.has(o) || w.state(o).core.is_some()))
+        (0..OWNERS as u8).map(Keeper).any(|o| w.foes(k, o) && (self.sides.has(o) || w.state(o).core.is_some()))
     }
     fn around<'a>(&'a self, w: &'a World, at: Pos, parts: i32) -> impl Iterator<Item = &'a Fighter> + 'a {
         w.crowd.near(at, parts).filter_map(|(id, _)| self.get(id))
@@ -88,7 +88,7 @@ impl Field {
         self.foes_at(w, me.keeper, me.at, parts)
     }
     pub fn foes_at<'a>(&'a self, w: &'a World, side: Keeper, at: Pos, parts: i32) -> impl Iterator<Item = &'a Fighter> + 'a {
-        self.around(w, at, parts).filter(move |f| side.hates(f.keeper) && !f.away)
+        self.around(w, at, parts).filter(move |f| w.foes(side, f.keeper) && !f.away)
     }
     /// Friends, itself among them.
     pub fn friends<'a>(&'a self, w: &'a World, me: &Fighter, parts: i32) -> impl Iterator<Item = &'a Fighter> + 'a {
@@ -124,7 +124,10 @@ pub fn door_at(w: &World, at: Tile) -> Option<(ThingId, Keeper)> {
 pub fn thing_ahead(w: &World, me: &Fighter, ahead: Pos) -> Option<Foe> {
     let near = |id: ThingId| {
         thing_place(w, id)
-            .is_some_and(|p| me.keeper.hates(p.owner) && within_cone(me.at, ahead, p.at, me.at.dist(ahead) + p.radius, p.radius + ONE / 4))
+            .is_some_and(|p| {
+                w.foes(me.keeper, p.owner)
+                    && within_cone(me.at, ahead, p.at, me.at.dist(ahead) + p.radius, p.radius + ONE / 4)
+            })
     };
     w.things.iter().map(|(id, _)| id).find(|id| near(*id)).map(Foe::Thing)
 }

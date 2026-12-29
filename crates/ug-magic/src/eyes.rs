@@ -128,7 +128,7 @@ fn fits(map: &Map, who: Traveller, feeler: i32, from: Pos, to: Pos) -> bool {
             map.at(x.div_euclid(ONE), y.div_euclid(ONE))
         })
     };
-    let open = |t: Option<Tile>| t.is_some_and(|t| price(&map[t], who).is_some());
+    let open = |t: Option<Tile>| t.is_some_and(|t| price(&map[t], who, map.mates_of(who.keeper)).is_some());
     let old = corners(from);
     // A wall it already touches (it was pushed there) does not hold it, but the middle never goes in.
     let middle = map.at(to.x.div_euclid(ONE), to.y.div_euclid(ONE));

@@ -520,7 +520,7 @@ pub fn alarm(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
             continue;
         }
         let bad = |c: &Creature| {
-            c.about() && k.hates(c.keeper) && !rules.kind(c.kind).worker && !c.body.has(Status::Unseen) && w.map[c.tile()].owner == k
+            c.about() && w.foes(k, c.keeper) && !rules.kind(c.kind).worker && !c.body.has(Status::Unseen) && w.map[c.tile()].owner == k
         };
         let foes: Vec<(Tile, i64)> = w.creatures.iter().filter(|(_, c)| bad(c)).map(|(_, c)| (c.tile(), strength(rules, c))).collect();
         let Some(first) = foes.first().map(|f| f.0) else { continue };

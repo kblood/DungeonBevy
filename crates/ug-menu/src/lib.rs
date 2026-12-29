@@ -1,13 +1,17 @@
-//! Start screen, choice of the level, options, saves, pause and the result.
+//! Start screen, choice of the level, options, saves, pause and the result, and the table of a shared game.
 //!
-//! `book` is what the menu knows, `pages` draws it and names the buttons, `words` its texts, `sketch` the map of a level, `logo` the
-//! name of the game: all without the engine. Here: mouse, keys, what a button does, and the picture. Owner: lane `shell`.
+//! `book` is what the menu knows, `pages` draws it and names the buttons, `lobby` reads the table, `gather` opens and steers it,
+//! `words` its texts, `sketch` the map of a level, `logo` the name of the game: all without the engine. Here: mouse, keys, what a
+//! button does, and the picture. Owner: lane `shell`.
 //! Systems go into `Update`, in `Show::Panels` and `Show::Hud`.
 
 #![forbid(unsafe_code)]
 
 mod book;
 mod files;
+mod gather;
+mod lobby;
+mod lobby_page;
 mod logo;
 mod pages;
 mod sketch;
@@ -24,13 +28,16 @@ use bevy::{
     input::{ButtonState, keyboard::KeyboardInput},
     prelude::*,
     render::render_resource::{Extent3d, TextureDimension, TextureFormat},
+    time::{Real, Time},
 };
-use book::{Act, Book, Choices, Name, Opt, Page, Report, Slot, clock};
+use book::{Act, Book, Choices, Field, Name, Opt, Page, Report, Slot, clock};
+use gather::Wants;
 use sketch::Sketch;
 use ug_canvas::Sheet;
 use ug_contract::{Difficulty, Driver, HEROES, HZ, Order};
 use ug_view::{
-    Film, Folder, Game, LoadGame, Mode, Mouse, Notice, Options, PlayFilm, Pointer, QuitToTitle, Ring, SaveGame, Screen, Show, StartGame, net,
+    Film, Folder, Game, Gather, LoadGame, Mode, Mouse, Notice, Options, PlayFilm, Pointer, Program, QuitToTitle, Ring, SaveGame, Screen,
+    Show, StartGame, net,
 };
 
 pub struct MenuPlugin;
@@ -41,16 +48,24 @@ impl Plugin for MenuPlugin {
         if let Some(options) = files::read_options(&folder) {
             app.insert_resource(options);
         }
+        // The name and the last addresses are kept apart from the options; an unreadable file counts as none.
+        let shared = files::read_shared(&folder);
         let mut book = Book {
             won: files::won(&folder),
             keeps: folder.0.is_some(),
             levels: ug_level::levels().iter().map(|l| (l.key.to_owned(), l.rival)).collect(),
             seed: 1 + chance() % 1_000_000,
+            name: shared.name.clone(),
+            recent: shared.recent.clone(),
             ..Book::default()
         };
         book.at_the_next();
         app.insert_resource(Menu {
             book,
+            saved: shared,
+            wants: Wants { pass: chance(), ..Wants::default() },
+            seen_seed: 0,
+            ended_seen: false,
             sheet: Sheet::default(),
             logo: Logo::default(),
             image: Handle::default(),
@@ -61,7 +76,7 @@ impl Plugin for MenuPlugin {
             sketched: None,
         })
         .add_systems(Startup, picture)
-        .add_systems(Update, (follow, push).chain().in_set(Show::Panels))
+        .add_systems(Update, (gather, follow, push).chain().in_set(Show::Panels))
         .add_systems(Update, (draw, sparks::rise).in_set(Show::Hud));
     }
 }
@@ -75,6 +90,14 @@ fn chance() -> u64 {
 #[derive(Resource)]
 struct Menu {
     book: Book,
+    /// What is in `shared.json` now; the book is written there when it differs.
+    saved: files::Shared,
+    /// What the menu has asked for and has still to carry out at a table.
+    wants: Wants,
+    /// The seed of the table as it was last seen; the book follows it when it changes.
+    seen_seed: u64,
+    /// Whether the end of a shared game has been shown already; `Game::ended` stays until the next game.
+    ended_seen: bool,
     sheet: Sheet<Act>,
     logo: Logo,
     image: Handle<Image>,
@@ -188,11 +211,35 @@ fn why_key(why: net::Why) -> &'static str {
     }
 }
 
+/// Opens or joins the games that the buttons ask for, and steers the table once it is there.
+fn gather(mut menu: ResMut<Menu>, mut game: ResMut<Game>, mut asks: MessageReader<Gather>, program: Res<Program>, real: Res<Time<Real>>) {
+    let menu = &mut *menu;
+    for ask in asks.read() {
+        match gather::open(&mut game, &mut menu.wants, program.0, real.elapsed(), ask) {
+            Ok(()) => menu.book.rejoin = false,
+            Err(why) => {
+                // Back to the list of games, with the words of why it did not work; "join again" after a silent table.
+                let silent = why == net::Why::Silent;
+                if menu.book.page != Page::Others {
+                    menu.book.go(Page::Others);
+                }
+                menu.book.note = Some(why_key(why));
+                menu.book.rejoin = silent;
+            }
+        }
+        menu.stale = true;
+    }
+    if let Some(address) = gather::steer(&mut game, &mut menu.wants) {
+        menu.book.remember(&address);
+        menu.stale = true;
+    }
+}
+
 /// Keeps the book in step with the game, the options and the disk.
 fn follow(
     mut menu: ResMut<Menu>,
     game: Res<Game>,
-    mode: Res<Mode>,
+    mut mode: ResMut<Mode>,
     options: Res<Options>,
     folder: Res<Folder>,
     mut saved: MessageReader<SaveGame>,
@@ -213,7 +260,12 @@ fn follow(
         if game.guest() {
             continue;
         }
-        let line = files::Line { level: game.level.clone(), seconds: game.sim.tick / HZ, wave: game.sim.town.wave.saturating_sub(1) };
+        let line = files::Line {
+            level: game.level.clone(),
+            seconds: game.sim.tick / HZ,
+            wave: game.sim.town.wave.saturating_sub(1),
+            table: game.shared(),
+        };
         files::note(&folder, *nr, line);
         look = true;
     }
@@ -226,16 +278,39 @@ fn follow(
         };
         menu.stale = true;
     }
-    if menu.mode != Some(*mode) {
-        menu.mode = Some(*mode);
+
+    // A shared game that ends while we play stops the time, so that the pause page can say why.
+    let ended = game.ended;
+    let fresh = ended.filter(|_| !menu.ended_seen);
+    menu.ended_seen = ended.is_some();
+    if fresh.is_some() && *mode == Mode::Play {
+        *mode = Mode::Paused;
+    }
+    let now = *mode;
+
+    // The table's settings: the seed of the land is the one the book shows, once it changes.
+    let lobby = lobby::view(&game, menu.wants.joined.as_deref().unwrap_or(""));
+    if lobby.seed != menu.seen_seed {
+        menu.seen_seed = lobby.seed;
+        if lobby.on {
+            menu.book.seed = lobby.seed;
+        }
+    }
+    if menu.book.lobby != lobby {
+        menu.book.lobby = lobby;
+        menu.stale = true;
+    }
+
+    if menu.mode != Some(now) {
+        menu.mode = Some(now);
         menu.book.page = Page::None;
-        menu.book.go(match *mode {
+        menu.book.go(match now {
             Mode::Title => Page::Title,
             Mode::Play => Page::None,
             Mode::Paused => Page::Pause,
             Mode::Over => Page::Result,
         });
-        if *mode == Mode::Over {
+        if now == Mode::Over {
             menu.book.report = report(&game);
             // What is won with others opens no chapter of the campaign.
             if menu.book.report.won && !game.shared() && game.sim.company.alone() {
@@ -246,27 +321,48 @@ fn follow(
                 menu.book.at_the_next();
             }
         }
-        if *mode == Mode::Paused {
+        if now == Mode::Paused {
             menu.book.stand =
                 Slot { level: game.level.clone(), seconds: game.sim.tick / HZ, wave: game.sim.town.wave.saturating_sub(1), ..Slot::default() };
         }
         menu.sheet.lit = None;
-        look |= *mode != Mode::Play;
+        look |= now != Mode::Play;
         menu.stale = true;
     }
-    // The HUD is hidden on the title and the result, so the pages say what has happened to the table. After the change of page,
-    // which clears the line at the foot.
-    if let Some(why) = game.ended {
-        (menu.book.note, menu.book.report.note) = (Some(why_key(why)), why_key(why));
-        menu.stale = true;
+
+    // The table opens its page while it knocks, waits or fetches; it goes back to the list when it is gone.
+    let at_table = gather::lobby_phase(&game);
+    match menu.book.page {
+        Page::Title | Page::Others if at_table && now == Mode::Title => menu.book.go(Page::Table),
+        Page::Table if !at_table && now == Mode::Title => menu.book.go(Page::Others),
+        _ => {}
     }
-    if *mode == Mode::Over && game.notices.iter().any(|n| matches!(n, net::Notice::Left(_))) {
+
+    if now == Mode::Over && game.notices.iter().any(|n| matches!(n, net::Notice::Left(_))) {
         menu.book.report.note = "net.left.result";
+        menu.stale = true;
+    }
+    // The end of a shared game: the words go on the page that is open. After the change of page, which clears the line at the foot.
+    if let Some(why) = fresh {
+        if now == Mode::Title && menu.book.page != Page::Others {
+            menu.book.go(Page::Others);
+        }
+        menu.book.note = Some(why_key(why));
+        menu.book.rejoin = why == net::Why::Silent;
+        if now == Mode::Over {
+            menu.book.report.note = why_key(why);
+        }
         menu.stale = true;
     }
     if look {
         menu.book.slots = files::slots(&folder);
         menu.stale = true;
+    }
+    // The name and the addresses go to the disk when they change.
+    let shared = files::Shared { name: menu.book.name.clone(), recent: menu.book.recent.clone() };
+    if shared != menu.saved {
+        files::write_shared(&folder, &shared);
+        menu.saved = shared;
     }
     // A land is made only for the page that shows it.
     let land = (menu.book.level, menu.book.seed);
@@ -297,6 +393,8 @@ struct Wishes<'w> {
     exit: MessageWriter<'w, AppExit>,
     ring: MessageWriter<'w, Ring>,
     film: MessageWriter<'w, PlayFilm>,
+    gather: MessageWriter<'w, Gather>,
+    real: Res<'w, Time<Real>>,
 }
 
 /// Mouse and keys while a page is open; the world gets neither.
@@ -332,7 +430,6 @@ fn push(
     }
     use KeyCode::*;
     let keys = &hands.keys;
-    let seeding = lit.and_then(|i| menu.sheet.hits.get(i)?.act) == Some(Act::Seed);
     for (key, way) in [(ArrowUp, (0, -1)), (ArrowDown, (0, 1)), (ArrowLeft, (-1, 0)), (ArrowRight, (1, 0))] {
         if keys.just_pressed(key) {
             let turns = lit.and_then(|i| menu.sheet.hits.get(i)?.act);
@@ -343,16 +440,36 @@ fn push(
             }
         }
     }
+
+    // The keys of a text field that has been clicked: letters, digits, Backspace. Nothing else takes them.
     for key in hands.typed.read() {
-        if !seeding || key.state != ButtonState::Pressed {
+        if key.state != ButtonState::Pressed {
             continue;
         }
-        if let Some(digit) = key.text.as_ref().and_then(|t| t.chars().next()).and_then(|c| c.to_digit(10)) {
-            menu.book.type_digit(u64::from(digit));
-        } else if key.key_code == Backspace {
-            menu.book.seed /= 10;
+        let Some(field) = menu.book.typing else { continue };
+        if key.key_code == Backspace {
+            match field {
+                Field::Name => _ = menu.book.name.pop(),
+                Field::Address => _ = menu.book.address.pop(),
+                Field::Seed => menu.book.seed /= 10,
+            }
+        } else if let Some(text) = key.text.as_ref() {
+            for c in text.chars() {
+                match field {
+                    Field::Seed => {
+                        if let Some(digit) = c.to_digit(10) {
+                            menu.book.type_digit(u64::from(digit));
+                        }
+                    }
+                    Field::Name | Field::Address => menu.book.type_char(c),
+                }
+            }
         }
         menu.stale = true;
+        // On the table the host's seed is set at once, so the others see it.
+        if field == Field::Seed && page == Page::Table {
+            gather::retune(&mut game, Some(menu.book.seed), None, None);
+        }
     }
     if lit != menu.sheet.lit {
         menu.sheet.lit = lit;
@@ -363,14 +480,20 @@ fn push(
     }
 
     let hit = lit.and_then(|i| menu.sheet.hits.get(i));
-    let enter = keys.any_just_pressed([Enter, NumpadEnter]) || keys.just_pressed(Space) && !seeding;
+    let typing = menu.book.typing;
+    // Space is a key of the game, and of the pages when nothing is typed; while typing it is a letter.
+    let enter = keys.any_just_pressed([Enter, NumpadEnter]) || keys.just_pressed(Space) && typing.is_none();
     let act = if keys.just_pressed(Escape) {
         match menu.book.back() {
             Some(_) => Some(Act::Back),
             None if page == Page::Pause => Some(Act::Resume),
             None if page == Page::Result => Some(Act::Go(Page::Aside)),
+            None if page == Page::Table => Some(Act::Leave),
             None => None,
         }
+    } else if enter && typing == Some(Field::Address) && page == Page::Others {
+        // Enter in the address knocks.
+        Some(Act::Join)
     } else if right {
         hit.and_then(|h| h.alt)
     } else if left || enter {
@@ -403,11 +526,46 @@ fn neighbour(sheet: &Sheet<Act>, from: Option<usize>, way: (i32, i32)) -> Option
     (0..sheet.hits.len()).filter(|i| can(&sheet.hits[*i].act)).filter_map(|i| Some((cost(i)?, i))).min().map(|n| n.1)
 }
 
+/// Asks to join the address with this name; the table takes it from there.
+fn ask_join(wishes: &mut Wishes, name: String, address: String) {
+    wishes.gather.write(Gather::Join { address, name, ready: false });
+}
+
+/// The host's chair: an open one becomes the computer's, and the computer's open again. Nothing for a person or a guest.
+fn chair(game: &Game, seat: u8) -> Option<net::Wish> {
+    if !game.table.as_ref()?.hosts() {
+        return None;
+    }
+    let room = game.room()?;
+    let s = room.seats.get(usize::from(seat))?;
+    // A person is sent away, and the chair is open again; the contract does that for any seat but the host's own.
+    let who = match &s.who {
+        net::Who::Open => net::Who::Computer(lobby::COMPUTER),
+        net::Who::Computer(_) | net::Who::Person { .. } => net::Who::Open,
+    };
+    Some(net::Wish::Chair { seat, who, side: s.side })
+}
+
 fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mode: &mut Mode, options: &mut ResMut<Options>) {
     menu.stale = true;
+    // A game saved at a table is not taken up alone: its others would stand still with nobody to drive them.
+    let table_save = match act {
+        Act::Continue => menu.book.slots.first().is_some_and(|s| s.table),
+        Act::Load(nr) => menu.book.slot(nr).is_some_and(|s| s.table),
+        _ => false,
+    };
+    if table_save {
+        menu.book.note = Some("net.load.table");
+        wishes.ring.write(Ring::Refused);
+        return;
+    }
     if menu.book.asks(act) {
         wishes.ring.write(Ring::Refused);
         return;
+    }
+    // A button, or anything else, leaves the text field it was typed into.
+    if !matches!(act, Act::Field(_)) {
+        menu.book.typing = None;
     }
     let book = &mut menu.book;
     let mut ring = Ring::Click;
@@ -435,15 +593,69 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
             wishes.save.write(SaveGame(nr));
         }
         Act::Level(nr) => book.level = nr,
+        Act::Another if book.page == Page::Table => gather::retune(game, Some(1 + chance() % 1_000_000), None, None),
         Act::Another => book.seed = 1 + chance() % 1_000_000,
         Act::Seed => {}
+        Act::Field(field) => book.typing = Some(field),
+        Act::Open => {
+            let land = ug_level::lands().first().map_or("duel", |l| l.key).to_owned();
+            wishes.gather.write(Gather::Host {
+                port: net::PORT,
+                land,
+                seed: book.seed,
+                name: book.who(),
+                computers: 0,
+                begin: None,
+            });
+        }
+        Act::Join => {
+            let address = book.address.trim().to_owned();
+            if address.is_empty() {
+                ring = Ring::Refused;
+            } else {
+                ask_join(wishes, book.who(), address);
+            }
+        }
+        Act::Recent(i) => {
+            if let Some(address) = book.recent.get(i).cloned() {
+                book.address = address.clone();
+                ask_join(wishes, book.who(), address);
+            }
+        }
+        Act::Rejoin => {
+            if let Some(address) = menu.wants.last.clone() {
+                ask_join(wishes, book.who(), address);
+            }
+        }
+        Act::Ready => gather::wish(game, net::Wish::Ready(!book.lobby.ready)),
+        Act::Sit(seat) => gather::wish(game, net::Wish::Sit(seat)),
+        Act::Chair(seat) => {
+            if let Some(wish) = chair(game, seat) {
+                gather::wish(game, wish);
+            }
+        }
+        Act::Raids => {
+            let on = game.room().is_some_and(|r| !r.raids);
+            gather::retune(game, None, None, Some(on));
+        }
+        Act::Lobby => gather::wish(game, net::Wish::End),
+        Act::Begin if book.page == Page::Table => gather::wish(game, net::Wish::Begin),
+        Act::Harder if book.page == Page::Table => {
+            let now = game.room().map_or(0, |r| Difficulty::ALL.iter().position(|d| *d == r.difficulty).unwrap_or(0));
+            let next = Difficulty::ALL[(now + 1) % Difficulty::ALL.len()];
+            gather::retune(game, None, Some(next), None);
+        }
+        Act::Harder => {
+            let now = Difficulty::ALL.iter().position(|d| *d == book.difficulty).unwrap_or(0);
+            book.difficulty = Difficulty::ALL[(now + 1) % Difficulty::ALL.len()];
+        }
         Act::Begin => {
             if let Some((level, _)) = book.levels.get(book.level) {
                 wishes.start.write(StartGame { level: ug_level::key_with(level, book.difficulty), seed: book.seed });
             }
         }
-        // A shared world is begun anew by its host, and by nobody else.
-        Act::Again | Act::Next if game.shared() || !game.sim.company.alone() => {
+        // A shared world is begun anew by its host, and by nobody else. A game that was shared and is alone now starts alone.
+        Act::Again | Act::Next if game.shared() => {
             if !game.begin_again() {
                 ring = Ring::Refused;
                 if game.shared() && !game.guest() {
@@ -460,10 +672,6 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
                 wishes.start.write(StartGame { level, seed: book.seed });
             }
         }
-        Act::Harder => {
-            let now = Difficulty::ALL.iter().position(|d| *d == book.difficulty).unwrap_or(0);
-            book.difficulty = Difficulty::ALL[(now + 1) % Difficulty::ALL.len()];
-        }
         Act::Turn(_) | Act::Nudge(..) | Act::Set(..) | Act::Language => {
             let mut c = book.choices;
             match act {
@@ -478,6 +686,10 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
         }
         Act::Resume => {
             ring = Ring::Close;
+            // A shared game that ended while we played is left standing still: time goes on again, alone.
+            if !game.shared() && game.speed == 0 {
+                game.set_speed(100);
+            }
             *mode = Mode::Play;
         }
         Act::GiveUp => {
@@ -491,8 +703,12 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
         }
         Act::Leave => {
             ring = Ring::Close;
-            if book.keeps && game.sim.over.is_none() && !game.guest() {
+            // A shared game keeps no save: its others would have nobody to drive them when it is taken up alone.
+            if book.keeps && game.sim.over.is_none() && !game.shared() {
                 wishes.save.write(SaveGame(files::LEFT));
+            }
+            if game.shared() {
+                game.leave(wishes.real.elapsed());
             }
             wishes.quit.write(QuitToTitle);
         }

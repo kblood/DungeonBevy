@@ -94,7 +94,7 @@ fn lock_up(w: &mut World, rules: &Rules, id: CreatureId, out: &mut Vec<Event>) {
     let Some(c) = w.creatures.get(id) else { return };
     let (at, side, tick) = (c.tile(), c.keeper, w.tick);
     let of = w.map[at].owner;
-    if !of.hates(side) || of == HEROES || w.core(of).is_none() {
+    if !w.foes(of, side) || of == HEROES || w.core(of).is_none() {
         return;
     }
     let here = ward(w, at, of) == Some(RoomKind::Cells);

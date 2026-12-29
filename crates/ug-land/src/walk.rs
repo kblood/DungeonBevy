@@ -143,7 +143,7 @@ impl Walker<'_> {
             (walk.wait_until, walk.began, walk.stuck) = (0, tick, 0);
             (walk.mark, walk.mark_at) = (walk.at, tick);
         }
-        if price(&map[here], self.who).is_none() {
+        if price(&map[here], self.who, map.mates_of(self.who.keeper)).is_none() {
             // Buried, in lava, or in a door that was shut on it.
             if let Some(out) = way_out(map, self.who, walk.at) {
                 let at = walk.at.toward(out, self.speed(walk).max(ONE / 12));
@@ -210,11 +210,12 @@ impl Walker<'_> {
         let step = self.speed(walk);
         let from = walk.at;
         let here = from.tile();
-        let free = |p: Pos| tile_at(map, p).is_some_and(|t| t == here || pass(&map[t], self.who, self.ghost) == Pass::Free);
+        let mates = map.mates_of(self.who.keeper);
+        let free = |p: Pos| tile_at(map, p).is_some_and(|t| t == here || pass(&map[t], self.who, self.ghost, mates) == Pass::Free);
         let to_there = from.toward(to, step);
         if let Some(t) = tile_at(map, to_there)
             && t != here
-            && pass(&map[t], self.who, self.ghost) == Pass::Door
+            && pass(&map[t], self.who, self.ghost, map.mates_of(self.who.keeper)) == Pass::Door
         {
             walk.state = Going::Door(t);
             turn(walk, t.middle());
@@ -262,7 +263,8 @@ impl Walker<'_> {
         let to = off_walls(map, self.who, self.ghost, to, self.row.radius, 14);
         // Where it was sent it stays on the tile.
         let bound = walk.state == Going::There && !matches!(walk.goal, Some(Goal::Near(..)));
-        if tile_at(map, to).is_some_and(|t| t == here || !bound && map[t].latch == Latch::None && price(&map[t], self.who) == Some(0)) {
+        let mates = map.mates_of(self.who.keeper);
+        if tile_at(map, to).is_some_and(|t| t == here || !bound && map[t].latch == Latch::None && price(&map[t], self.who, mates) == Some(0)) {
             walk.at = to;
         }
     }

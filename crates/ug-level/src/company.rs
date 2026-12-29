@@ -68,6 +68,11 @@ pub fn start_company(setup: &Setup, rules: &Rules) -> World {
     // Whoever has no chair gets a number of his own: nobody is friends with him by chance.
     w.company.sides = (0..OWNERS as u8).map(|k| chairs.iter().find(|c| c.keeper.0 == k).map_or(100 + k, |c| c.side)).collect();
     w.company.tallies = vec![Tally::default(); OWNERS];
+    // Friends see and pass each other's doors. The table is kept only when somebody has a friend, so other games keep their saves.
+    let mates: Vec<Keepers> = (0..OWNERS as u8).map(|k| w.company.mates(Keeper(k))).collect();
+    if mates.iter().any(|m| m.0.count_ones() > 1) {
+        w.map.mates = mates;
+    }
     for chair in &chairs {
         w.keeper(chair.keeper).computer = chair.computer.map(|skill| Rival { skill, ..Rival::default() });
     }

@@ -3,6 +3,7 @@
 use crate::{
     book::{Act, Book, Opt, Page, Slot, clock},
     logo::{Logo, curtain},
+    lobby_page,
     words::word,
 };
 use ug_canvas::{Area, Canvas, Sheet, Tip, cut, skin, skin::State, width, wrap};
@@ -22,6 +23,9 @@ pub fn draw(s: &mut Paper, logo: &mut Logo, b: &Book, w: i32, h: i32) {
         Page::Help => help(s, b),
         Page::Pause => pause(s, b),
         Page::Result => result(s, b),
+        Page::Others => lobby_page::others(s, b),
+        Page::Table => lobby_page::table(s, b),
+        Page::Players => lobby_page::players(s, b),
         Page::Aside => {
             let l = b.choices.lang();
             button(s, Area::new(w / 2 - 70, h - 60, 140, 20), Some(Act::Go(Page::Result)), &word(l, "paper"), "ui.town", 1);
@@ -35,7 +39,7 @@ fn dim(c: &mut Canvas) {
 }
 
 /// A plate with an icon and letters; without `act` it can't be pushed.
-fn button(s: &mut Paper, a: Area, act: Option<Act>, label: &str, icon: &str, scale: i32) -> bool {
+pub(crate) fn button(s: &mut Paper, a: Area, act: Option<Act>, label: &str, icon: &str, scale: i32) -> bool {
     let lit = s.hit(a, act, None, Tip::default());
     let state = match act {
         None => State::Off,
@@ -79,7 +83,7 @@ fn paragraph(c: &mut Canvas, x: i32, y: i32, text: &str, room: i32, ink: ug_canv
     y + lines.len() as i32 * 10
 }
 /// A board in the middle with a heading; returns the area inside.
-fn board(s: &mut Paper, w: i32, h: i32, heading: &str) -> Area {
+pub(crate) fn board(s: &mut Paper, w: i32, h: i32, heading: &str) -> Area {
     let whole = s.canvas.whole();
     let (w, h) = (w.min(whole.w - 12), h.min(whole.h - 8));
     let a = Area::new((whole.w - w) / 2, (whole.h - h) / 2, w, h);
@@ -90,7 +94,7 @@ fn board(s: &mut Paper, w: i32, h: i32, heading: &str) -> Area {
     skin::text_mid(c, a.x + a.w / 2, a.y + 11, &cut(heading, (a.w - 30) / 2), 2, skin::GOLD);
     Area::new(a.x + 10, a.y + 32, a.w - 20, a.h - 40)
 }
-fn back(s: &mut Paper, b: &Book, a: Area) {
+pub(crate) fn back(s: &mut Paper, b: &Book, a: Area) {
     let l = b.choices.lang();
     button(s, Area::new(a.x, a.y + a.h - 20, 92, 20), Some(Act::Back), &word(l, "back"), "ui.close", 1);
     if let Some(note) = b.note {
@@ -127,6 +131,7 @@ fn title(s: &mut Paper, logo: &mut Logo, b: &Book) {
         list.push((Act::Continue, "continue", "ui.play"));
     }
     list.push((Act::Go(Page::New), "new", "ui.work"));
+    list.push((Act::Go(Page::Others), "others", "room.Gate"));
     if newest.is_some() {
         list.push((Act::Go(Page::Load), "load", "room.Vault"));
     }
@@ -136,6 +141,7 @@ fn title(s: &mut Paper, logo: &mut Logo, b: &Book) {
         (Act::Film, "film", "ui.play"),
         (Act::Quit, "quit", "door.Wood"),
     ]);
+    // The same width as before; a label too long for it ("Play with others") is drawn smaller by `button`.
     let (wide, foot) = (208, 26);
     let n = list.len() as i32;
     let step = ((h - foot - y - 10) / n).clamp(23, 32);
@@ -303,7 +309,7 @@ fn saves(s: &mut Paper, b: &Book, write: bool) {
         if slot.is_some() || !write {
             skin::put(c, row.x + 5, row.y + 3, if slot.is_some() { "room.Vault" } else { "ui.lock" });
         }
-        let name = match nr {
+        let name = match *nr {
             0 | 9 => word(l, &format!("slot.{nr}")),
             _ => format!("{} {nr}", word(l, "slot")),
         };
@@ -473,19 +479,31 @@ fn help(s: &mut Paper, b: &Book) {
     s.canvas.text(a.x + 104, a.y + a.h - 13, &cut(&word(l, "help.7"), a.w - 106), 1, skin::GOLD);
 }
 
+/// The buttons of the pause page. In a shared game there are no loads, the host alone saves, and the people are to look at.
+fn pause_list(b: &Book) -> Vec<(Option<Act>, &'static str, &'static str)> {
+    let shared = b.lobby.on;
+    let mut list: Vec<(Option<Act>, &str, &str)> = vec![(Some(Act::Resume), "resume", "ui.play")];
+    if b.keeps && (!shared || b.lobby.host) {
+        list.push((Some(Act::Go(Page::Save)), "save", "room.Vault"));
+    }
+    if b.keeps && !shared {
+        list.push((Some(Act::Go(Page::Load)), "load", "ui.flag"));
+    }
+    if shared {
+        list.push((Some(Act::Go(Page::Players)), "players", "ui.town"));
+    }
+    list.extend([(Some(Act::Go(Page::Options)), "options", "room.Forge"), (Some(Act::Go(Page::Help)), "help", "ui.hint")]);
+    if !shared {
+        list.push((Some(Act::GiveUp), "give-up", "status.Fear"));
+    }
+    list.push((Some(Act::Leave), if shared { "net.leave" } else if b.keeps { "to-title" } else { "leave" }, "door.Wood"));
+    list
+}
+
 fn pause(s: &mut Paper, b: &Book) {
     let l = b.choices.lang();
     dim(&mut s.canvas);
-    let mut list: Vec<(Act, &str, &str)> = vec![(Act::Resume, "resume", "ui.play")];
-    if b.keeps {
-        list.extend([(Act::Go(Page::Save), "save", "room.Vault"), (Act::Go(Page::Load), "load", "ui.flag")]);
-    }
-    list.extend([
-        (Act::Go(Page::Options), "options", "room.Forge"),
-        (Act::Go(Page::Help), "help", "ui.hint"),
-        (Act::GiveUp, "give-up", "status.Fear"),
-        (Act::Leave, if b.keeps { "to-title" } else { "leave" }, "door.Wood"),
-    ]);
+    let list = pause_list(b);
     let a = board(s, 236, 62 + 27 * list.len() as i32, &word(l, "paused"));
     // Where one is, so that nobody saves the wrong game over the right one.
     let stand = format!("{} · {}", level_name(l, &b.stand), stand_of(l, &b.stand));
@@ -493,13 +511,40 @@ fn pause(s: &mut Paper, b: &Book) {
     let a = Area::new(a.x, a.y + 12, a.w, a.h - 12);
     let step = ((a.h + 4) / list.len() as i32).min(27);
     for (i, (act, label, icon)) in list.into_iter().enumerate() {
-        let label = sure(b, l, act, label);
-        button(s, Area::new(a.x + 4, a.y + 2 + i as i32 * step, a.w - 8, step - 3), Some(act), &label, icon, 2);
+        let label = match act {
+            Some(act) => sure(b, l, act, label),
+            None => word(l, label),
+        };
+        button(s, Area::new(a.x + 4, a.y + 2 + i as i32 * step, a.w - 8, step - 3), act, &label, icon, 2);
     }
     if let Some(note) = b.note {
         let (x, y) = (a.x + a.w / 2, a.y + a.h + 20);
         s.canvas.edged_mid(x, y, &word(l, note), 1, skin::GOLD);
     }
+}
+
+/// The buttons under the result. A shared game goes back to the table; nobody plays on from a result alone.
+fn result_list(b: &Book, l: Lang) -> Vec<(Option<Act>, String, &'static str)> {
+    let mut list: Vec<(Option<Act>, &str, &str)> = Vec::new();
+    if b.lobby.on {
+        // Only the host has a way back to the table; "back to the table" comes first while once more is not possible.
+        if b.lobby.host {
+            let back = (Some(Act::Lobby), "back-to-table", "room.Gate");
+            let more = (b.lobby.again.then_some(Act::Again), "once-more", "ui.play");
+            list.extend(if b.lobby.again { [more, back] } else { [back, more] });
+        }
+        list.push((Some(Act::Go(Page::Aside)), "look", "spell.Reveal"));
+        list.push((Some(Act::Leave), "net.leave", "door.Wood"));
+    } else {
+        let next = if b.report.next.is_some() { (Act::Next, "next", "ui.work") } else { (Act::Go(Page::New), "another", "ui.work") };
+        list = vec![
+            (Some(Act::Again), "again", "ui.play"),
+            (Some(next.0), next.1, next.2),
+            (Some(Act::Go(Page::Aside)), "look", "spell.Reveal"),
+            (Some(Act::Leave), "leave", "door.Wood"),
+        ];
+    }
+    list.into_iter().map(|(act, label, icon)| (act, word(l, label), icon)).collect()
 }
 
 fn result(s: &mut Paper, b: &Book) {
@@ -508,7 +553,7 @@ fn result(s: &mut Paper, b: &Book) {
     let whole = s.canvas.whole();
     let r = &b.report;
     let names = !r.names.is_empty() && whole.h > 300;
-    let (w, h) = (if names { 452 } else { 396 }.min(whole.w - 12), if names { 318 } else { 258 }.min(whole.h - 8));
+    let (w, h) = ((if names { 452 } else { 396 }).min(whole.w - 12), (if names { 318 } else { 258 }).min(whole.h - 8));
     let a = Area::new((whole.w - w) / 2, (whole.h - h) / 2, w, h);
     s.canvas.rect(Area::new(a.x + 4, a.y + 4, a.w, a.h), [0, 0, 0, 110]);
     skin::parchment(&mut s.canvas, a);
@@ -564,11 +609,16 @@ fn result(s: &mut Paper, b: &Book) {
         let y = a.y + a.h - 92;
         c.rect(Area::new(a.x + 12, y, a.w - 24, 1), [150, 110, 70, 255]);
         c.text(a.x + 12, y + 7, &word(l, "names"), 1, skin::RUST);
-        let lines: Vec<[String; 3]> = r.names.iter().take(3).map(|n| {
-            let kind = format!("kind.{}", n.kind);
-            let what = format!("{}, {} {}", word(l, &kind), word(l, "level"), n.level);
-            [ug_text::name(&n.kind, n.seed, l), what, kind]
-        }).collect();
+        let lines: Vec<[String; 3]> = r
+            .names
+            .iter()
+            .take(3)
+            .map(|n| {
+                let kind = format!("kind.{}", n.kind);
+                let what = format!("{}, {} {}", word(l, &kind), word(l, "level"), n.level);
+                [ug_text::name(&n.kind, n.seed, l), what, kind]
+            })
+            .collect();
         // Each as wide as its words need, if there is room for all.
         let need: Vec<i32> = lines.iter().map(|[name, what, _]| 25 + width(name).max(width(what))).collect();
         let spare = a.w - 24 - need.iter().sum::<i32>();
@@ -582,19 +632,13 @@ fn result(s: &mut Paper, b: &Book) {
             x += wide;
         }
     }
-    let list = [
-        (Act::Again, "again", "ui.play"),
-        if r.next.is_some() { (Act::Next, "next", "ui.work") } else { (Act::Go(Page::New), "another", "ui.work") },
-        (Act::Go(Page::Aside), "look", "spell.Reveal"),
-        (Act::Leave, "leave", "door.Wood"),
-    ]
-    .map(|(act, label, icon)| (act, word(l, label), icon));
+    let list = result_list(b, l);
     // Each as wide as its words, and all together as wide as the paper.
     let spare = (a.w - 24 - 18 - list.iter().map(|b| width(&b.1)).sum::<i32>()) / 4;
     let mut x = a.x + 12;
     for (act, label, icon) in list {
         let wide = width(&label) + spare;
-        button(s, Area::new(x, a.y + a.h - 30, wide, 22), Some(act), &label, icon, 1);
+        button(s, Area::new(x, a.y + a.h - 30, wide, 22), act, &label, icon, 1);
         x += wide + 6;
     }
 }

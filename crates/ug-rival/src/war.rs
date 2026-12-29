@@ -135,7 +135,7 @@ fn march(w: &mut World, rules: &Rules, mind: &mut Rival, v: &View) {
         if c.keeper == v.me {
             mine += strength(rules, c);
             heads += usize::from(!rules.kind(c.kind).worker);
-        } else if c.keeper.hates(v.me) && w.map[c.tile()].seen.has(v.me) {
+        } else if w.foes(c.keeper, v.me) && w.map[c.tile()].seen.has(v.me) {
             theirs += strength(rules, c);
         }
     }
@@ -162,7 +162,7 @@ fn march(w: &mut World, rules: &Rules, mind: &mut Rival, v: &View) {
     let here = way.iter().enumerate().min_by_key(|(i, t)| (t.far(now), *i)).map_or(0, |n| n.0);
     let mut next = (here + HOP).min(way.len() - 1);
     // A strange door on the way gets the flag itself: whoever follows it breaks the door.
-    let strange = |t: &Tile| w.map[*t].latch != Latch::None && w.map[*t].owner != v.me;
+    let strange = |t: &Tile| w.map[*t].latch != Latch::None && !w.company.friends(v.me, w.map[*t].owner);
     if let Some(door) = way[here..=next].iter().position(strange) {
         next = here + door;
     }

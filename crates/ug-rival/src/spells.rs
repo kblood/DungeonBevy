@@ -31,7 +31,7 @@ pub fn cast(w: &mut World, rules: &Rules, mind: &mut Rival, v: &View) {
     foes.sort();
     foes.dedup();
     let foes: Vec<(CreatureId, &Creature)> =
-        foes.into_iter().filter_map(|id| Some((id, w.creatures.get(id)?))).filter(|(_, c)| c.keeper.hates(v.me) && sees(c)).collect();
+        foes.into_iter().filter_map(|id| Some((id, w.creatures.get(id)?))).filter(|(_, c)| w.foes(c.keeper, v.me) && sees(c)).collect();
     if foes.is_empty() {
         return;
     }

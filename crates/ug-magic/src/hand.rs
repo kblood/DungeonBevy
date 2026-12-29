@@ -28,12 +28,12 @@ pub fn may_pick(w: &World, rules: &Rules, by: Keeper, id: CreatureId) -> Result<
     if w.state(by).magic.hand.len() >= usize::from(rules.base.hand) { Err(Why::HandFull) } else { Ok(()) }
 }
 
-/// Whether the hand may open here: on own floor, or on bare floor beside it.
+/// Whether the hand may open here: on own or a friend's floor, or on bare floor beside it. A friend's floor is a gift.
 pub fn may_drop(w: &World, by: Keeper, at: Tile) -> bool {
     if !sees(w, by, at) {
         return false;
     }
-    let mine = |t: Tile| w.map[t].owner == by && matches!(w.map[t].ground, Ground::Land | Ground::Bridge);
+    let mine = |t: Tile| w.company.friends(by, w.map[t].owner) && matches!(w.map[t].ground, Ground::Land | Ground::Bridge);
     match w.map[at].ground {
         Ground::Land | Ground::Bridge => mine(at),
         Ground::Path => w.map.sides(at).any(mine),
@@ -135,6 +135,16 @@ fn drop_gold(w: &mut World, by: Keeper, at: Tile, all: bool, out: &mut Vec<Event
             return;
         }
     }
+    let friend = w.map[at].owner;
+    if friend != by && w.company.friends(by, friend) {
+        // A friend's purse takes what its vaults have room for; the rest stays in the hand.
+        let rest = w.keeper(friend).earn(gold);
+        if gold > rest {
+            out.push(Event::GoldBanked(friend, (gold - rest).min(u16::MAX.into()) as u16, at));
+        }
+        w.keeper(by).magic.hand_gold = rest;
+        return;
+    }
     let banks = w.room_at(at).is_some_and(|(_, r)| r.owner == by && matches!(r.kind, RoomKind::Vault | RoomKind::Core));
     if banks {
         let rest = w.keeper(by).earn(gold);
@@ -218,16 +228,25 @@ fn land(w: &mut World, rules: &Rules, by: Keeper, id: CreatureId, out: &mut Vec<
     let Some(c) = w.creatures.get(id) else { return };
     let (tick, traveller) = (w.tick, c.traveller(rules));
     // The floor may have been closed under it while it fell.
-    let open = |t: &Tile| price(&w.map[*t], traveller).is_some();
+    let open = |t: &Tile| price(&w.map[*t], traveller, w.map.mates_of(traveller.keeper)).is_some();
     let here = c.tile();
     let foot = if open(&here) { here } else { w.map.around(here).find(open).or_else(|| w.core(by)).unwrap_or(here) };
     let at = if foot == here { c.walk.at } else { foot.middle() };
-    let (plan, task) = (plan_for(w, c, foot), task_for(w, by, foot));
+    // On a friend's floor a creature, unless it is possessed or beaten or a captive, joins that friend.
+    // A friend with a full house takes no more lodgers: the creature stays with the one who dropped it.
+    let owner = w.map[foot].owner;
+    let room = w.lodgers(rules, owner) < usize::from(rules.base.most_creatures) || rules.kind(c.kind).worker;
+    let gift = owner != by && w.company.friends(by, owner) && room && c.captive.is_none() && c.body.health > 0 && c.driver != Driver::Player;
+    let keeper = if gift { owner } else { by };
+    let (plan, task) = (plan_for(w, c, foot), task_for(w, keeper, foot));
     let home = c.home(rules);
     let Some(c) = w.creatures.get_mut(id) else { return };
     (c.walk.at, c.walk.was, c.walk.last) = (at, at, at);
     out.push(Event::Dropped(by, id, at));
     forget(c, tick);
+    if gift {
+        give_to(c, rules, owner, tick);
+    }
     if c.body.health <= 0 {
         c.give(Driver::Down);
         c.does(Act::Lie, tick);
@@ -245,6 +264,18 @@ fn land(w: &mut World, rules: &Rules, by: Keeper, id: CreatureId, out: &mut Vec<
     }
     w.asks.afflict.push(Afflict { whom: id, status: Status::Stun, ticks: DAZED, power: 0, by: None });
     w.asks.mood.push((id, Mood::Dropped));
+}
+
+/// A creature given to a friend starts afresh for him: no job, bed, mood or fight of the old keeper stays.
+fn give_to(c: &mut Creature, rules: &Rules, friend: Keeper, tick: u32) {
+    c.keeper = friend;
+    c.work = Work::default();
+    c.life = Life { mood: 500, xp: c.life.xp, ..Life::default() };
+    c.fight = Fight::default();
+    c.raid = Raider::default();
+    let home = c.home(rules);
+    c.give(home);
+    c.does(Act::Stand, tick);
 }
 
 /// What the room it falls into asks of a creature.
@@ -272,14 +303,17 @@ fn task_for(w: &World, by: Keeper, at: Tile) -> Option<Task> {
         return Some(if gold { Task::Mine(t) } else { Task::Dig(t) });
     }
     let near = |p: Pos| p.dist2(at.middle()) <= i64::from(ONE * 3 / 2).pow(2);
+    // A friend's gold on his floor and his beaten creatures are his: a worker of another keeper leaves them be.
+    let theirs = |owner: Keeper| owner != by && w.company.friends(by, owner);
+    let floor_owner = |p: Pos| w.map.at(i32::from(p.tile().x), i32::from(p.tile().y)).map_or(NOBODY, |t| w.map[t].owner);
     let thing = w.things.iter().filter(|(_, t)| !t.gone && near(t.at)).find_map(|(id, t)| match t.kind {
-        ThingKind::Gold(_) => Some(Task::Haul(id)),
+        ThingKind::Gold(_) if !theirs(floor_owner(t.at)) => Some(Task::Haul(id)),
         ThingKind::Blueprint { left: 0, .. } if t.owner == by => Some(Task::Install(id)),
         _ => None,
     });
     let down = || {
         let mut all = w.creatures.iter();
-        all.find(|(_, c)| c.driver == Driver::Down && !c.gone && near(c.walk.at)).map(|(id, _)| Task::Drag(id))
+        all.find(|(_, c)| c.driver == Driver::Down && !c.gone && near(c.walk.at) && !theirs(c.keeper)).map(|(id, _)| Task::Drag(id))
     };
     let bare = || {
         let mut tiles = std::iter::once(at).chain(w.map.sides(at));

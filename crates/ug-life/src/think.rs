@@ -144,7 +144,7 @@ fn off_duty(w: &mut World, rules: &Rules, book: &mut Book, id: CreatureId, dice:
     if off(life) {
         return errands.iter().any(|e| e.0 == life.plan && e.1);
     }
-    let foe = |(other, _): (CreatureId, Pos)| w.creatures.get(other).is_some_and(|o| c.keeper.hates(o.keeper));
+    let foe = |(other, _): (CreatureId, Pos)| w.creatures.get(other).is_some_and(|o| w.foes(c.keeper, o.keeper));
     let stands = life.plan == Plan::Rally && life.there && life.plan_since + DUTY < tick;
     if !stands || !errands.iter().any(|e| e.1) || w.crowd.near(c.walk.at, 8 * ONE).any(foe) {
         return false;

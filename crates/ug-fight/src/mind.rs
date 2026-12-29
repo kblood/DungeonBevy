@@ -65,7 +65,7 @@ fn look(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mut Vec
     if (c.driver == Driver::Raid || rallies)
         && let Going::Door(t) = c.walk.state
         && let Some((door, owner)) = door_at(w, t)
-        && me.keeper.hates(owner)
+        && w.foes(me.keeper, owner)
     {
         return engage(w, me, Foe::Thing(door));
     }
@@ -94,7 +94,9 @@ fn look(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mut Vec
 /// The strange door a friend close by is breaking: those behind him lend a hand.
 fn helps(w: &World, field: &Field, me: &Fighter, c: &Creature) -> Option<Foe> {
     let shuns = c.fight.shuns.filter(|s| s.1 > w.tick).map(|s| s.0);
-    let door = |id: ThingId| w.things.get(id).is_some_and(|t| !t.gone && matches!(t.kind, ThingKind::Door { .. }) && me.keeper.hates(t.owner));
+    let door = |id: ThingId| {
+        w.things.get(id).is_some_and(|t| !t.gone && matches!(t.kind, ThingKind::Door { .. }) && w.foes(me.keeper, t.owner))
+    };
     let foes = field.friends(w, me, 3 * ONE).filter_map(|f| f.foe).filter(|f| Some(*f) != shuns);
     foes.into_iter().find(|f| matches!(f, Foe::Thing(id) if door(*id)))
 }
@@ -193,7 +195,7 @@ fn act(w: &mut World, rules: &Rules, field: &Field, me: &Fighter, out: &mut Vec<
         match door_at(w, t) {
             // It is on that door already, but went for a hurt friend behind it: first the door.
             Some((door, _)) if c.fight.foe == Some(Foe::Thing(door)) => shut_out = true,
-            Some((door, owner)) if me.keeper.hates(owner) => return set_foe(w, me.id, Foe::Thing(door)),
+            Some((door, owner)) if w.foes(me.keeper, owner) => return set_foe(w, me.id, Foe::Thing(door)),
             _ => {
                 if let Some(c) = w.creatures.get_mut(me.id) {
                     c.fight.shuns = c.fight.foe.map(|f| (f, tick + secs(6)));

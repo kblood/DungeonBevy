@@ -3,14 +3,31 @@
 //! `--smoke [--level <key>] [--seconds <n>] [--every <n>] [--size <w>x<h>] [--out <dir>]` plays without a window or sound and writes
 //! pictures and `smoke.json`; with `--times` it draws tiny pictures nobody sees and says what each system costs; `--rounds <n>` begins,
 //! saves, loads and leaves so many games and looks whether anything is left behind.
+//! `--host [port] [--land <key>] [--people <n>] [--computers <n>] [--seed <n>]` opens a shared game, `--join <address>` goes to one, both
+//! with `--name <name>` (default "Keeper"). With `--smoke` a shared game runs in real time and ends after `--seconds` of the game.
 
 use bevy::{app::ScheduleRunnerPlugin, prelude::*, window::ExitCondition, window::WindowResolution, winit::WinitPlugin};
 use dungeon_bevy::{TITLE, add_game, engine, find_assets, play, rounds};
 use std::{path::PathBuf, process::ExitCode, time::Duration};
-use ug_view::{Folder, Screen, StartGame};
+use ug_view::{Folder, Gather, Screen, StartGame};
 
 #[cfg(windows)]
 mod face;
+
+/// What the flags ask for, sent once the menu has had frames to listen.
+#[derive(Resource)]
+struct Opening(Option<Gather>);
+/// Frames before the message goes out.
+const OPEN_AT: u32 = 60;
+
+fn open(mut opening: ResMut<Opening>, mut frames: Local<u32>, mut to: MessageWriter<Gather>) {
+    *frames += 1;
+    if *frames == OPEN_AT
+        && let Some(gather) = opening.0.take()
+    {
+        to.write(gather);
+    }
+}
 
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -29,9 +46,25 @@ fn main() -> ExitCode {
         .and_then(|(w, h)| Some(UVec2::new(w.parse().ok()?, h.parse().ok()?)))
         .unwrap_or(if smoke { UVec2::new(1920, 1080) } else { UVec2::new(1600, 900) });
     let start = StartGame { level: value("--level").cloned().unwrap_or_else(|| "meadow".into()), seed: number("--seed", 1.0) as u64 };
+    let name = value("--name").cloned().unwrap_or_else(|| "Keeper".into());
+    let opening = if let Some(address) = value("--join") {
+        Some(Gather::Join { address: address.clone(), name, ready: true })
+    } else if args.iter().any(|a| a == "--host") {
+        Some(Gather::Host {
+            port: value("--host").and_then(|v| v.parse().ok()).unwrap_or(ug_view::net::PORT),
+            land: value("--land").cloned().unwrap_or_else(|| "duel".into()),
+            seed: number("--seed", 1.0) as u64,
+            name,
+            computers: number("--computers", 0.0) as u8,
+            begin: Some(number("--people", 2.0) as u8),
+        })
+    } else {
+        None
+    };
 
     let mut app = App::new();
-    app.insert_resource(Screen { size, automatic: smoke, image: None });
+    app.insert_resource(Screen { size, automatic: smoke, image: None }).insert_resource(Opening(opening));
+    app.add_systems(Update, open);
     if smoke {
         app.add_plugins((
             engine(&assets)

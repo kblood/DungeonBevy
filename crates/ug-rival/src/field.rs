@@ -12,14 +12,15 @@ pub struct Field {
 }
 
 /// What a tile costs, in tenths of a dug tile, and whether one gets on from there. Unseen ground is taken for earth.
-fn price(cell: &Cell, me: Keeper) -> Option<(u32, bool)> {
+fn price(cell: &Cell, me: Keeper, mates: Keepers) -> Option<(u32, bool)> {
     let marked = if cell.marked.has(me) { 2 } else { 0 };
     if !cell.seen.has(me) {
         return Some((14 - marked, true));
     }
     let on = |n: u32| Some((n, true));
     match cell.ground {
-        _ if cell.latch != Latch::None && cell.owner != me => on(60),
+        // A friend's shut door is walked through; his locked one is as shut as a foe's.
+        _ if cell.latch != Latch::None && cell.owner != me && !(cell.latch == Latch::Shut && mates.has(cell.owner)) => on(60),
         Ground::Path | Ground::Land | Ground::Bridge => on(2),
         Ground::Water => on(5),
         Ground::Earth => on(10 - marked),
@@ -35,6 +36,7 @@ fn price(cell: &Cell, me: Keeper) -> Option<(u32, bool)> {
 impl Field {
     pub fn new(w: &World, me: Keeper, start: Tile, bad: &[(Tile, u32)]) -> Field {
         let map = &w.map;
+        let mates = map.mates_of(me);
         let mut f = Field { cost: vec![NEVER; map.cells.len()], from: vec![0; map.cells.len()] };
         let first = map.nr(start);
         f.cost[first] = 0;
@@ -49,7 +51,7 @@ impl Field {
                 if t.x == 0 || t.y == 0 || t.x + 1 == map.w || t.y + 1 == map.h {
                     continue;
                 }
-                let Some((more, on)) = price(&map[t], me) else { continue };
+                let Some((more, on)) = price(&map[t], me, mates) else { continue };
                 let (i, sum) = (map.nr(t), sum + more);
                 if sum < f.cost[i] && !(map.cells[i].ground.diggable() && bad.iter().any(|b| b.0 == t)) {
                     (f.cost[i], f.from[i]) = (sum, nr);

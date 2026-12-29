@@ -80,7 +80,7 @@ impl View {
             }
         }
         near = u32::MAX;
-        for (_, thing) in w.things.iter().filter(|(_, t)| matches!(t.kind, ThingKind::Core { .. }) && t.owner.hates(self.me)) {
+        for (_, thing) in w.things.iter().filter(|(_, t)| matches!(t.kind, ThingKind::Core { .. }) && w.foes(t.owner, self.me)) {
             let at = thing.at.tile();
             let far = self.field.to(&w.map, at).unwrap_or(u32::MAX - 1);
             if sees(at) && far < near {
@@ -104,7 +104,7 @@ impl View {
                 continue;
             }
             let at = c.tile();
-            if !c.keeper.hates(self.me) || !w.map[at].seen.has(self.me) || c.body.has(Status::Unseen) {
+            if !w.foes(c.keeper, self.me) || !w.map[at].seen.has(self.me) || c.body.has(Status::Unseen) {
                 continue;
             }
             let strong = strength(rules, c);

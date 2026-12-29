@@ -11,7 +11,7 @@ use bevy::{
     light::NotShadowCaster,
     prelude::*,
 };
-use ug_contract::{Ground as Soil, NOBODY, RoomKind, Rumour, Tile};
+use ug_contract::{Ground as Soil, NOBODY, Order, RoomKind, Rumour, Tile};
 use ug_shape::Shape;
 use ug_view::{Game, Glow, Rig, TILE, TownView};
 
@@ -49,10 +49,44 @@ pub struct Drawn {
     root: Option<Entity>,
     row: i32,
 }
+/// The mark of mine that is ordered on this tile and not yet carried out, the newest order first. It shows at once.
+fn ordered_mark(game: &Game, t: Tile) -> Option<bool> {
+    game.ordered().rev().find_map(|order| match order {
+        // The world skips a mark it would refuse, so the one before it counts: this is the same test.
+        Order::Mark { from, to, on }
+            if (from.x.min(to.x)..=from.x.max(to.x)).contains(&t.x)
+                && (from.y.min(to.y)..=from.y.max(to.y)).contains(&t.y)
+                && (!*on || markable(game, t)) =>
+        {
+            Some(*on)
+        }
+        _ => None,
+    })
+}
+
+/// Whether the world takes a dig mark of mine here. The same test as `ug_land::markable`, which this crate cannot name.
+fn markable(game: &Game, t: Tile) -> bool {
+    let map = game.map();
+    let cell = &map[t];
+    if !cell.seen.has(game.me) {
+        return t.x > 0 && t.y > 0 && t.x + 1 < map.w && t.y + 1 < map.h;
+    }
+    cell.ground.diggable() && (cell.ground != Soil::Wall || cell.owner == game.me)
+}
+
+/// What the tile looks like now: the world, and the dig marks that are ordered but not yet carried out.
+fn look_now(game: &Game, t: Tile) -> Spot {
+    let mut spot = Spot::of(&game.sim, t, game.me);
+    if let Some(on) = ordered_mark(game, t) {
+        spot.marked = on;
+    }
+    spot
+}
+
 impl Drawn {
     fn note(&mut self, game: &Game, t: Tile) {
         let nr = i32::from(t.y) * self.w + i32::from(t.x);
-        let new = Spot::of(&game.sim, t, game.me);
+        let new = look_now(game, t);
         let Some(spot) = self.spots.get_mut(nr as usize) else { return };
         if *spot == new {
             return;
@@ -97,13 +131,30 @@ pub fn draw(
             w,
             h,
             wide,
-            spots: map.tiles().map(|t| Spot::of(&game.sim, t, game.me)).collect(),
+            spots: map.tiles().map(|t| look_now(&game, t)).collect(),
             chunks: (0..wide * high).map(chunk).collect(),
             root: Some(root),
             row: 0,
         };
         budget = usize::MAX;
     } else {
+        // Dig marks of mine show as soon as they are ordered: every tile of each ordered rectangle is looked at again.
+        let rects: Vec<(Tile, Tile)> = game
+            .ordered()
+            .filter_map(|order| match order {
+                Order::Mark { from, to, .. } => Some((*from, *to)),
+                _ => None,
+            })
+            .collect();
+        for (from, to) in rects {
+            for y in from.y.min(to.y)..=from.y.max(to.y) {
+                for x in from.x.min(to.x)..=from.x.max(to.x) {
+                    if let Some(t) = map.at(i32::from(x), i32::from(y)) {
+                        drawn.note(&game, t);
+                    }
+                }
+            }
+        }
         for event in &game.events {
             if let ug_contract::Event::Tile(t) = event {
                 drawn.note(&game, *t);
