@@ -31,7 +31,7 @@ for all: **Hold** (fed and kept), **Wither** (no food: after 90 s it falls to bo
 **Persuade** (led to the Parlour, joins as itself). A captive nobody guards breaks out in time and runs home with its map. The computer keeper
 has the same cells, orders and rules.
 
-After that: named creatures with stories, campaign, more keepers, alliances, multiplayer, editor, more rooms, own voice lines.
+After that: named creatures with stories, campaign, more keepers, alliances, multiplayer (plan: [MULTIPLAYER.md](MULTIPLAYER.md)), editor, more rooms, own voice lines.
 
 ## Architecture
 ```
