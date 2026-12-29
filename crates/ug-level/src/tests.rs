@@ -271,3 +271,145 @@ fn alone_the_company_is_not_in_the_save() {
     assert!(!saved(&start("neighbours", 1, &rules)));
     assert!(saved(&duel(1, [0, 1])));
 }
+
+// ---- the land of four ----------------------------------------------------------------------------------------------------------
+
+fn four(seed: u64, goal: u16) -> World {
+    let chairs = (0..4).map(|k| Chair { keeper: Keeper(k), side: k, computer: None }).collect();
+    let setup = Setup { land: "corners".into(), seed, difficulty: Difficulty::Normal, raids: true, goal, chairs };
+    start_company(&setup, &ug_rules::rules())
+}
+
+#[test]
+fn the_land_of_four_is_the_same_quarter_turned() {
+    let quarter = |k: Keeper| if k < HEROES { Keeper((k.0 + 1) % 4) } else { k };
+    let turn = |t: Tile| Tile::new(crate::corners::SIDE - 1 - t.y, t.x);
+    for seed in 0..3 {
+        let w = four(seed, 0);
+        for t in w.map.tiles() {
+            let (a, b) = (&w.map[t], &w.map[turn(t)]);
+            let same = (a.ground, a.hard, a.left, a.latch, quarter(a.owner)) == (b.ground, b.hard, b.left, b.latch, b.owner);
+            assert!(same, "{seed}: {t:?}");
+            assert_eq!(w.room_at(t).map(|r| r.1.kind), w.room_at(turn(t)).map(|r| r.1.kind), "{seed}: {t:?}");
+        }
+        let things: Vec<(String, Tile, Keeper)> = w.things.iter().map(|(_, t)| (format!("{:?}", t.kind), t.at.tile(), t.owner)).collect();
+        for (kind, at, owner) in &things {
+            assert!(things.contains(&(kind.clone(), turn(*at), quarter(*owner))), "{seed}: {kind} at {at:?}");
+        }
+        let beings: Vec<(KindId, u8, Tile, Keeper)> = w.creatures.iter().map(|(_, c)| (c.kind, c.level, c.tile(), c.keeper)).collect();
+        for (kind, level, at, keeper) in &beings {
+            assert!(beings.contains(&(*kind, *level, turn(*at), quarter(*keeper))), "{seed}: {kind:?} at {at:?}");
+        }
+    }
+}
+
+#[test]
+fn everybody_gets_as_many_and_as_strong_waves_for_two_three_and_four() {
+    for (standing, seed) in (2..=4u8).flat_map(|n| (1..=4).map(move |s| (n, s))) {
+        let mut w = four(seed, 0);
+        for k in standing..4 {
+            w.keeper(Keeper(k)).plays = false;
+        }
+        let (mut count, mut sum) = ([0u32; 4], [0u32; 4]);
+        for wave in 1..=12u16 {
+            let k = usize::from(crate::fall::whom(&w, wave).unwrap_or_default().0);
+            count[k] += 1;
+            sum[k] += u32::from(wave);
+        }
+        let (got, rest) = (&count[..usize::from(standing)], &count[usize::from(standing)..]);
+        assert!(got.iter().all(|c| *c == 12 / u32::from(standing)) && rest.iter().all(|c| *c == 0), "{standing}: {count:?}");
+        let used = &sum[..usize::from(standing)];
+        assert!(used.iter().max().unwrap() - used.iter().min().unwrap() <= 1, "{standing}: {sum:?}");
+    }
+}
+
+#[test]
+fn a_side_wins_once_its_goal_of_beaten_waves_is_reached() {
+    let rules = ug_rules::rules();
+    let mut w = start_company(
+        &Setup {
+            land: "duel".into(),
+            seed: 1,
+            difficulty: Difficulty::Normal,
+            raids: true,
+            goal: 2,
+            chairs: [ME, YOU].map(|keeper| Chair { keeper, side: 0, computer: None }).to_vec(),
+        },
+        &rules,
+    );
+    assert_eq!(w.company.goal, 2);
+    w.story.waves.push(WaveNote { came: 0, beaten: true, ..WaveNote::default() });
+    assert!(!tick(&mut w, &rules).contains(&Event::Over { winner: ME }));
+    // A wave that is still up does not count yet.
+    w.story.waves.push(WaveNote { came: 0, ..WaveNote::default() });
+    assert!(!tick(&mut w, &rules).contains(&Event::Over { winner: ME }));
+    w.story.waves.last_mut().unwrap().beaten = true;
+    assert!(tick(&mut w, &rules).contains(&Event::Over { winner: ME }));
+    assert!(w.won(ME) && w.won(YOU));
+}
+
+#[test]
+fn a_side_that_has_lost_one_still_wins_under_its_lowest_number() {
+    let rules = ug_rules::rules();
+    let chairs = (0..4).map(|k| Chair { keeper: Keeper(k), side: 0, computer: None }).collect();
+    let setup = Setup { land: "corners".into(), seed: 3, difficulty: Difficulty::Normal, raids: true, goal: 1, chairs };
+    let mut w = start_company(&setup, &rules);
+    w.send(ME, Order::GiveUp);
+    tick(&mut w, &rules);
+    assert!(!w.state(ME).plays && w.over.is_none());
+    w.story.waves.push(WaveNote { came: 0, beaten: true, ..WaveNote::default() });
+    assert!(tick(&mut w, &rules).contains(&Event::Over { winner: ME }));
+    assert!(w.won(Keeper(2)));
+}
+
+#[test]
+fn a_fallen_ones_creatures_wake_for_whoever_finds_them_and_his_orders_do_nothing() {
+    let rules = ug_rules::rules();
+    let mut w = four(2, 0);
+    let spot = crate::corners::ember(1);
+    let id = w.add_creature(&rules, Arrive { kind: rules.find("gloop").unwrap(), level: 2, keeper: Keeper(1), at: spot });
+    w.send(Keeper(1), Order::GiveUp);
+    tick(&mut w, &rules);
+    assert!(!w.state(Keeper(1)).plays);
+    assert_eq!(w.creatures.get(id).unwrap().keeper, NOBODY);
+    assert!(!w.creatures.iter().any(|(_, c)| c.keeper == Keeper(1)));
+    w.send(Keeper(1), Order::Flag { at: Some(spot) });
+    tick(&mut w, &rules);
+    assert!(w.state(Keeper(1)).magic.flag.is_none() && w.queue.iter().all(|c| c.by != Keeper(1)));
+    w.send(Keeper(1), Order::Drop { at: spot, all: true });
+    w.send(Keeper(1), Order::Build { room: RoomKind::Gate, from: spot, to: spot });
+    tick(&mut w, &rules);
+    assert!(w.queue.iter().all(|c| c.by != Keeper(1)));
+    w.add_creature(&rules, Arrive { kind: rules.worker(), level: 1, keeper: ME, at: spot });
+    let mut came = false;
+    for _ in 0..60 {
+        came |= tick(&mut w, &rules).contains(&Event::Came(id, ME));
+    }
+    assert!(came && w.creatures.get(id).unwrap().keeper == ME);
+}
+
+#[test]
+fn the_prisoners_of_a_fallen_one_go_free_and_his_own_stay_where_they_sit() {
+    let rules = ug_rules::rules();
+    let mut w = four(2, 0);
+    let mut add = |keeper: Keeper, of: Keeper| {
+        let id = w.add_creature(&rules, Arrive { kind: rules.find("gloop").unwrap(), level: 2, keeper, at: crate::corners::ember(usize::from(of.0)) });
+        let c = w.creatures.get_mut(id).unwrap();
+        c.captive = Some(Captive { of, fate: Fate::Hold, since: 0, done: 0, ticks: 0, nerve: 0 });
+        c.give(Driver::Captive);
+        id
+    };
+    let (guest, own) = (add(Keeper(2), Keeper(1)), add(Keeper(1), Keeper(3)));
+    let sleeper = w.add_creature(&rules, Arrive { kind: rules.find("gloop").unwrap(), level: 2, keeper: Keeper(1), at: crate::corners::ember(1) });
+    let foe = w.add_creature(&rules, Arrive { kind: rules.find("levyman").unwrap(), level: 2, keeper: HEROES, at: crate::corners::ember(1) });
+    w.creatures.get_mut(foe).unwrap().fight.foe = Some(Foe::Creature(sleeper));
+    w.creatures.get_mut(sleeper).unwrap().fight.foe = Some(Foe::Creature(foe));
+    w.send(Keeper(1), Order::GiveUp);
+    tick(&mut w, &rules);
+    let c = w.creatures.get(guest).unwrap();
+    assert!(c.captive.is_none() && c.keeper == Keeper(2) && c.driver == Driver::Life);
+    let c = w.creatures.get(own).unwrap();
+    assert!(c.captive.is_some_and(|p| p.of == Keeper(3)) && c.keeper == HEROES);
+    assert_eq!(w.creatures.get(sleeper).unwrap().keeper, NOBODY);
+    assert!([foe, sleeper].iter().all(|id| w.creatures.get(*id).unwrap().fight.foe.is_none()), "nobody fights a sleeper");
+}

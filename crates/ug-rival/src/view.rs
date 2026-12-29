@@ -80,7 +80,7 @@ impl View {
             }
         }
         near = u32::MAX;
-        for (_, thing) in w.things.iter().filter(|(_, t)| matches!(t.kind, ThingKind::Core { .. }) && w.foes(t.owner, self.me)) {
+        for (_, thing) in w.things.iter().filter(|(_, t)| !t.gone && matches!(t.kind, ThingKind::Core { .. }) && w.foes(t.owner, self.me)) {
             let at = thing.at.tile();
             let far = self.field.to(&w.map, at).unwrap_or(u32::MAX - 1);
             if sees(at) && far < near {

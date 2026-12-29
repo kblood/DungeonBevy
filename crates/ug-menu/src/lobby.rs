@@ -9,6 +9,10 @@ use ug_view::{
 
 /// Skill of a computer that a host seats.
 pub const COMPUTER: u16 = 500;
+/// The skills a chair goes through, one click at a time: easy, fair, hard; then open again.
+pub const SKILLS: [u16; 3] = [200, 500, 800];
+/// The waves to hold out through, one click at a time, for a game together against the town.
+pub const GOALS: [u16; 4] = [4, 8, 12, 16];
 
 /// The table as the pages show it; `address` is the one that is knocked at. Empty when there is no table.
 pub fn view(game: &Game, address: &str) -> Lobby {
@@ -34,15 +38,21 @@ pub fn view(game: &Game, address: &str) -> Lobby {
     lobby.seed = room.seed;
     lobby.difficulty = room.difficulty;
     lobby.raids = room.raids;
+    lobby.goal = room.goal;
     lobby.paused = room.paused.and_then(|s| match &room.seats.get(usize::from(s))?.who {
         Who::Person { name, .. } => Some(name.clone()),
         _ => None,
     });
     lobby.seats = room.seats.iter().enumerate().map(|(i, s)| row(i, s, me)).collect();
     lobby.ready = lobby.seats.get(usize::from(me.unwrap_or(u8::MAX))).is_some_and(|r| r.ready);
+    lobby.resumed = room.saved;
+    lobby.stranded = room.stranded;
     let all_here = room.seats.iter().all(|s| !matches!(s.who, Who::Person { ready: false, .. } | Who::Person { here: false, .. }));
     lobby.again = lobby.host && all_here;
-    lobby.can_begin = lobby.again && sides(room) >= 2;
+    // Two sides, or one side together against the town: the same rule as the table's. A saved game goes on as it is.
+    let together = room.raids && room.goal > 0 && sides(room) >= 1;
+    lobby.together = together && sides(room) == 1;
+    lobby.can_begin = lobby.again && !room.stranded && (sides(room) >= 2 || together || room.saved);
     lobby
 }
 

@@ -359,12 +359,16 @@ impl Player {
         }
     }
 
-    /// To the neighbour's Ember when it is clearly the stronger one: the flag goes ahead of its people, a few tiles at a time.
+    /// To the nearest neighbour's Ember when it is clearly stronger than that one: the flag goes ahead of its people,
+    /// a few tiles at a time.
     fn attack(&mut self, w: &World, rules: &Rules, core: Tile, out: &mut Vec<Order>) -> Option<Tile> {
-        let goal = (0..HEROES.0).map(Keeper).filter(|k| w.foes(self.me, *k)).find_map(|k| w.core(k))?;
+        // Only a neighbour who still plays has a dungeon to march on. Of two as near, the next one round: no number is everybody's foe.
+        let foes = (0..HEROES.0).map(Keeper).filter(|k| w.foes(self.me, *k) && w.state(*k).plays);
+        let round = |k: Keeper| (k.0 + HEROES.0 - self.me.0) % HEROES.0;
+        let (goal, foe) = foes.filter_map(|k| Some((w.core(k)?, k))).min_by_key(|(at, k)| (at.far(core), round(*k)))?;
         let (start, tenths) = self.habits.war;
         let force = |mine: bool| {
-            let side = |c: &Creature| if mine { c.keeper == self.me } else { c.keeper < HEROES && w.foes(self.me, c.keeper) };
+            let side = |c: &Creature| c.keeper == if mine { self.me } else { foe };
             let strong = |c: &Creature| rules.strength(c.kind, c.level) * c.body.share() as u32 / 100;
             w.creatures.iter().filter(|(_, c)| c.about() && side(c)).map(|(_, c)| strong(c)).sum::<u32>()
         };

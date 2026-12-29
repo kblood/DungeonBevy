@@ -106,7 +106,8 @@ pub fn soul() -> Ink {
 }
 /// The cloth of a side: the colours of `ug-terrain`'s banners.
 pub fn livery(owner: u8) -> Ink {
-    ink([0x22BFAE, 0xD94436, 0x9A5FE0, 0xB9CC3A, 0x5B8FF0, 0x8A8078][usize::from(owner.min(5))])
+    let colours = ug_contract::COLOURS;
+    ink(colours[usize::from(owner).min(colours.len() - 1)])
 }
 pub fn cloth(nr: u32) -> Ink {
     ink([0xC4473A, 0x3F7FA8, 0xD98A2E, 0x6E9A48, 0x8E5AA8, 0x2F9C8C][nr as usize % 6])

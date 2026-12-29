@@ -18,6 +18,7 @@ use book::{Act, Book, Field, Lobby, Name, Page, Report, SeatKind, SeatRow, Slot}
 use std::path::Path;
 use ug_canvas::Sheet;
 use ug_contract::Difficulty;
+use ug_view::SavedChair;
 
 /// A seat as the table shows it; the names are made up.
 fn seat(keeper: u8, side: u8, kind: SeatKind, name: &str, ready: bool, mine: bool) -> SeatRow {
@@ -51,13 +52,42 @@ fn table(host: bool, mine: u8, status: &'static str, playing: bool) -> Lobby {
     }
 }
 
+/// The same table with every chair on the side given: teams, or one side together against the town.
+fn sided(mut lobby: Lobby, sides: [u8; 4]) -> Lobby {
+    for (row, side) in lobby.seats.iter_mut().zip(sides) {
+        row.side = side;
+    }
+    lobby
+}
+
+/// A chair of a saved game: a person's name, a computer's skill, or open.
+fn chair(name: Option<&str>, side: u8, computer: Option<u16>) -> SavedChair {
+    SavedChair { name: name.map(Into::into), side, computer }
+}
+
 fn main() {
     let folder = std::env::args().nth(1).unwrap_or_else(|| "test-results/pages".into());
     std::fs::create_dir_all(&folder).expect("a folder to write to");
     let (rules, _) = ug_rules::load(Path::new("assets"));
     let levels: Vec<(String, bool)> = ug_level::levels().iter().map(|l| (l.key.to_owned(), l.rival)).collect();
-    let slot = |nr, level: &str, seconds, wave, age| Slot { nr, level: level.into(), seconds, wave, age, table: false };
-    let slots = vec![slot(9, "meadow", 1475, 5, 3), slot(0, "neighbours", 4210, 11, 200), slot(2, "arena", 61, 0, 9000)];
+    let slot = |nr, level: &str, seconds, wave, age| Slot {
+        nr,
+        level: level.into(),
+        seconds,
+        wave,
+        age,
+        table: false,
+        chairs: Vec::new(),
+        over: false,
+    };
+    // A shared game saved at a table: who sat where, and the game is not over.
+    let saved_table = Slot {
+        table: true,
+        chairs: vec![chair(Some("Mole"), 0, None), chair(Some("Vesper"), 1, None), chair(None, 1, Some(500)), chair(None, 0, None)],
+        ..slot(4, "duel", 1210, 0, 12)
+    };
+    let mut slots = vec![slot(9, "meadow", 1475, 5, 3), slot(0, "neighbours", 4210, 11, 200), slot(2, "arena", 61, 0, 9000)];
+    slots.insert(0, saved_table);
     let rows = |won: bool| {
         let n = if won { 1 } else { 3 };
         vec![
@@ -104,6 +134,10 @@ fn main() {
         ("table-guest-da", Page::Table, true, 640, 360),
         ("table-knock-en", Page::Table, false, 640, 360),
         ("table-fetch-small", Page::Table, true, 480, 270),
+        ("table-teams-en", Page::Table, false, 640, 360),
+        ("table-together-en", Page::Table, true, 640, 360),
+        ("table-resumed-da", Page::Table, true, 640, 360),
+        ("table-wide", Page::Table, false, 960, 400),
         ("players-en", Page::Players, false, 640, 360),
         ("pause-shared-host-en", Page::Pause, false, 640, 360),
         ("result-shared-host-en", Page::Result, false, 640, 360),
@@ -136,6 +170,13 @@ fn main() {
             "table-guest-da" => table(false, 1, "", false),
             "table-knock-en" => Lobby { on: true, knocking: true, address: "192.0.2.7:47810".into(), status: "knocking", ..Lobby::default() },
             "table-fetch-small" => Lobby { status: "net.fetching", ..table(false, 1, "", false) },
+            "table-teams-en" => sided(table(true, 0, "", false), [0, 0, 1, 1]),
+            "table-together-en" => {
+                let lobby = sided(table(true, 0, "", false), [0, 0, 0, 0]);
+                Lobby { together: true, goal: 8, can_begin: true, ..lobby }
+            }
+            "table-resumed-da" => Lobby { resumed: true, ..table(true, 0, "", false) },
+            "table-wide" => sided(table(true, 1, "", false), [0, 1, 1, 0]),
             "players-en" => table(false, 1, "", true),
             "pause-shared-host-en" | "result-shared-host-en" => Lobby { again: true, ..table(true, 0, "", true) },
             "result-shared-guest-da" => table(false, 1, "", true),
@@ -143,12 +184,19 @@ fn main() {
         };
         if name.starts_with("table") || name.starts_with("players") || name.contains("shared") {
             b.from = Page::Others;
+            // The land as the table draws it: its Embers in the colours of the chairs.
+            let setup = ug_level::Setup {
+                land: "duel".into(),
+                seed: b.seed,
+                difficulty: Difficulty::Normal,
+                raids: true,
+                goal: 0,
+                chairs: vec![ug_level::Chair { keeper: ug_contract::Keeper(0), side: 0, computer: None }, ug_level::Chair { keeper: ug_contract::Keeper(1), side: 1, computer: None }],
+            };
+            b.table_sketch = sketch::Sketch::of(&ug_level::start_company(&setup, &rules));
         }
         if name == "table-host-en" {
             b.typing = Some(Field::Seed);
-        }
-        if name == "pause-shared-host-en" {
-            b.keeps = true;
         }
         let (mut sheet, mut logo) = (Sheet::<Act>::default(), logo::Logo::default());
         pages::draw(&mut sheet, &mut logo, &b, w, h);

@@ -39,6 +39,8 @@ pub(crate) enum Do {
     Pick(CreatureId),
     Eyes(CreatureId),
     Scold(CreatureId),
+    /// The list of the others at a shared table.
+    Fold,
     Close,
 }
 
@@ -217,6 +219,10 @@ fn carry_out(act: Do, desk: &mut Desk, reach: &mut Reach) {
         Do::Rule(fate) => game.order(Order::CellRule { fate }),
         Do::Page => desk.page += 1,
         Do::Map => desk.scrolls = true,
+        Do::Fold => {
+            desk.folded = !desk.folded;
+            desk.stale = true;
+        }
         Do::TownMap => {
             reach.town.0 = !reach.town.0;
             ring = if reach.town.0 { Ring::Open } else { Ring::Close };

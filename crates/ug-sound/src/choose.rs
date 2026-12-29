@@ -6,7 +6,8 @@ use crate::{
     voices::{armoured, bony, throat_of},
 };
 use ug_contract::{
-    Act, AttackKind, CreatureId, Element, Event, Foe, Keeper, KindId, News, Pos, Rules, Slot, Source, SpellKind, ThingKind, TrapKind, World,
+    Act, AttackKind, CreatureId, Element, Event, Foe, HEROES, Keeper, KindId, News, Pos, Rules, Slot, Source, SpellKind, ThingKind, Tile,
+    TrapKind, World,
 };
 
 #[derive(Clone, Copy, Debug)]
@@ -23,6 +24,8 @@ pub struct Ear<'a> {
     pub rules: &'a Rules,
     pub me: Keeper,
     pub dice: &'a mut Chance,
+    /// Where each keeper's Ember stood: a fallen one is gone from the world, but it was there a tick before.
+    pub cores: [Option<Tile>; HEROES.0 as usize],
     pub out: Vec<Play>,
 }
 impl Ear<'_> {
@@ -177,7 +180,16 @@ impl Ear<'_> {
                     self.play(Cue::Heart, Some(t.middle()), 1.0, 1.3);
                 }
             }
-            Event::CoreLost(_) => self.play(Cue::Blast, None, 0.8, 0.8),
+            // Loud for my own Ember, one in sight, or any in a game alone; another's, out of sight, is far away and soft.
+            Event::CoreLost(k) => {
+                let at = self.world.core(k).or_else(|| self.cores.get(usize::from(k.0)).copied().flatten());
+                let seen = at.is_some_and(|t| self.world.map[t].seen.has(me));
+                if self.world.company.alone() || k == me || seen {
+                    self.play(Cue::Blast, None, 0.8, 0.8);
+                } else if let Some(t) = at {
+                    self.play(Cue::Blast, Some(t.middle()), 0.25, 0.8);
+                }
+            }
             Event::Payday(k, ..) if k == me => self.play(Cue::Payday, None, 0.5, 1.0),
             Event::GoldBanked(k, _, t) if k == me => self.here(Cue::Coins, t.middle(), 0.45),
             Event::Learned(k, _) if k == me => self.play(Cue::Learned, None, 0.5, 1.0),

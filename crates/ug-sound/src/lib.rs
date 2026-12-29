@@ -26,7 +26,7 @@ use std::{
     collections::{BTreeSet, HashMap},
     sync::{Mutex, mpsc},
 };
-use ug_contract::{Driver, Event, Fate, Latch, RoomKind, ThingId, ThingKind};
+use ug_contract::{Driver, Event, Fate, HEROES, Keeper, Latch, RoomKind, ThingId, ThingKind, Tile};
 use ug_view::{Eye, Game, Mode, Options, Rig, Ring, Screen, Show, place};
 
 /// A sound of the film: heard everywhere, loudness from 0 to 1.
@@ -128,6 +128,8 @@ struct Mind {
     next_murmur: f64,
     next_giggle: f64,
     next_drip: f64,
+    /// Where each keeper's Ember stood, as far as the ear last saw it.
+    cores: [Option<Tile>; HEROES.0 as usize],
 }
 impl Default for Mind {
     fn default() -> Self {
@@ -142,6 +144,7 @@ impl Default for Mind {
             next_murmur: 3.0,
             next_giggle: 0.0,
             next_drip: 5.0,
+            cores: [None; HEROES.0 as usize],
         }
     }
 }
@@ -179,9 +182,10 @@ fn listen(
     if mind.round != game.round {
         mind.round = game.round;
         mind.open.clear();
+        mind.cores = [None; HEROES.0 as usize];
     }
     let mut dice = mind.dice.clone();
-    let mut ear = Ear { world: &game.sim, rules: &game.rules, me: game.me, dice: &mut dice, out: Vec::new() };
+    let mut ear = Ear { world: &game.sim, rules: &game.rules, me: game.me, dice: &mut dice, cores: mind.cores, out: Vec::new() };
     for ring in rings.read() {
         let (cue, loud) = match ring {
             Ring::Click => (Cue::Click, 0.5),
@@ -212,6 +216,12 @@ fn listen(
     }
     let Ear { out: plays, .. } = ear;
     mind.dice = dice;
+    // A fallen Ember is gone from the world at once: the ear keeps where it stood.
+    for k in (0..HEROES.0).map(Keeper) {
+        if let Some(t) = game.sim.core(k) {
+            mind.cores[usize::from(k.0)] = Some(t);
+        }
+    }
     let rest = (-time.delta_secs() / 4.0).exp();
     mind.tired.values_mut().for_each(|t| *t *= rest);
     if options.sound == 0 || plays.is_empty() {

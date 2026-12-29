@@ -43,16 +43,19 @@ pub fn of_element(e: Element) -> Ink {
         Element::Physical | Element::None => 0xFFE9C0,
     })
 }
-/// The colours of the rings of `ug-figures`.
+/// The colours of the rings of `ug-figures`: those of `ug_contract::COLOURS`, a little brighter (as in `ug-figures`).
 pub fn of_keeper(k: ug_contract::Keeper) -> Ink {
-    ink(match k.0 {
-        0 => 0x2FE0CC,
-        1 => 0xF0523F,
-        2 => 0xB377F5,
-        3 => 0xCBE04A,
-        4 => 0xFF7A3C,
-        _ => 0x8A8078,
-    })
+    let colours = ug_contract::COLOURS;
+    match k.0 {
+        0..=3 => ink(lit(colours[usize::from(k.0)])),
+        4 => ink(0xFF7A3C),
+        _ => ink(colours[colours.len() - 1]),
+    }
+}
+/// A colour of the table a seventh brighter in each channel.
+fn lit(c: u32) -> u32 {
+    let one = |shift: u32| (((c >> shift) & 255) as f32 * 1.15).min(255.0) as u32;
+    (one(16) << 16) | (one(8) << 8) | one(0)
 }
 
 /// Bright bits that fly off, mostly along `way`, and fall.

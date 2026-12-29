@@ -13,6 +13,7 @@ mod clicks;
 mod desk;
 mod log;
 mod make;
+mod players;
 mod panes;
 
 use bevy::prelude::*;

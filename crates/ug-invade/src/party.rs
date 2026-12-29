@@ -181,6 +181,21 @@ pub fn scattered(w: &World, rules: &Rules, p: &Party) -> bool {
     p.members.iter().filter_map(|id| able(w, *id)).any(astray)
 }
 
+/// The middle of a keeper's core while it stands: a fallen one's core is gone, though [`World::core`] still names it.
+pub fn core_of(w: &World, k: Keeper) -> Option<Tile> {
+    let thing = w.things.get(w.state(k).core?)?;
+    (!thing.gone).then(|| thing.at.tile())
+}
+
+/// Whom they go for when the one they came for has fallen, or nobody sent them. Alone it is the first that stands; where several
+/// play it is the one whose core is nearest to the leader, and of two as near the next one round: no chair is worse than another.
+fn another(w: &World, p: &Party) -> Option<Keeper> {
+    let mut stand = (0..4).map(Keeper).filter(|k| w.state(*k).plays).filter_map(|k| Some((k, core_of(w, k)?)));
+    let lead = p.leader.and_then(|id| w.creatures.get(id)).map(Creature::tile).filter(|_| !w.company.alone());
+    let Some(at) = lead else { return stand.next().map(|(k, _)| k) };
+    stand.min_by_key(|(k, core)| (at.far(*core), (k.0 + 8 - p.against.0) % 4)).map(|(k, _)| k)
+}
+
 /// Where to now: to the core on the way they believe in, else to what they have not seen and what lies towards it, else they dig.
 fn plan(w: &mut World, rules: &Rules, p: &mut Party, out: &mut Vec<Event>) {
     p.think_at = w.tick + secs(2);
@@ -188,11 +203,10 @@ fn plan(w: &mut World, rules: &Rules, p: &mut Party, out: &mut Vec<Event>) {
         // A level has told them where to go.
         return;
     }
-    if w.core(p.against).is_none() {
-        let other = (0..4).map(Keeper).find(|k| w.state(*k).plays && w.core(*k).is_some());
-        p.against = other.unwrap_or_default();
+    if core_of(w, p.against).is_none() {
+        p.against = another(w, p).unwrap_or(NOBODY);
     }
-    let target = if p.against == NOBODY { None } else { w.core(p.against) };
+    let target = core_of(w, p.against);
     let (Some(core), Some(lead)) = (target, p.leader.and_then(|id| w.creatures.get(id))) else {
         p.failed = p.failed.saturating_add(1);
         p.aim = None;

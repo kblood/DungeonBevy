@@ -6,6 +6,7 @@ use bevy::{
     render::render_resource::TextureFormat,
 };
 use serde::{Deserialize, Serialize};
+use std::path::PathBuf;
 use ug_contract::{CreatureId, Device, RoomKind, SpellKind, ThingId, Tile};
 
 /// The order of a frame, in `Update`. Every system of a lane is in one of these.
@@ -30,6 +31,16 @@ pub enum Show {
 #[derive(Resource, Clone, Copy, Debug, Default)]
 pub struct Program(pub &'static str);
 
+/// A chair of a saved shared game: who sat there and on which side. The save's line keeps it; without one the world tells.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavedChair {
+    /// Set for a person, by name.
+    pub name: Option<String>,
+    pub side: u8,
+    /// Set for a computer, with its skill.
+    pub computer: Option<u16>,
+}
+
 /// Opens a game for others or goes to one, as the buttons of the menu do; the program's flags `--host` and `--join` send it too.
 /// `ug-menu` hears it.
 #[derive(Message, Clone, Debug)]
@@ -44,6 +55,12 @@ pub enum Gather {
         computers: u8,
         /// Begins by itself when so many persons, the host among them, sit there and are ready.
         begin: Option<u8>,
+        /// The side of each chair, from the first; chairs without one stand on their own.
+        sides: Vec<u8>,
+        /// All on one side against the town: so many waves to hold out through. 0 for none.
+        goal: u16,
+        /// A saved shared game that goes on: its file, and the chairs as its save tells them (none: as the world does).
+        load: Option<(PathBuf, Vec<SavedChair>)>,
     },
     Join {
         address: String,

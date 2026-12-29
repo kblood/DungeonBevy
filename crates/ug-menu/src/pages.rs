@@ -286,7 +286,7 @@ fn saves(s: &mut Paper, b: &Book, write: bool) {
     if b.from == Page::Pause {
         dim(&mut s.canvas);
     }
-    let list: &[u8] = if write { &[1, 2, 3] } else { &[0, 9, 1, 2, 3] };
+    let list: &[u8] = if write { &[1, 2, 3] } else { &[0, 9, 8, 1, 2, 3] };
     let a = board(s, 380, 73 + 29 * list.len() as i32, &word(l, if write { "save" } else { "load" }));
     for (i, nr) in list.iter().enumerate() {
         let slot = b.slot(*nr);
@@ -310,7 +310,7 @@ fn saves(s: &mut Paper, b: &Book, write: bool) {
             skin::put(c, row.x + 5, row.y + 3, if slot.is_some() { "room.Vault" } else { "ui.lock" });
         }
         let name = match *nr {
-            0 | 9 => word(l, &format!("slot.{nr}")),
+            0 | 8 | 9 => word(l, &format!("slot.{nr}")),
             _ => format!("{} {nr}", word(l, "slot")),
         };
         let quiet = skin::shade(skin::SAND, -60);

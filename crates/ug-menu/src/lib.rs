@@ -36,8 +36,8 @@ use sketch::Sketch;
 use ug_canvas::Sheet;
 use ug_contract::{Difficulty, Driver, HEROES, HZ, Order};
 use ug_view::{
-    Film, Folder, Game, Gather, LoadGame, Mode, Mouse, Notice, Options, PlayFilm, Pointer, Program, QuitToTitle, Ring, SaveGame, Screen,
-    Show, StartGame, net,
+    Film, Folder, Game, Gather, LoadGame, Mode, Mouse, Notice, Options, PlayFilm, Pointer, Program, QuitToTitle, Ring, SaveGame, SavedChair,
+    Screen, Show, StartGame, c::Rules, c::World, net,
 };
 
 pub struct MenuPlugin;
@@ -74,6 +74,8 @@ impl Plugin for MenuPlugin {
             mode: None,
             mouse: None,
             sketched: None,
+            table_sketched: None,
+            leaving: None,
         })
         .add_systems(Startup, picture)
         .add_systems(Update, (gather, follow, push).chain().in_set(Show::Panels))
@@ -109,6 +111,10 @@ struct Menu {
     mouse: Option<Vec2>,
     /// The land that is on the sketch.
     sketched: Option<(usize, u64)>,
+    /// The land of the table that is on its sketch: key and number.
+    table_sketched: Option<(String, u64)>,
+    /// The line of a shared game that its host has just left, written as the game left.
+    leaving: Option<files::Line>,
 }
 #[derive(Component)]
 struct Paper;
@@ -208,6 +214,7 @@ fn why_key(why: net::Why) -> &'static str {
         net::Why::Silent => "net.why.silent",
         net::Why::Address => "net.why.address",
         net::Why::Out => "net.why.out",
+        net::Why::Save => "net.why.save",
     }
 }
 
@@ -260,13 +267,9 @@ fn follow(
         if game.guest() {
             continue;
         }
-        let line = files::Line {
-            level: game.level.clone(),
-            seconds: game.sim.tick / HZ,
-            wave: game.sim.town.wave.saturating_sub(1),
-            table: game.shared(),
-        };
-        files::note(&folder, *nr, line);
+        // A game that its host has just left is written as it was when it left, with its table.
+        let left = if *nr == files::LEFT || *nr == files::TABLE { menu.leaving.take() } else { None };
+        files::note(&folder, *nr, left.unwrap_or_else(|| line_of(&game)));
         look = true;
     }
     for Notice(key) in notices.read() {
@@ -299,6 +302,17 @@ fn follow(
     if menu.book.lobby != lobby {
         menu.book.lobby = lobby;
         menu.stale = true;
+    }
+    // The land of the table is drawn once for each land and number, with every Ember in its chair's colour.
+    if menu.book.page == Page::Table
+        && let Some(room) = game.room()
+    {
+        let key = (room.land.clone(), room.seed);
+        if menu.table_sketched.as_ref() != Some(&key) {
+            menu.book.table_sketch = Sketch::of(&table_world(room, &game.rules));
+            menu.table_sketched = Some(key);
+            menu.stale = true;
+        }
     }
 
     if menu.mode != Some(now) {
@@ -395,6 +409,7 @@ struct Wishes<'w> {
     film: MessageWriter<'w, PlayFilm>,
     gather: MessageWriter<'w, Gather>,
     real: Res<'w, Time<Real>>,
+    folder: Res<'w, Folder>,
 }
 
 /// Mouse and keys while a page is open; the world gets neither.
@@ -531,19 +546,124 @@ fn ask_join(wishes: &mut Wishes, name: String, address: String) {
     wishes.gather.write(Gather::Join { address, name, ready: false });
 }
 
-/// The host's chair: an open one becomes the computer's, and the computer's open again. Nothing for a person or a guest.
+/// The host's chair, one click at a time: open, the computer easy, fair, hard, then open again. A person is moved by their own cross.
 fn chair(game: &Game, seat: u8) -> Option<net::Wish> {
     if !game.table.as_ref()?.hosts() {
         return None;
     }
     let room = game.room()?;
     let s = room.seats.get(usize::from(seat))?;
-    // A person is sent away, and the chair is open again; the contract does that for any seat but the host's own.
     let who = match &s.who {
-        net::Who::Open => net::Who::Computer(lobby::COMPUTER),
-        net::Who::Computer(_) | net::Who::Person { .. } => net::Who::Open,
+        net::Who::Open => net::Who::Computer(lobby::SKILLS[0]),
+        net::Who::Computer(skill) => match lobby::SKILLS.iter().position(|k| k == skill) {
+            Some(at) if at + 1 < lobby::SKILLS.len() => net::Who::Computer(lobby::SKILLS[at + 1]),
+            _ => net::Who::Open,
+        },
+        net::Who::Person { .. } => return None,
     };
     Some(net::Wish::Chair { seat, who, side: s.side })
+}
+
+/// The host's cross at a person's chair: the person is sent away and the chair is open again.
+fn away_of(game: &Game, seat: u8) -> Option<net::Wish> {
+    if !game.table.as_ref()?.hosts() {
+        return None;
+    }
+    let s = game.room()?.seats.get(usize::from(seat))?;
+    match &s.who {
+        net::Who::Person { .. } => Some(net::Wish::Chair { seat, who: net::Who::Open, side: s.side }),
+        _ => None,
+    }
+}
+
+/// The next side of a chair: one's own chair is a wish of its own; the host may change any chair, with whoever sits there.
+fn side_of(game: &Game, seat: u8) -> Option<net::Wish> {
+    let table = game.table.as_ref()?;
+    let room = game.room()?;
+    let s = room.seats.get(usize::from(seat))?;
+    let sides = room.seats.len().max(1) as u16;
+    let side = ((u16::from(s.side) + 1) % sides) as u8;
+    if table.seat() == Some(seat) {
+        return Some(net::Wish::Side(side));
+    }
+    table.hosts().then(|| net::Wish::Chair { seat, who: s.who.clone(), side })
+}
+
+/// The next land of the table that has a chair for everybody sitting at it, round again at the end.
+fn land_of(game: &Game) -> Option<net::Wish> {
+    if !game.table.as_ref()?.hosts() {
+        return None;
+    }
+    let room = game.room()?;
+    let lands = ug_level::lands();
+    let at = lands.iter().position(|l| l.key == room.land)?;
+    let next = (1..lands.len())
+        .map(|step| &lands[(at + step) % lands.len()])
+        .find(|l| room.seats.iter().skip(usize::from(l.keepers)).all(|s| !matches!(s.who, net::Who::Person { .. })))?;
+    Some(net::Wish::Setting {
+        land: next.key.into(),
+        seed: room.seed,
+        difficulty: room.difficulty,
+        raids: room.raids,
+        goal: room.goal,
+    })
+}
+
+/// The next goal of a game together against the town: 4, 8, 12, 16 waves, and 4 again after 16.
+fn goal_of(game: &Game) -> Option<net::Wish> {
+    if !game.table.as_ref()?.hosts() {
+        return None;
+    }
+    let room = game.room()?;
+    let goal = match lobby::GOALS.iter().position(|g| *g == room.goal) {
+        Some(at) => lobby::GOALS[(at + 1) % lobby::GOALS.len()],
+        None => lobby::GOALS[0],
+    };
+    Some(net::Wish::Setting {
+        land: room.land.clone(),
+        seed: room.seed,
+        difficulty: room.difficulty,
+        raids: room.raids,
+        goal,
+    })
+}
+
+/// What the save list keeps of the game as it is: its level, time, wave and, at a table, who sat where.
+fn line_of(game: &Game) -> files::Line {
+    files::Line {
+        level: game.level.clone(),
+        seconds: game.sim.tick / HZ,
+        wave: game.sim.town.wave.saturating_sub(1),
+        table: game.shared(),
+        chairs: game.room().map_or_else(Vec::new, |room| room.seats.iter().map(saved_chair).collect()),
+        over: game.sim.over.is_some(),
+    }
+}
+fn saved_chair(seat: &net::Seat) -> SavedChair {
+    let (name, computer) = match &seat.who {
+        net::Who::Open => (None, None),
+        net::Who::Computer(skill) => (None, Some(*skill)),
+        net::Who::Person { name, .. } => (Some(name.clone()), None),
+    };
+    SavedChair { name, side: seat.side, computer }
+}
+
+/// The land of a table with every chair filled, for its sketch: each Ember there is in the colour of its chair.
+fn table_world(room: &net::Room, rules: &Rules) -> World {
+    let chairs = room
+        .seats
+        .iter()
+        .map(|s| ug_level::Chair { keeper: s.keeper, side: s.side, computer: None })
+        .collect();
+    let setup = ug_level::Setup {
+        land: room.land.clone(),
+        seed: room.seed,
+        difficulty: room.difficulty,
+        raids: room.raids,
+        goal: room.goal,
+        chairs,
+    };
+    ug_level::start_company(&setup, rules)
 }
 
 fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mode: &mut Mode, options: &mut ResMut<Options>) {
@@ -606,7 +726,47 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
                 name: book.who(),
                 computers: 0,
                 begin: None,
+                sides: Vec::new(),
+                goal: ug_level::GOAL,
+                load: None,
             });
+        }
+        // A saved shared game goes on: its chairs as the save has them, the host in one of the persons' chairs.
+        Act::GoOn(nr) => match (book.slot(nr).cloned(), wishes.folder.slot(nr)) {
+            (Some(slot), Some(file)) => {
+                wishes.gather.write(Gather::Host {
+                    port: net::PORT,
+                    land: String::new(),
+                    seed: book.seed,
+                    name: book.who(),
+                    computers: 0,
+                    begin: None,
+                    sides: Vec::new(),
+                    goal: ug_level::GOAL,
+                    load: Some((file, slot.chairs)),
+                });
+            }
+            _ => ring = Ring::Refused,
+        },
+        Act::Land => {
+            if let Some(wish) = land_of(game) {
+                gather::wish(game, wish);
+            }
+        }
+        Act::Goal => {
+            if let Some(wish) = goal_of(game) {
+                gather::wish(game, wish);
+            }
+        }
+        Act::Side(seat) => {
+            if let Some(wish) = side_of(game, seat) {
+                gather::wish(game, wish);
+            }
+        }
+        Act::Away(seat) => {
+            if let Some(wish) = away_of(game, seat) {
+                gather::wish(game, wish);
+            }
         }
         Act::Join => {
             let address = book.address.trim().to_owned();
@@ -703,9 +863,13 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
         }
         Act::Leave => {
             ring = Ring::Close;
-            // A shared game keeps no save: its others would have nobody to drive them when it is taken up alone.
-            if book.keeps && game.sim.over.is_none() && !game.shared() {
-                wishes.save.write(SaveGame(files::LEFT));
+            // A shared game that its host plays is saved as it stands, with its chairs, to go on with later. Nobody else saves.
+            let hosting = game.shared() && !game.guest() && game.room().is_some_and(|r| r.playing);
+            // A host's shared game has its own place, so that a solo game left before is not written over.
+            if book.keeps && game.sim.over.is_none() && (!game.shared() || hosting) {
+                menu.leaving = Some(line_of(game));
+                let place = if game.shared() { files::TABLE } else { files::LEFT };
+                wishes.save.write(SaveGame(place));
             }
             if game.shared() {
                 game.leave(wishes.real.elapsed());

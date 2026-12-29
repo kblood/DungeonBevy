@@ -171,7 +171,7 @@ fn lead(w: &mut World, rules: &Rules, p: &mut Party, id: CreatureId, out: &mut V
     }
     let slow = party::scattered(w, rules, p);
     p.waits = if slow { p.waits.saturating_add(1) } else { 0 };
-    let core = w.core(p.against);
+    let core = party::core_of(w, p.against);
     let Some(c) = w.creatures.get_mut(id) else { return };
     if slow && p.waits < PATIENCE {
         stand(c, Act::Guard, tick);
@@ -218,7 +218,7 @@ fn lead(w: &mut World, rules: &Rules, p: &mut Party, id: CreatureId, out: &mut V
 
 /// The last steps to the core each takes alone, and strikes it even if the fight has not taken him over.
 fn at_core(w: &mut World, rules: &Rules, p: &Party, id: CreatureId, out: &mut Vec<Event>) -> bool {
-    let (Some(core), Some(c)) = (w.core(p.against), w.creatures.get_mut(id)) else { return false };
+    let (Some(core), Some(c)) = (party::core_of(w, p.against), w.creatures.get_mut(id)) else { return false };
     if p.aim != Some(core) || p.dig.is_some() || !near(c.tile(), core, 3) || c.walk.state == Going::NoWay {
         return false;
     }

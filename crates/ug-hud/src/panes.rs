@@ -1,6 +1,7 @@
 //! Each board has a canvas, an image and a sprite of its own. Where they lie, and when they are painted.
 
 use crate::clicks::Do;
+use crate::players::Players;
 use bevy::{
     asset::RenderAssetUsages,
     image::ImageSampler,
@@ -21,10 +22,12 @@ pub(crate) enum Board {
     Card,
     Note,
     Guide,
+    /// The others at a shared table; alone there is none.
+    Players,
     Banner,
     Tip,
 }
-pub(crate) const BOARDS: [Board; 11] = [
+pub(crate) const BOARDS: [Board; 12] = [
     Board::Top,
     Board::Tasks,
     Board::News,
@@ -34,6 +37,7 @@ pub(crate) const BOARDS: [Board; 11] = [
     Board::Card,
     Board::Note,
     Board::Guide,
+    Board::Players,
     Board::Banner,
     Board::Tip,
 ];
@@ -55,6 +59,7 @@ pub(crate) enum Model {
     Card(Box<Card<Do>>),
     Note(Note<Do>),
     Guide(Guide),
+    Players(Players),
     Banner(Banner),
     Tip(Bubble),
 }
@@ -70,6 +75,7 @@ impl Model {
             Model::Card(m) => m.draw(s),
             Model::Note(m) => m.draw(s),
             Model::Guide(m) => m.draw(s),
+            Model::Players(m) => m.draw(s),
             Model::Banner(m) => m.draw(s),
             Model::Tip(m) => m.draw(s),
         }
@@ -158,6 +164,7 @@ impl Panes {
         let (top, tasks, plot, bar, town, card) =
             (size(Board::Top), size(Board::Tasks), size(Board::Plot), size(Board::Bar), size(Board::Town), size(Board::Card));
         let (note, guide, banner, tip) = (size(Board::Note), size(Board::Guide), size(Board::Banner), size(Board::Tip));
+        let players = size(Board::Players);
         let town_x = ((w - town.0) / 2).max(top.0 + 6).min(w - town.0 - 2);
         let card_x = w - card.0 - 2;
         let below = 2 + top.1.max(town.1) + 4;
@@ -177,6 +184,12 @@ impl Panes {
                 Board::Card => IVec2::new(card_x, card_y),
                 Board::Note => IVec2::new(note_x.max(2), below),
                 Board::Guide => IVec2::new(2 + plot.0 + 2, h - bar.1 - guide.1 - 5),
+                // Bottom right, and above the toolbar where the two would meet on a small screen.
+                Board::Players => {
+                    let meet = bar.0 > 0 && 2 + plot.0 + 2 + bar.0 > w - players.0 - 2;
+                    let y = if meet { h - bar.1 - players.1 - 6 } else { h - players.1 - 2 };
+                    IVec2::new(w - players.0 - 2, y.max(2))
+                }
                 Board::Banner => IVec2::new((w - banner.0) / 2, (h / 4 + 14).max(below + note.1 + 4)),
                 Board::Tip => {
                     let m = mouse.unwrap_or(IVec2::new(w / 2, h / 2));

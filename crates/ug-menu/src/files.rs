@@ -6,11 +6,13 @@ use std::{
     collections::BTreeMap,
     path::{Path, PathBuf},
 };
-use ug_view::{Folder, Options};
+use ug_view::{Folder, Options, SavedChair};
 
-/// Written when somebody leaves a game; the other numbers are the quick save and three places.
+/// Written when somebody leaves a game alone; the other numbers are the quick save and three places.
 pub const LEFT: u8 = 9;
-const SLOTS: [u8; 5] = [0, 1, 2, 3, LEFT];
+/// Written when the host of a shared game leaves it: the table, to go on with later.
+pub const TABLE: u8 = 8;
+const SLOTS: [u8; 6] = [0, 1, 2, 3, TABLE, LEFT];
 
 /// A save is large; what the menu shows of it stands beside it.
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -21,6 +23,12 @@ pub struct Line {
     /// Written at a table; older saves have none.
     #[serde(default)]
     pub table: bool,
+    /// Who sat where at a table; older saves have none.
+    #[serde(default)]
+    pub chairs: Vec<SavedChair>,
+    /// The game was over.
+    #[serde(default)]
+    pub over: bool,
 }
 
 /// The name and the last addresses that worked, in `shared.json`.
@@ -113,7 +121,17 @@ pub fn slots(folder: &Folder) -> Vec<Slot> {
             let written = std::fs::metadata(folder.slot(nr)?).ok()?.modified().ok()?;
             let age = written.elapsed().map_or(0, |d| d.as_secs());
             let line = lines.get(&nr).cloned().unwrap_or_default();
-            Some((age, Slot { nr, level: line.level, seconds: line.seconds, wave: line.wave, age: age / 60, table: line.table }))
+            let slot = Slot {
+                nr,
+                level: line.level,
+                seconds: line.seconds,
+                wave: line.wave,
+                age: age / 60,
+                table: line.table,
+                chairs: line.chairs,
+                over: line.over,
+            };
+            Some((age, slot))
         })
         .collect();
     found.sort_by_key(|f| f.0);

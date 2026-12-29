@@ -134,8 +134,8 @@ pub(crate) struct Host {
     pub prints: VecDeque<(u32, u64, bool)>,
     /// Since when the game is over, at which tick, and the print of that.
     pub ending: Option<(Duration, u32, u64)>,
-    /// A world to go on with, until the first frame hands it over.
-    saved: Option<World>,
+    /// A world to go on with, once the table begins.
+    pub saved: Option<World>,
     last: Option<Duration>,
     pub clock: u64,
     pinged: Duration,
@@ -150,8 +150,10 @@ impl Host {
         let person = |s: &Seat| matches!(s.who, Who::Person { .. });
         let present = |s: &Seat| matches!(s.who, Who::Person { here: true, .. });
         let seat = room.seats.iter().position(present).or_else(|| room.seats.iter().position(person)).unwrap_or(0);
-        room.playing = world.is_some();
+        // A saved game waits at the table until it is begun: its chairs are as they were, and the persons are away.
+        room.playing = false;
         room.paused = None;
+        room.went_on = None;
         room.waits_for = None;
         for (i, s) in room.seats.iter_mut().enumerate() {
             if let Who::Person { here, ready, ping, .. } = &mut s.who {
@@ -196,9 +198,6 @@ impl Host {
         let dt = self.last.map_or(Duration::ZERO, |l| now.saturating_sub(l).min(LONGEST));
         self.last = Some(now.max(self.last.unwrap_or_default()));
         self.rules.get_or_insert_with(|| prints::of_rules(rules));
-        if let Some(saved) = self.saved.take() {
-            self.go_on(now, saved, world, rules, see, &mut frame);
-        }
         let news = self.link.pump(now);
         if self.ended {
             return frame;
@@ -223,34 +222,9 @@ impl Host {
         frame
     }
 
-    /// The first frame of a saved game.
-    fn go_on(
-        &mut self,
-        now: Duration,
-        saved: World,
-        world: &mut World,
-        rules: &Rules,
-        see: &mut dyn FnMut(&World, Option<&[Event]>),
-        frame: &mut Frame,
-    ) {
-        *world = saved;
-        frame.fresh = true;
-        self.game = 1;
-        for (i, s) in self.room.seats.iter().enumerate() {
-            let k = usize::from(s.keeper.0);
-            self.held[i].machine = world.keepers.get(k).is_some_and(|k| k.computer.is_some());
-            if matches!(s.who, Who::Person { here: false, .. }) {
-                self.held[i].away = Some(now);
-            }
-        }
-        // To the end of a turn, so that turns and ticks fit again.
-        while !world.tick.is_multiple_of(TURN) && world.over.is_none() {
-            prints::run_tick(world, rules, see, &mut frame.events);
-        }
-    }
-
     /// Sends the room to all who have a seat, when it is another one.
     pub(crate) fn tell_room(&mut self) {
+        self.sync_saved();
         if self.room == self.told {
             return;
         }

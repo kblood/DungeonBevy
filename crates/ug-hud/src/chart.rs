@@ -7,11 +7,10 @@ use ug_contract::{Driver, Ground, HEROES, Keeper, NOBODY, RoomKind, Rumour, Tile
 use ug_view::{Game, tile_at};
 
 const DARK: Ink = [20, 16, 24, 255];
-/// Of the keepers, as their banners.
-const OWNERS: [Ink; 4] = [[240, 160, 48, 255], [79, 168, 224, 255], [108, 195, 90, 255], [199, 106, 216, 255]];
-
+/// Of the keepers, as their banners: the table's colours, nobody's grey for those beyond it.
 fn owner(k: Keeper) -> Ink {
-    OWNERS.get(usize::from(k.0)).copied().unwrap_or([200, 196, 210, 255])
+    let c = ug_contract::COLOURS.get(usize::from(k.0)).copied().unwrap_or(ug_contract::COLOURS[ug_contract::OWNERS - 1]);
+    [(c >> 16) as u8, (c >> 8) as u8, c as u8, 255]
 }
 /// Rooms differ a little, so that one finds them.
 fn room(kind: RoomKind) -> Ink {

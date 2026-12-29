@@ -177,3 +177,19 @@ fn a_wrong_map_leads_them_astray() {
     assert!(lost.y < 7, "he believed in the short way: {lost:?}");
     assert!(far >= 9, "and then he looks for another one");
 }
+
+#[test]
+fn a_fallen_keepers_core_is_no_target() {
+    let rules = ug_rules::rules();
+    let chairs = (0..4).map(|k| ug_level::Chair { keeper: Keeper(k), side: k, computer: None }).collect();
+    let setup = ug_level::Setup { land: "corners".into(), seed: 2, difficulty: Difficulty::Normal, raids: true, goal: 0, chairs };
+    let mut w = ug_level::start_company(&setup, &rules);
+    assert!(party::core_of(&w, Keeper(1)).is_some());
+    w.send(Keeper(1), Order::GiveUp);
+    let mut out = Vec::new();
+    w.begin();
+    ug_level::step(&mut w, &rules, &mut out);
+    w.end();
+    assert!(!w.state(Keeper(1)).plays);
+    assert!(party::core_of(&w, Keeper(1)).is_none() && party::core_of(&w, Keeper(0)).is_some());
+}

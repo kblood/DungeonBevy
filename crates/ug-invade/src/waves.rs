@@ -148,7 +148,9 @@ fn set_out(w: &mut World, rules: &Rules, entrance: Tile, out: &mut Vec<Event>) {
     w.town.needs_digger = false;
     w.town.parties.push(Party { wave, against, since: w.tick, ..Party::default() });
     w.town.wave = wave.saturating_add(1);
-    let between = if w.town.between > 0 { w.town.between } else { rules.base.waves };
+    // Every dungeon that stands meets the waves as often as in the duel: with two standing the waits are as they are.
+    let base = if w.town.between > 0 { w.town.between } else { rules.base.waves };
+    let between = if w.company.alone() { base } else { base * 2 / targets.len().max(1) as u32 };
     w.town.next_wave = w.tick + between.max(secs(30));
 }
 
@@ -168,7 +170,7 @@ pub fn adopt(w: &mut World, rules: &Rules) {
         .collect();
     for id in strays {
         let at_the_door = w.town.entrance.zip(w.creatures.get(id)).is_some_and(|(e, c)| crate::hero::near(e, c.tile(), 2));
-        let (tick, parties) = (w.tick, &mut w.town.parties);
+        let (tick, alone, parties) = (w.tick, w.company.alone(), &mut w.town.parties);
         let mut open = parties.iter().rposition(|p| p.mood == PartyMood::Gather && (p.wave > 0) == at_the_door);
         if open.is_none() {
             open = parties.iter().rposition(|p| p.mood == PartyMood::Gather);
@@ -177,7 +179,9 @@ pub fn adopt(w: &mut World, rules: &Rules) {
             // Late ones go where a level has sent the first.
             let first = parties.iter().rfind(|p| p.wave == 0 && p.against == NOBODY);
             let aim = first.and_then(|p| p.aim);
-            parties.push(Party { aim, ..Party::default() });
+            // Where several play no chair is the first: they look for the nearest themselves.
+            let against = if alone { Keeper::default() } else { NOBODY };
+            parties.push(Party { aim, against, ..Party::default() });
             parties.len() - 1
         });
         let p = &mut parties[nr];

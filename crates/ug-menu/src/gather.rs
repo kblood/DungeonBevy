@@ -1,11 +1,12 @@
 //! Opening and joining a shared game from the menu, and steering the table as the buttons ask: the message `Gather` becomes a table.
 
 use crate::lobby::{self, COMPUTER};
-use std::time::Duration;
+use std::{path::Path, time::Duration};
 use ug_contract::Difficulty;
 use ug_view::{
-    Game, Gather,
-    net::{self, Phase, Room, Table, Who, Why, Wish},
+    Game, Gather, SavedChair,
+    c::World,
+    net::{self, Phase, Room, Seat, Table, Who, Why, Wish, words::NAME},
 };
 
 /// What the menu has asked for and must still carry out.
@@ -29,15 +30,18 @@ pub fn open(game: &mut Game, wants: &mut Wants, program: &str, now: Duration, as
         game.leave(now);
     }
     match ask {
-        Gather::Host { port, land, seed, name, computers, begin } => {
+        Gather::Host { port, land, seed, name, computers, begin, sides, goal, load } => {
+            // A save is read before the door is opened: an unreadable one opens nothing.
+            let saved = match load {
+                Some((file, chairs)) => Some(saved_table(file, chairs, name)?),
+                None => None,
+            };
             let link = net::udp::open(*port)?;
-            let mut room = Room::new(land, *seed, name);
-            let seats = room.seats.len();
-            // The last seats are the computer's; the host keeps the first.
-            for seat in seats.saturating_sub(usize::from(*computers)).max(1)..seats {
-                room.seats[seat].who = Who::Computer(COMPUTER);
-            }
-            game.table = Some(Table::host(link, program, room, None));
+            let (room, world) = match saved {
+                Some((room, world)) => (room, Some(world)),
+                None => (fresh_room(land, *seed, name, sides, *goal, *computers), None),
+            };
+            game.table = Some(Table::host(link, program, room, world));
             (wants.begin, wants.ready, wants.joined) = (*begin, false, None);
         }
         Gather::Join { address, name, ready } => {
@@ -49,12 +53,70 @@ pub fn open(game: &mut Game, wants: &mut Wants, program: &str, now: Duration, as
     Ok(())
 }
 
+/// The table of a new game: the host in the first chair, the last ones the computer's, sides and goal as they were asked.
+fn fresh_room(land: &str, seed: u64, name: &str, sides: &[u8], goal: u16, computers: u8) -> Room {
+    let mut room = Room::new(land, seed, name);
+    let seats = room.seats.len();
+    // The last seats are the computer's; the host keeps the first.
+    for seat in seats.saturating_sub(usize::from(computers)).max(1)..seats {
+        room.seats[seat].who = Who::Computer(COMPUTER);
+    }
+    for (seat, side) in room.seats.iter_mut().zip(sides) {
+        seat.side = *side;
+    }
+    room.goal = goal;
+    room
+}
+
+/// A saved shared game as a table that waits: its chairs as the save tells them, and the host in one of the persons' chairs.
+fn saved_table(file: &Path, chairs: &[SavedChair], name: &str) -> Result<(Room, World), Why> {
+    let bytes = std::fs::read(file).map_err(|_| Why::Save)?;
+    let world = ug_level::load(&bytes).map_err(|_| Why::Save)?;
+    let mut room = Room::new(&world.story.level, world.seed, name);
+    room.difficulty = world.story.difficulty;
+    room.raids = world.town.entrance.is_some();
+    room.goal = if world.company.goal > 0 { world.company.goal } else { ug_level::GOAL };
+    for (i, seat) in room.seats.iter_mut().enumerate() {
+        let chair = chairs.get(i).cloned().unwrap_or_else(|| world_chair(&world, i));
+        seat.side = chair.side;
+        seat.who = match (chair.name, chair.computer) {
+            (Some(person), _) => Who::Person { name: person.chars().take(NAME).collect(), ready: false, here: false, ping: 0 },
+            (None, Some(skill)) => Who::Computer(skill),
+            (None, None) => Who::Open,
+        };
+    }
+    // The one who opens the game takes the chair of their own name, else the first person's chair.
+    let me: String = name.chars().take(NAME).collect();
+    let person = |s: &Seat| matches!(s.who, Who::Person { .. });
+    let host = room.seats.iter().position(|s| matches!(&s.who, Who::Person { name, .. } if *name == me)).or_else(|| room.seats.iter().position(person));
+    if let Some(seat) = room.seats.get_mut(host.unwrap_or(0)) {
+        seat.who = Who::Person { name: me, ready: true, here: true, ping: 0 };
+    }
+    Ok((room, world))
+}
+
+/// What the world says of chair `i` when the save tells nothing of it: a person's name is not known, so it is a made-up one.
+fn world_chair(world: &World, i: usize) -> SavedChair {
+    let side = world.company.sides.get(i).copied().unwrap_or(i as u8);
+    match world.keepers.get(i) {
+        Some(k) if k.plays => match &k.computer {
+            Some(rival) => SavedChair { name: None, side, computer: Some(rival.skill) },
+            None => SavedChair { name: Some("Keeper".into()), side, computer: None },
+        },
+        _ => SavedChair { name: None, side, computer: None },
+    }
+}
+
 /// Carries out what was asked, as soon as it is possible. Returns the address of a join that has just seated us.
 pub fn steer(game: &mut Game, wants: &mut Wants) -> Option<String> {
     let view = lobby::view(game, "");
     let table = game.table.as_mut()?;
     if table.seat().is_some() && std::mem::take(&mut wants.ready) {
         table.wish(Wish::Ready(true));
+    }
+    // The wish is said again each frame until the game runs: a begin that is not yet possible is not lost.
+    if view.playing {
+        wants.begin = None;
     }
     let persons = view.seats.iter().filter(|s| s.kind == crate::book::SeatKind::Person && s.ready && s.here).count();
     if let Some(n) = wants.begin
@@ -63,7 +125,6 @@ pub fn steer(game: &mut Game, wants: &mut Wants) -> Option<String> {
         && view.can_begin
         && persons >= usize::from(n)
     {
-        wants.begin = None;
         table.wish(Wish::Begin);
     }
     if table.seat().is_some() { wants.joined.take() } else { None }

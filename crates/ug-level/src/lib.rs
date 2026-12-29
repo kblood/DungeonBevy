@@ -8,6 +8,7 @@ mod arena;
 mod bones;
 mod cellar;
 mod company;
+mod corners;
 mod fall;
 mod meadow;
 mod neighbours;

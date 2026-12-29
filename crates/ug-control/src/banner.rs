@@ -1,7 +1,7 @@
 //! The rally flag of each keeper, where he planted it.
 
 use bevy::{light::NotShadowCaster, prelude::*};
-use ug_contract::{Keeper, OWNERS};
+use ug_contract::{COLOURS, Keeper, OWNERS};
 use ug_shape::{Shape, ink, shade};
 use ug_view::{Game, Glow, Mode, Paints, middle};
 
@@ -10,8 +10,6 @@ pub(crate) struct Banner(usize);
 /// The part that moves in the draught.
 #[derive(Component)]
 pub(crate) struct Cloth;
-
-const CLOTH: [u32; 4] = [0xF0A030, 0x4FA8E0, 0x6CC35A, 0xC76AD8];
 
 fn pole() -> Shape {
     let (wood, gold) = (ink(0x7A4E2A), ink(0xF2C14E));
@@ -48,7 +46,8 @@ fn cloth(colour: u32) -> Shape {
 
 pub(crate) fn sew(mut commands: Commands, paints: Res<Paints>, mut meshes: ResMut<Assets<Mesh>>) {
     let pole = meshes.add(ug_view::mesh(pole()));
-    for (nr, colour) in CLOTH.into_iter().enumerate() {
+    // Each of the first four keepers has his banner in his colour.
+    for (nr, colour) in COLOURS.into_iter().take(4).enumerate() {
         let cloth = meshes.add(ug_view::mesh(cloth(colour)));
         let glow = Glow { colour: Color::srgb_u8(0xFF, 0xD0, 0x90), reach: 5.0, power: 0.0, flicker: 0.1 };
         commands

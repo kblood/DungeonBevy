@@ -76,7 +76,7 @@ impl Field {
     pub fn get(&self, id: CreatureId) -> Option<&Fighter> {
         self.rows.binary_search_by_key(&id, |f| f.id).ok().map(|i| &self.rows[i])
     }
-    /// Whether anybody is there whom `k` hates.
+    /// Whether anybody is there whom `k` is against: a foe, never a friend.
     pub fn enemies_of(&self, w: &World, k: Keeper) -> bool {
         (0..OWNERS as u8).map(Keeper).any(|o| w.foes(k, o) && (self.sides.has(o) || w.state(o).core.is_some()))
     }

@@ -4,6 +4,7 @@ use crate::sketch::Sketch;
 use std::collections::BTreeMap;
 use ug_contract::Difficulty;
 use ug_text::Lang;
+use ug_view::SavedChair;
 
 /// Longest name; the same as `ug_net::words::NAME`, so that pages can be drawn without the network.
 pub const NAME: usize = 24;
@@ -103,6 +104,16 @@ pub enum Act {
     Raids,
     /// Everybody back to the table (the host).
     Lobby,
+    /// Goes on with the saved shared game of this slot.
+    GoOn(u8),
+    /// The next land of the table (the host).
+    Land,
+    /// The next side of a chair: one's own, or the host's for any chair.
+    Side(u8),
+    /// Sends the person of this chair away (the host).
+    Away(u8),
+    /// The next goal of a game together against the town (the host).
+    Goal,
 }
 impl Act {
     pub fn by_keys(self) -> bool {
@@ -175,6 +186,10 @@ pub struct Slot {
     pub age: u64,
     /// Written at a table: its others stay persons, so it is not taken up alone.
     pub table: bool,
+    /// Who sat where when it was written, for a table save.
+    pub chairs: Vec<SavedChair>,
+    /// The game was over when it was written: nothing to go on with.
+    pub over: bool,
 }
 
 /// Somebody of the dungeon: id of the kind, seed of the name, level.
@@ -245,8 +260,16 @@ pub struct Lobby {
     pub mine: Option<u8>,
     /// I am ready.
     pub ready: bool,
-    /// The host may begin: everybody here and ready, and two sides with a dungeon.
+    /// The host may begin: everybody here and ready, and two sides with a dungeon, or one side together against the town.
     pub can_begin: bool,
+    /// One side only, with raids and a goal: together against the town.
+    pub together: bool,
+    /// Waves to hold out through, when together; 0 for none.
+    pub goal: u16,
+    /// The table has a saved game waiting: chairs as they were, settings greyed.
+    pub resumed: bool,
+    /// A dungeon of the saved game stands with nobody in its chair: the game cannot begin yet.
+    pub stranded: bool,
     /// The host may begin anew after a game: everybody here and ready.
     pub again: bool,
     /// Key of what the table waits for, for the foot of the page; empty when nothing.
@@ -271,6 +294,8 @@ pub struct Book {
     pub won: BTreeMap<String, u8>,
     pub seed: u64,
     pub sketch: Sketch,
+    /// The land of the table, with its Embers in the colours of the chairs.
+    pub table_sketch: Sketch,
     pub report: Report,
     /// The game under the pause menu.
     pub stand: Slot,

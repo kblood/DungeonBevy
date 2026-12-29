@@ -124,13 +124,17 @@ fn claim(w: &mut World, rules: &Rules, at: Tile, by: Keeper, points: u16, out: &
     }
 }
 
-/// Whether this earth can be made strong by `by`. Not where he wants to dig.
+/// Whether this earth can be made strong by `by`. Not where he or a friend wants to dig: a friend's mark is theirs to carry out.
 pub fn fortifiable(w: &World, by: Keeper, at: Tile) -> bool {
     if w.map.at(i32::from(at.x), i32::from(at.y)).is_none() {
         return false;
     }
     let cell = &w.map[at];
-    by < HEROES && cell.ground == Ground::Earth && !cell.marked.has(by) && w.map.sides(at).any(|t| floor_of(&w.map[t], by))
+    let mates = w.map.mates_of(by);
+    by < HEROES
+        && cell.ground == Ground::Earth
+        && cell.marked.0 & mates.0 == 0
+        && w.map.sides(at).any(|t| floor_of(&w.map[t], by))
 }
 
 fn fortify(w: &mut World, rules: &Rules, at: Tile, by: Keeper, points: u16) {

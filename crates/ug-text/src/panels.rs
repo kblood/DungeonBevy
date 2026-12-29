@@ -331,6 +331,7 @@ pub(crate) const WORDS: Words = &[
     ("net.why.silent", "Nobody answers.", "Ingen svarer."),
     ("net.why.address", "That address or port cannot be used.", "Den adresse eller port kan ikke bruges."),
     ("net.why.out", "The host has sent you away.", "Værten har sendt dig væk."),
+    ("net.why.save", "That saved game cannot be read.", "Det gemte spil kan ikke læses."),
     ("net.save.failed", "Only the host can save a shared game.", "Kun værten kan gemme et fælles spil."),
     ("net.left.result", "Somebody has left the table.", "En har forladt bordet."),
     ("net.again.waits", "Not everybody is at the table and ready.", "Ikke alle er ved bordet og klar."),

@@ -8,6 +8,8 @@ pub struct Brush<'a> {
     pub dice: Dice,
     /// Everything is done a second time at the point opposite the middle: fair for two keepers.
     pub mirror: bool,
+    /// Everything is done three more times, each a quarter turn round the middle of a square map: fair for four keepers.
+    pub turn: bool,
 }
 impl<'a> Brush<'a> {
     pub fn new(seed: u64, w: u8, h: u8, rules: &'a Rules) -> Brush<'a> {
@@ -15,15 +17,17 @@ impl<'a> Brush<'a> {
         for cell in &mut world.map.cells {
             cell.hard = rules.base.earth;
         }
-        Brush { w: world, rules, dice: Dice::at(seed, 0, Stream::Level, 0), mirror: false }
+        Brush { w: world, rules, dice: Dice::at(seed, 0, Stream::Level, 0), mirror: false, turn: false }
     }
-    /// The tile and, with a mirror, its twin. The rock at the edge stays.
+    /// The tile and, with a mirror, its twin, or with a turn its three other quarters. The rock at the edge stays.
     fn spots(&self, x: i32, y: i32) -> impl Iterator<Item = Tile> + use<> {
         let (w, h) = (i32::from(self.w.map.w), i32::from(self.w.map.h));
         let twin = self.mirror.then_some((w - 1 - x, h - 1 - y));
+        let quarters = self.turn.then_some([(w - 1 - y, x), (w - 1 - x, h - 1 - y), (y, h - 1 - x)]).into_iter().flatten();
         [Some((x, y)), twin]
             .into_iter()
             .flatten()
+            .chain(quarters)
             .filter(move |(x, y)| (1..w - 1).contains(x) && (1..h - 1).contains(y))
             .map(|(x, y)| Tile::new(x as u8, y as u8))
     }

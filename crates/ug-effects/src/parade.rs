@@ -5,7 +5,8 @@ use crate::{areas, basics::*, breath, draw, flying, happenings as h, hits, hits:
 use bevy::prelude::*;
 use std::f32::consts::PI;
 use ug_contract::{Act, AttackKind, CreatureId, SpellKind, Status, TrapKind};
-use ug_shape::Shape;
+use ug_shape::{Ink, Shape};
+use ug_view::Game;
 
 /// Page and hundredths of a second after the hit. Pages 0 to 5: the attacks, two creatures a row; 6: spells; 7: all else; 8: the map that a hero takes home.
 #[derive(Resource, Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -51,7 +52,7 @@ fn spot(page: u8, nr: usize) -> Vec3 {
     PLACE + Vec3::new(x * size.x, 0.0, z * size.y)
 }
 
-pub(crate) fn show(parade: Option<Res<Parade>>, mut was: Local<bool>, mut fx: ResMut<Effects>) {
+pub(crate) fn show(parade: Option<Res<Parade>>, game: Res<Game>, mut was: Local<bool>, mut fx: ResMut<Effects>) {
     let now = parade.and_then(|p| p.0);
     if now.is_none() && !*was {
         return;
@@ -67,6 +68,8 @@ pub(crate) fn show(parade: Option<Res<Parade>>, mut was: Local<bool>, mut fx: Re
     }
     let (columns, rows, _) = grid(page);
     let (rich, most) = (p.rich, p.most);
+    // The creatures of the player are the mine ones.
+    let own = of_keeper(game.me);
     (p.rand, p.most, p.now) = (Rand(77), 30_000, 1.0);
     let end = f32::from(moment) / 100.0;
     let mut t = -1.0;
@@ -82,7 +85,7 @@ pub(crate) fn show(parade: Option<Res<Parade>>, mut was: Local<bool>, mut fx: Re
                         spells::cast(p, *kind, at, None, 4.0, 1.7);
                     }
                 }
-                7 => rest(p, i, at, t, &due),
+                7 => rest(p, i, at, t, &due, own),
                 _ => attack(p, looks, usize::from(page) * PER + i, at, t, &due),
             }
         }
@@ -176,8 +179,7 @@ fn pair(l: &Look, at: Vec3) -> (Vec3, Vec3) {
     (at - Vec3::X * 1.5, at + Vec3::X * (far - 1.5))
 }
 
-fn rest(p: &mut Pool, i: usize, at: Vec3, t: f32, due: &impl Fn(f32) -> bool) {
-    let own = of_keeper(ug_contract::Keeper(0));
+fn rest(p: &mut Pool, i: usize, at: Vec3, t: f32, due: &impl Fn(f32) -> bool, own: Ink) {
     let id = CreatureId(0);
     if let Some(kind) = TRAPS.get(i) {
         if due(0.0) {

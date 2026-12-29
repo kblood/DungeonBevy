@@ -1,6 +1,6 @@
 //! Beginning a game of several people. Owner: lane `people`.
 
-use crate::{neighbours, story};
+use crate::{corners, neighbours, story};
 use serde::{Deserialize, Serialize};
 use ug_contract::*;
 
@@ -11,7 +11,7 @@ pub struct Land {
     /// How many dungeons there are; keepers 0 to `keepers` - 1.
     pub keepers: u8,
 }
-const LANDS: [Land; 1] = [Land { key: "duel", keepers: 2 }];
+const LANDS: [Land; 2] = [Land { key: "duel", keepers: 2 }, Land { key: corners::KEY, keepers: 4 }];
 pub fn lands() -> &'static [Land] {
     &LANDS
 }
@@ -48,15 +48,27 @@ pub fn start_company(setup: &Setup, rules: &Rules) -> World {
     let land = LANDS.iter().find(|l| l.key == setup.land).unwrap_or(&LANDS[0]);
     let chairs: Vec<Chair> = (0..land.keepers).filter_map(|k| setup.chairs.iter().find(|c| c.keeper.0 == k).copied()).collect();
     let (time, force, _) = crate::heroes_of(setup.difficulty);
-    let rules = &crate::timed(rules, time);
+    let mut timed = crate::timed(rules, time);
+    // With fewer dungeons the waves come more seldom, so that each one meets as many as in the duel: with all chairs
+    // the first one comes this much sooner.
+    timed.base.first_wave = timed.base.first_wave * 2 / chairs.len().max(1) as u32;
+    let rules = &timed;
 
-    let mut b = neighbours::land(setup.seed, rules);
+    let mut b = if land.key == corners::KEY { corners::land(setup.seed, rules) } else { neighbours::land(setup.seed, rules) };
     // Nothing for an empty chair: no gate that would be a second one for somebody else.
     for chair in &chairs {
-        b.gate(neighbours::GATES[usize::from(chair.keeper.0)], chair.keeper);
+        if land.key == corners::KEY {
+            corners::gates(&mut b, chair.keeper, chair.keeper);
+        } else {
+            b.gate(neighbours::GATES[usize::from(chair.keeper.0)], chair.keeper);
+        }
     }
     for chair in &chairs {
-        neighbours::dungeon(&mut b, chair.keeper, usize::from(chair.keeper.0));
+        if land.key == corners::KEY {
+            corners::dungeon(&mut b, chair.keeper);
+        } else {
+            neighbours::dungeon(&mut b, chair.keeper, usize::from(chair.keeper.0));
+        }
     }
     let mut w = b.w;
     w.story.level = land.key.into();
@@ -66,7 +78,8 @@ pub fn start_company(setup: &Setup, rules: &Rules) -> World {
     w.town.force = force;
     w.town.between = rules.base.waves;
     w.town.known = vec![Rumour::Unknown; w.map.cells.len()];
-    hints(&mut w.story, rules, setup.raids);
+    let goal = if setup.raids && chairs.iter().all(|c| c.side == chairs[0].side) { setup.goal } else { 0 };
+    hints(&mut w.story, rules, setup.raids, land.key, goal);
     if !setup.raids {
         w.town.entrance = None;
     }
@@ -79,7 +92,7 @@ pub fn start_company(setup: &Setup, rules: &Rules) -> World {
     if mates.iter().any(|m| m.0.count_ones() > 1) {
         w.map.mates = mates;
     }
-    w.company.goal = if setup.raids && chairs.iter().all(|c| c.side == chairs[0].side) { setup.goal } else { 0 };
+    w.company.goal = goal;
     for chair in &chairs {
         w.keeper(chair.keeper).computer = chair.computer.map(|skill| Rival { skill, ..Rival::default() });
     }
@@ -89,11 +102,17 @@ pub fn start_company(setup: &Setup, rules: &Rules) -> World {
     w
 }
 
-/// What is said goes to everybody, so only what is true for each.
-fn hints(story: &mut Story, rules: &Rules, raids: bool) {
+/// What is said goes to everybody, so only what is true for each. The waves of a goal are counted out to them.
+fn hints(story: &mut Story, rules: &Rules, raids: bool, land: &str, goal: u16) {
     story::say(story, vec![When::After(secs(120)), story::not_yet(FLAG_GATE)], "hint.gate");
     if raids {
         story::say(story, vec![When::After(rules.base.first_wave.saturating_sub(secs(60)))], "hint.wave_soon");
-        story::breach(story, rules.base.first_wave, &neighbours::breach_ways());
+        let breach = if land == corners::KEY { corners::breach_ways() } else { neighbours::breach_ways() };
+        story::breach(story, rules.base.first_wave, &breach);
+    }
+    if goal > 0 {
+        story::say(story, vec![story::flag(FLAG_WAVES_COME, i32::from(goal))], "hint.goal.last");
+        let again = secs(240);
+        story.rows.push(Trigger { when: vec![When::After(again)], then: vec![Then::Say("hint.goal.left".into())], again, done_at: None });
     }
 }

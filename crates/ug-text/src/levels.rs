@@ -34,6 +34,22 @@ pub(crate) const WORDS: Words = &[
         "Two dungeons in opposite corners and an old hall between them. The last Ember wins.",
         "To underverdener i hver sit hjørne og en gammel hal imellem. Den sidste Glød vinder.",
     ),
+    ("level.corners", "Four corners", "Fire hjørner"),
+    (
+        "level.corners.about",
+        "Four dungeons, one in each corner of one land, and a hall between where heroes come up. The last Ember standing wins.",
+        "Fire underverdener, et i hvert hjørne af samme land, med en hal midt imellem. Den sidste Glød, der står, vinder.",
+    ),
+    (
+        "hint.goal.last",
+        "This is the last wave to beat, and it is on its way. Hold your gates together, and the land is yours.",
+        "Dette er den sidste bølge, der skal slås, og den er på vej. Hold jeres porte sammen, så er landet jeres.",
+    ),
+    (
+        "hint.goal.left",
+        "Not yet. Waves are still to be beaten, and the heroes who linger in your halls count too.",
+        "Ikke endnu. Der er stadig bølger at slå, og helte, der hænger i jeres haller, tæller også med.",
+    ),
     ("level.siege", "The marshal's drum", "Marskallens tromme"),
     (
         "level.siege.about",

@@ -104,6 +104,8 @@ pub enum Why {
     Address,
     /// Sent away by the host.
     Out,
+    /// The save cannot be read, or it is from another version of the game.
+    Save,
 }
 /// What people ask for besides orders. The host decides; what comes of it is in the next [`Room`].
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -134,6 +136,8 @@ pub enum Wish {
     Begin,
     /// Everybody back to the table.
     End,
+    /// Before the game: the side of my own chair. Other persons' ready marks go off.
+    Side(u8),
 }
 /// The table before and during the game, as everybody sees it. Only the host changes it.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -148,9 +152,15 @@ pub struct Room {
     pub playing: bool,
     /// Who has stopped time (place in `seats`).
     pub paused: Option<u8>,
+    /// Who let time go on again, last (place in `seats`).
+    pub went_on: Option<u8>,
     pub speed: u32,
     /// Whom the game waits for, because they are too far behind.
     pub waits_for: Option<u8>,
+    /// A saved game waits at this table: its chairs and settings stay as they are until it begins.
+    pub saved: bool,
+    /// The saved game has a dungeon that stands with nobody in its chair: it cannot begin yet.
+    pub stranded: bool,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Seat {
@@ -188,8 +198,11 @@ impl Room {
             seats: (0..land.keepers).map(seat).collect(),
             playing: false,
             paused: None,
+            went_on: None,
             speed: 100,
             waits_for: None,
+            saved: false,
+            stranded: false,
         }
     }
     /// What the world is made of when the game begins.

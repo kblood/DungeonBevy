@@ -31,6 +31,13 @@ impl Make<'_> {
         if let Some(side) = side {
             kind_tip.foot = self.text(side);
         }
+        // Another person's creature names them, and says friend or foe.
+        if !mine && captive.is_none() && c.keeper < HEROES {
+            if let Some(who) = crate::log::keeper_name(game, c.keeper) {
+                let key = if game.sim.company.friends(game.me, c.keeper) { "card.friend" } else { "card.foe" };
+                kind_tip.foot = ug_text::with(self.lang, key, &[("name", &who)]);
+            }
+        }
         let warn = match () {
             _ if mine && c.life.owed > 0 => self.count("card.owed", c.life.owed),
             _ if !mine && !c.raid.seen.is_empty() => self.count("card.seen", c.raid.seen.len()),

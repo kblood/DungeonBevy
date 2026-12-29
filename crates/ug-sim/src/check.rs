@@ -207,9 +207,16 @@ impl Watch {
             let stands = c.driver == Driver::Raid && w.tick > since + secs(240);
             if self.lasts("stands", id.0, stands, 1) {
                 let party = w.town.parties.iter().find(|p| p.members.contains(&id));
-                let party = party.map(|p| (p.wave, p.mood, p.aim, p.dig, p.failed, p.leader));
+                // Whom the others fight, when that is what keeps it.
+                let fights = |m: &CreatureId| w.creatures.get(*m).filter(|c| c.driver == Driver::Fight).map(|c| (*m, c.tile(), c.fight.foe));
+                let fights: Vec<_> = party.iter().flat_map(|p| p.members.iter().filter_map(fights)).collect();
+                let foe = fights.iter().find_map(|f| match f.2 {
+                    Some(Foe::Creature(id)) => w.creatures.get(id).map(|c| (rules.kind(c.kind).id.clone(), c.keeper, c.driver, c.tile(), c.body.share())),
+                    _ => None,
+                });
+                let party = party.map(|p| (p.wave, p.mood, p.against, p.aim, p.dig, p.failed, p.leader));
                 bad.push(format!(
-                    "stands: {} has not gone anywhere for 4 min, goal {:?} {:?}, home {}, party {party:?}",
+                    "stands: {} has not gone anywhere for 4 min, goal {:?} {:?}, home {}, party {party:?}, fights {fights:?} {foe:?}",
                     name(),
                     c.walk.goal,
                     c.walk.state,

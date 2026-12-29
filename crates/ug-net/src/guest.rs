@@ -387,7 +387,7 @@ impl Guest {
     }
     pub(crate) fn wish(&mut self, wish: Wish) {
         if let (Some(host), Some(_), None) = (self.host, self.seat, self.ended)
-            && matches!(wish, Wish::Sit(_) | Wish::Ready(_) | Wish::Pause(_))
+            && matches!(wish, Wish::Sit(_) | Wish::Ready(_) | Wish::Pause(_) | Wish::Side(_))
         {
             self.link.send(host, How::Sure, &Word::Wish(wish).write());
         }

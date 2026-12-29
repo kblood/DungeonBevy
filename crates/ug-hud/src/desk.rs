@@ -33,6 +33,8 @@ pub(crate) struct Desk {
     pub awake: bool,
     /// The mouse is held down on the map.
     pub scrolls: bool,
+    /// The list of the others at the table is folded to its title.
+    pub folded: bool,
     /// Board and button under the mouse, and since when.
     over: (Option<(usize, usize)>, f32),
     /// The tile the mouse rests on.
@@ -149,6 +151,7 @@ pub(crate) fn show(
         panes.set(Board::Card, card.map(|c| Model::Card(Box::new(c))));
         panes.set(Board::Note, make.note().map(Model::Note));
         panes.set(Board::Guide, make.guide().filter(|_| play).map(Model::Guide));
+        panes.set(Board::Players, make.players(make.desk.folded).map(Model::Players));
         panes.set(Board::Banner, desk.log.banner.as_ref().map(|b| Model::Banner(b.0.clone())));
     }
 

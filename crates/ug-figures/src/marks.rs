@@ -5,17 +5,20 @@ use std::f32::consts::TAU;
 use ug_contract::Keeper;
 use ug_shape::{Ink, Shape, ink};
 
-/// The same colours as the banners and trims of `ug-terrain`, a little brighter: they lie in the dark. Only heroes differ.
+/// The colours of `ug_contract::COLOURS`, a little brighter: they lie in the dark. Heroes keep their warm colour: whoever comes to
+/// fight is no friend.
 pub fn owner(k: Keeper) -> Ink {
-    ink(match k.0 {
-        0 => 0x2FE0CC,
-        1 => 0xF0523F,
-        2 => 0xB377F5,
-        3 => 0xCBE04A,
-        // Heroes are clad in blue, but they are no friends: whoever comes to fight has a warm colour.
-        4 => 0xFF7A3C,
-        _ => 0x8A8078,
-    })
+    let colours = ug_contract::COLOURS;
+    match k.0 {
+        0..=3 => ink(lit(colours[usize::from(k.0)])),
+        4 => ink(0xFF7A3C),
+        _ => ink(colours[colours.len() - 1]),
+    }
+}
+/// A colour of the table a seventh brighter in each channel.
+fn lit(c: u32) -> u32 {
+    let one = |shift: u32| (((c >> shift) & 255) as f32 * 1.15).min(255.0) as u32;
+    (one(16) << 16) | (one(8) << 8) | one(0)
 }
 pub fn faint(c: Ink, alpha: f32) -> Ink {
     [c[0], c[1], c[2], alpha]

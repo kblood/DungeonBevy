@@ -1,39 +1,71 @@
 //! The pages of shared games: play with others, the table and the players at it. No engine in here.
 
 use crate::{
-    book::{Act, Book, Field, SeatKind},
+    book::{self, Act, Book, Field, Lobby, SeatKind, Slot},
     pages::{back, board, button},
     words::word,
 };
+use std::collections::BTreeMap;
 use ug_canvas::{Area, Ink, Sheet, Tip, cut, skin, width, wrap};
+use ug_contract::COLOURS;
+use ug_text::Lang;
 
 type Paper = Sheet<Act>;
 
-/// The colour of a keeper's dungeon, by keeper.
-const COLOURS: [Ink; 4] = [[196, 64, 48, 255], [64, 124, 206, 255], [110, 168, 72, 255], [198, 158, 60, 255]];
-const HIGHLIGHT: Ink = [255, 200, 110, 34];
+/// Saved games listed on the page: as many as fit above the text about the address, at the smallest board of 640x360.
+const LISTED: usize = 2;
 
-/// Play with others: the name, opening a game, joining one by its address and the addresses that worked.
+/// The colour of a keeper's dungeon: the one table of the contract.
+fn ink_of(keeper: u8) -> Ink {
+    let rgb = COLOURS[usize::from(keeper) % COLOURS.len()];
+    [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255]
+}
+
+/// Play with others: the name, opening a game, joining one by its address, the addresses that worked and the saved games to go on with.
 pub fn others(s: &mut Paper, b: &Book) {
     let l = b.choices.lang();
+    let saved: Vec<&Slot> = b.slots.iter().filter(|x| x.table && !x.over).collect();
+    // A board of 640x360 is at most about 298 high: the rows of the saved games fit above the about text.
     let a = board(s, 440, 300, &word(l, "others"));
+    // On a short board the saved rows stop above the back button; a row that does not fit is not drawn.
+    let room = (a.h - 24 - 197) / 16 + 1;
+    let shown = saved.len().min(LISTED).min(room.max(0) as usize);
     let w = a.w;
     s.canvas.text(a.x, a.y + 7, &word(l, "others.name"), 1, skin::CREAM);
     entry(s, Area::new(a.x + 112, a.y + 2, w - 112, 18), Some(Act::Field(Field::Name)), &b.name, b.typing == Some(Field::Name));
-    button(s, Area::new(a.x, a.y + 32, w, 22), Some(Act::Open), &word(l, "others.open"), "room.Gate", 1);
-    s.canvas.text(a.x, a.y + 68, &word(l, "others.address"), 1, skin::SAND);
+    button(s, Area::new(a.x, a.y + 30, w, 22), Some(Act::Open), &word(l, "others.open"), "room.Gate", 1);
+    s.canvas.text(a.x, a.y + 64, &word(l, "others.address"), 1, skin::SAND);
     let focus = b.typing == Some(Field::Address);
-    entry(s, Area::new(a.x, a.y + 80, w - 80, 18), Some(Act::Field(Field::Address)), &b.address, focus);
-    button(s, Area::new(a.x + w - 74, a.y + 80, 74, 18), Some(Act::Join), &word(l, "join"), "ui.play", 1);
-    s.canvas.text(a.x, a.y + 108, &word(l, "others.recent"), 1, skin::SAND);
+    entry(s, Area::new(a.x, a.y + 74, w - 80, 18), Some(Act::Field(Field::Address)), &b.address, focus);
+    button(s, Area::new(a.x + w - 74, a.y + 74, 74, 18), Some(Act::Join), &word(l, "join"), "ui.play", 1);
+    s.canvas.text(a.x, a.y + 100, &word(l, "others.recent"), 1, skin::SAND);
     if b.recent.is_empty() {
-        s.canvas.text(a.x, a.y + 120, &word(l, "empty"), 1, skin::SAND);
+        s.canvas.text(a.x, a.y + 110, &word(l, "empty"), 1, skin::SAND);
     }
     for (i, address) in b.recent.iter().take(3).enumerate() {
-        button(s, Area::new(a.x, a.y + 118 + i as i32 * 18, w, 16), Some(Act::Recent(i)), address, "ui.town", 1);
+        button(s, Area::new(a.x, a.y + 110 + i as i32 * 18, w, 16), Some(Act::Recent(i)), address, "ui.town", 1);
     }
-    for (i, line) in wrap(&word(l, "others.about"), w).iter().take(2).enumerate() {
-        s.canvas.text(a.x, a.y + a.h - 46 + 10 * i as i32, line, 1, skin::SAND);
+    // Shared games that were saved at a table and are not over: who sat where is what the names say.
+    if !saved.is_empty() {
+        let label = if saved.len() > shown {
+            word(l, "others.saved.some").replacen("{}", &shown.to_string(), 1).replacen("{}", &saved.len().to_string(), 1)
+        } else {
+            word(l, "others.saved")
+        };
+        s.canvas.text(a.x, a.y + 170, &label, 1, skin::SAND);
+    }
+    for (i, slot) in saved.iter().take(shown).enumerate() {
+        let level = if slot.level.is_empty() { word(l, "load") } else { word(l, &format!("level.{}", slot.level)) };
+        let who: Vec<&str> = slot.chairs.iter().filter_map(|c| c.name.as_deref()).collect();
+        let text = format!("{level} · {} · {}", book::clock(slot.seconds), who.join(", "));
+        button(s, Area::new(a.x, a.y + 182 + i as i32 * 16, w, 15), Some(Act::GoOn(slot.nr)), &text, "ui.play", 1);
+    }
+    // The about text gives way to the saved rows on a short board.
+    let rows_end = if shown == 0 { 162 } else { 197 + 16 * (shown as i32 - 1) };
+    if a.h - 42 >= rows_end + 4 {
+        for (i, line) in wrap(&word(l, "others.about"), w).iter().take(2).enumerate() {
+            s.canvas.text(a.x, a.y + a.h - 42 + 10 * i as i32, line, 1, skin::SAND);
+        }
     }
     back(s, b, a);
     if b.rejoin {
@@ -41,7 +73,8 @@ pub fn others(s: &mut Paper, b: &Book) {
     }
 }
 
-/// The table of a shared game: the land and its settings, a row for each chair, and the buttons of the table.
+/// The table of a shared game: the land and its settings, the sketch of the land, a row for each chair, and the buttons of the table.
+/// On a short screen the rows are tighter, so that the foot buttons stay clear of the last chair.
 pub fn table(s: &mut Paper, b: &Book) {
     let l = b.choices.lang();
     let lobby = &b.lobby;
@@ -53,36 +86,25 @@ pub fn table(s: &mut Paper, b: &Book) {
         word(l, "table.guest")
     };
     let rows = lobby.seats.len().max(1) as i32;
-    let a = board(s, 540, 152 + 24 * rows, &heading);
+    let a = board(s, 600, 220 + 24 * rows, &heading);
+    let tight = a.h < 150 + 24 * rows + 26;
+    let (bh, step) = if tight { (16, 18) } else { (20, 24) };
+    // Nothing of the land is shown before the table has one: a guest knocking sees only the wait.
+    let top = if lobby.land.is_empty() {
+        0
+    } else if tight {
+        126
+    } else {
+        150
+    };
     if !lobby.land.is_empty() {
-        s.canvas.text(a.x, a.y + 7, &word(l, &format!("level.{}", lobby.land)), 1, skin::GOLD);
+        settings(s, b, a, tight);
     }
-    // The number of the land: typed by the host, shown to the rest.
-    s.canvas.text(a.x + a.w - 300, a.y + 7, &word(l, "seed"), 1, skin::SAND);
-    let typed = if lobby.host { Some(Act::Field(Field::Seed)) } else { None };
-    let seed = if lobby.host { b.seed } else { lobby.seed };
-    entry(s, Area::new(a.x + a.w - 226, a.y + 2, 90, 18), typed, &seed.to_string(), lobby.host && b.typing == Some(Field::Seed));
-    if lobby.host {
-        button(s, Area::new(a.x + a.w - 130, a.y + 2, 130, 18), Some(Act::Another), &word(l, "another"), "ui.sell", 1);
-    }
-    let difficulty = format!("{}: {}", word(l, "difficulty"), word(l, &format!("difficulty.{:?}", lobby.difficulty)));
-    let host = |act: Act| if lobby.host { Some(act) } else { None };
-    button(s, Area::new(a.x, a.y + 26, 250, 20), host(Act::Harder), &difficulty, "ui.fight", 1);
-    let raids = format!("{}: {}", word(l, "raids"), word(l, if lobby.raids { "yes" } else { "no" }));
-    button(s, Area::new(a.x + 260, a.y + 26, a.w - 260, 20), host(Act::Raids), &raids, "ui.crown", 1);
-    seats(s, b, a.x, a.y + 54, a.w, true);
+    seats(s, b, a.x, a.y + top, a.w, true, (step, bh));
     if lobby.knocking || lobby.seats.is_empty() {
-        s.canvas.text(a.x, a.y + 54, &format!("{} {}", word(l, "knocking"), lobby.address), 1, skin::CREAM);
+        s.canvas.text(a.x, a.y + top, &format!("{} {}", word(l, "knocking"), lobby.address), 1, skin::CREAM);
     }
     let foot = a.y + a.h - 22;
-    if !lobby.knocking && !lobby.status.is_empty() {
-        s.canvas.text(a.x, a.y + a.h - 46, &word(l, lobby.status), 1, skin::GOLD);
-    } else if !lobby.knocking {
-        let about = word(l, if lobby.host { "table.host.about" } else { "table.guest.about" });
-        for (i, line) in wrap(&about, a.w).iter().take(2).enumerate() {
-            s.canvas.text(a.x, a.y + a.h - 50 + 10 * i as i32, line, 1, skin::SAND);
-        }
-    }
     if lobby.knocking {
         button(s, Area::new(a.x, foot, 120, 20), Some(Act::Leave), &word(l, "cancel"), "ui.close", 1);
         return;
@@ -94,39 +116,113 @@ pub fn table(s: &mut Paper, b: &Book) {
     button(s, Area::new(a.x + a.w - 150, foot, 150, 20), Some(Act::Leave), &word(l, "net.leave"), "door.Wood", 1);
 }
 
+/// The land of the table with its settings: the host's buttons, greyed while a saved game waits, and the sketch of the land.
+fn settings(s: &mut Paper, b: &Book, a: Area, tight: bool) {
+    let l = b.choices.lang();
+    let lobby = &b.lobby;
+    let host = |act: Act| if lobby.host && !lobby.resumed { Some(act) } else { None };
+    let left = 300;
+    let (bh, seed_h) = if tight { (16, 16) } else { (20, 18) };
+    let (about_y, seed_y, diff_y, kind_y, goal_y, note_y) = if tight { (18, 30, 50, 70, 84, 104) } else { (24, 36, 62, 90, 110, 134) };
+    let land = format!("{}: {}", word(l, "table.land"), word(l, &format!("level.{}", lobby.land)));
+    button(s, Area::new(a.x, a.y, 220, bh), host(Act::Land), &land, "room.Gate", 1);
+    s.canvas.text(a.x, a.y + about_y, &cut(&word(l, &format!("level.{}.about", lobby.land)), left), 1, skin::SAND);
+    // The number of the land: typed by the host, shown to the rest.
+    s.canvas.text(a.x, a.y + seed_y + (seed_h - 7) / 2, &word(l, "seed"), 1, skin::SAND);
+    let typed = host(Act::Field(Field::Seed));
+    let seed = if typed.is_some() { b.seed } else { lobby.seed };
+    entry(s, Area::new(a.x + 84, a.y + seed_y, 90, seed_h), typed, &seed.to_string(), lobby.host && b.typing == Some(Field::Seed));
+    button(s, Area::new(a.x + 180, a.y + seed_y, 120, seed_h), host(Act::Another), &word(l, "another"), "ui.sell", 1);
+    let difficulty = format!("{}: {}", word(l, "difficulty"), word(l, &format!("difficulty.{:?}", lobby.difficulty)));
+    button(s, Area::new(a.x, a.y + diff_y, 146, bh), host(Act::Harder), &difficulty, "ui.fight", 1);
+    let raids = format!("{}: {}", word(l, "raids"), word(l, if lobby.raids { "yes" } else { "no" }));
+    button(s, Area::new(a.x + 152, a.y + diff_y, 148, bh), host(Act::Raids), &raids, "ui.crown", 1);
+    s.canvas.text(a.x, a.y + kind_y, &cut(&kind_line(l, lobby), left), 1, skin::GOLD);
+    if lobby.together {
+        let goal = word(l, "table.goal").replace("{}", &lobby.goal.to_string());
+        button(s, Area::new(a.x, a.y + goal_y, 180, bh), host(Act::Goal), &goal, "ui.work", 1);
+    }
+    let note = if lobby.stranded {
+        word(l, "table.stranded")
+    } else if lobby.resumed {
+        word(l, "table.resumed")
+    } else if !lobby.status.is_empty() && !lobby.knocking {
+        word(l, lobby.status)
+    } else {
+        String::new()
+    };
+    if !note.is_empty() {
+        s.canvas.text(a.x, a.y + note_y, &cut(&note, left), 1, skin::SAND);
+    }
+    // The land with every chair's Ember in its colour, to the right of the settings.
+    let sketch = if tight { 120 } else { 146 };
+    b.table_sketch.draw(&mut s.canvas, Area::new(a.x + left + 12, a.y, a.w - left - 12, sketch));
+}
+
+/// What the table plays, in a line: everybody for themselves, teams against each other, or together against the town.
+fn kind_line(l: Lang, lobby: &Lobby) -> String {
+    let mut sides: BTreeMap<u8, usize> = BTreeMap::new();
+    for row in lobby.seats.iter().filter(|r| r.kind != SeatKind::Open) {
+        *sides.entry(row.side).or_default() += 1;
+    }
+    let groups: Vec<usize> = sides.values().copied().collect();
+    if groups.len() >= 2 && groups.iter().all(|n| *n == 1) {
+        word(l, "table.solo")
+    } else if groups.len() >= 2 {
+        let sizes: Vec<String> = groups.iter().map(usize::to_string).collect();
+        let against = word(l, "table.against");
+        word(l, "table.teams").replace("{}", &sizes.join(against.as_str()))
+    } else if lobby.together {
+        word(l, "table.together").replace("{}", &lobby.goal.to_string())
+    } else {
+        word(l, "table.why")
+    }
+}
+
 /// The people at the table during a game: to look at only.
 pub fn players(s: &mut Paper, b: &Book) {
     let l = b.choices.lang();
     let rows = b.lobby.seats.len().max(1) as i32;
     let a = board(s, 540, 70 + 24 * rows, &word(l, "players"));
-    seats(s, b, a.x, a.y, a.w, false);
+    seats(s, b, a.x, a.y, a.w, false, (24, 20));
     back(s, b, a);
 }
 
-/// A row for each chair. Live rows are buttons: the host's chairs, and open chairs for a guest who has none.
-fn seats(s: &mut Paper, b: &Book, x: i32, y: i32, w: i32, live: bool) {
+/// A row for each chair: the colour of its dungeon, its side, and who sits there. The host's chairs are buttons (computer skill,
+/// open), with a cross at a person's; a guest may sit in an open chair, and choose their own side. Neither changes while a game runs,
+/// nor the sides of a saved game.
+fn seats(s: &mut Paper, b: &Book, x: i32, y: i32, w: i32, live: bool, (step, bh): (i32, i32)) {
     let l = b.choices.lang();
     let lobby = &b.lobby;
+    let pad = (bh - 6) / 2;
     for (i, row) in lobby.seats.iter().enumerate() {
-        let at = Area::new(x, y + i as i32 * 24, w, 22);
-        let act = match (live, lobby.host, row.kind) {
-            (true, true, _) if !row.mine => Some(Act::Chair(i as u8)),
-            (true, false, SeatKind::Open) if lobby.mine.is_none() => Some(Act::Sit(i as u8)),
+        let at = Area::new(x, y + i as i32 * step, w, bh + 2);
+        let seat = i as u8;
+        s.canvas.rect(Area::new(x + 4, at.y + (bh - 12) / 2 + 1, 12, 12), ink_of(row.keeper));
+        let side = match (live, row.mine, lobby.host) {
+            (true, true, _) if !lobby.playing && !lobby.resumed => Some(Act::Side(seat)),
+            (true, false, true) if !lobby.playing && !lobby.resumed => Some(Act::Side(seat)),
             _ => None,
         };
-        let lit = s.hit(at, act, None, Tip::default());
-        if lit && act.is_some() {
-            s.canvas.rect(at, HIGHLIGHT);
+        button(s, Area::new(x + 22, at.y, 72, bh), side, &format!("{} {}", word(l, "side"), row.side + 1), "", 1);
+        match row.kind {
+            SeatKind::Open | SeatKind::Computer(_) => {
+                let label = match row.kind {
+                    SeatKind::Computer(skill) => format!("{} ({} {skill})", word(l, "computer"), word(l, "skill")),
+                    _ => word(l, "open"),
+                };
+                let act = match (live, lobby.host, row.kind, lobby.mine) {
+                    (true, true, _, _) if !lobby.playing => Some(Act::Chair(seat)),
+                    (true, false, SeatKind::Open, _) if !lobby.playing => Some(Act::Sit(seat)),
+                    _ => None,
+                };
+                button(s, Area::new(x + 98, at.y, 250, bh), act, &label, "", 1);
+            }
+            SeatKind::Person => {
+                let ink = if row.mine { skin::GOLD } else { skin::CREAM };
+                s.canvas.text(x + 98, at.y + pad, &cut(&row.name, 240), 1, ink);
+            }
         }
-        let keeper = COLOURS[usize::from(row.keeper) % COLOURS.len()];
-        s.canvas.rect(Area::new(x + 4, at.y + 5, 12, 12), keeper);
-        s.canvas.text(x + 24, at.y + 7, &format!("{} {}", word(l, "side"), row.side + 1), 1, skin::SAND);
-        let (who, ink) = match row.kind {
-            SeatKind::Open => (word(l, "open"), skin::SAND),
-            SeatKind::Computer(skill) => (format!("{} ({} {skill})", word(l, "computer"), word(l, "skill")), skin::SAND),
-            SeatKind::Person => (cut(&row.name, w - 240), if row.mine { skin::GOLD } else { skin::CREAM }),
-        };
-        s.canvas.text(x + 100, at.y + 7, &who, 1, ink);
         if row.kind == SeatKind::Person {
             let state = match (row.here, row.ready) {
                 (false, _) => word(l, "away"),
@@ -135,7 +231,10 @@ fn seats(s: &mut Paper, b: &Book, x: i32, y: i32, w: i32, live: bool) {
                 (true, true) => word(l, "ready"),
             };
             let ink = if row.here && row.ready { skin::GOOD } else { skin::SAND };
-            skin::text_right(&mut s.canvas, x + w - 6, at.y + 7, &state, 1, ink);
+            skin::text_right(&mut s.canvas, x + w - 26, at.y + pad, &state, 1, ink);
+            if live && lobby.host && !row.mine {
+                button(s, Area::new(x + w - 22, at.y + 1, 18, 18), Some(Act::Away(seat)), "X", "", 1);
+            }
         }
     }
 }

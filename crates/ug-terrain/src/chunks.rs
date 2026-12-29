@@ -281,9 +281,10 @@ pub struct Sheet {
 /// What only the player knows: open ground he has seen that is his or nobody's, the rooms on it, and where his Ember burns.
 fn mine(game: &Game) -> (Vec<town::Mine>, Vec<(RoomKind, town::Place)>, Option<town::Place>) {
     let (map, me) = (game.map(), game.me);
+    let mates = map.mates_of(me);
     let tiles = map.tiles().map(|t| {
         let cell = &map[t];
-        let own = cell.owner == me || cell.owner == NOBODY;
+        let own = mates.has(cell.owner) || cell.owner == NOBODY;
         if !own || !game.sees(t) || !cell.ground.open() || matches!(cell.ground, Soil::Water | Soil::Lava) {
             return town::Mine::No;
         }
@@ -291,7 +292,7 @@ fn mine(game: &Game) -> (Vec<town::Mine>, Vec<(RoomKind, town::Place)>, Option<t
     });
     let place = |t: Tile| (i32::from(t.x), i32::from(t.y));
     let mut marks = Vec::new();
-    for (_, r) in game.sim.rooms.iter().filter(|(_, r)| (r.owner == me || r.owner == NOBODY) && r.kind != RoomKind::Core) {
+    for (_, r) in game.sim.rooms.iter().filter(|(_, r)| (mates.has(r.owner) || r.owner == NOBODY) && r.kind != RoomKind::Core) {
         // The tile nearest to the middle: a room may be bent.
         let n = r.tiles.len().max(1) as i32;
         let sum = r.tiles.iter().map(|t| place(*t)).fold((0, 0), |a, b| (a.0 + b.0, a.1 + b.1));

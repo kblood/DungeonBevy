@@ -25,6 +25,11 @@ that move in, set doors and traps, and meet the heroes who come for your gold. T
 
 The newest Windows build is under Actions, run `build`, artifact `LetOneGo-windows`: unpack it and start `DungeonBevy.exe`.
 
+## Together
+**Together** on the title page opens a table for two to four, or goes to somebody else's: everybody has their own dungeon, each for themselves,
+in teams, or all on one side against the town. The host needs UDP port 47810 open, or all of you a private network such as Tailscale.
+[docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) says how it works.
+
 ## For developers
 `cargo run --release` plays. `cargo match --level meadow --play --brief` plays a whole game without pictures in a few seconds.
 The simulation (`crates/ug-*` below `ug-sim`) knows nothing of the engine: whole numbers, 20 ticks a second, orders in, events out, the same

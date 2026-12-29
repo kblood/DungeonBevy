@@ -305,7 +305,7 @@ pub fn follow(
         actor.skin = m.skin;
 
         // ---- Whether anybody sees it
-        let mine = who.captive.map_or(who.keeper, |p| p.of) == game.me;
+        let mine = game.sim.company.friends(game.me, who.captive.map_or(who.keeper, |p| p.of));
         let tile = who.tile();
         let open = sim.map.at(i32::from(tile.x), i32::from(tile.y)).is_some_and(|t| game.sees(t)) && seen.sight.sees(sim, tile);
         // The town's map shows what the town believes, and it does not know them.

@@ -19,14 +19,19 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
         return;
     }
     fall::hand_over(w);
-    let winner = if w.company.alone() { decided(w) } else { fall::fallen(w, out) };
+    let winner = if w.company.alone() { decided(w) } else { fall::fallen(w, rules, out) };
     if let Some(winner) = winner {
         end(w, winner, out);
         return;
     }
     if !w.company.alone() {
+        fall::silence(w);
         fall::aim_waves(w);
         fall::turn_entrance(w);
+        if let Some(winner) = goal_won(w) {
+            end(w, winner, out);
+            return;
+        }
     }
     match w.story.level.as_str() {
         "arena" => arena::step(w, rules),
@@ -48,6 +53,21 @@ fn end(w: &mut World, winner: Keeper, out: &mut Vec<Event>) {
         w.over = Some(winner);
         out.push(Event::Over { winner });
     }
+}
+
+/// A side whose goal of beaten waves is reached has won; the lowest of its people who still stands names it.
+fn goal_won(w: &World) -> Option<Keeper> {
+    let goal = usize::from(w.company.goal);
+    if goal == 0 {
+        return None;
+    }
+    let beaten = w.story.waves.iter().filter(|n| n.beaten).count();
+    if beaten < goal || w.story.waves.len() < goal {
+        return None;
+    }
+    // The same rule as `fall::fallen`: the lowest of the side's people, standing or fallen, who is a friend of the lowest standing one.
+    let first = (0..HEROES.0).map(Keeper).find(|k| w.state(*k).plays)?;
+    (0..HEROES.0).map(Keeper).find(|k| (w.state(*k).plays || w.company.is_out(*k)) && w.company.friends(first, *k))
 }
 
 fn core_health(w: &World, k: Keeper) -> Option<i32> {
@@ -87,12 +107,21 @@ fn waves(w: &mut World) {
         let free = |c: &Creature| c.keeper == HEROES && c.captive.is_none() && c.driver != Driver::Down;
         last.members.extend(w.creatures.iter().filter(|(id, c)| free(c) && !known.contains(id)).map(|(id, _)| id));
     }
-    for note in notes.iter_mut().filter(|n| !n.beaten) {
+    // Heroes still at the stairs have not all come: with a goal to reach the last wave is not beaten until they have gone.
+    let queued = !w.company.alone() && !w.town.waiting.is_empty();
+    let last = notes.len().saturating_sub(1);
+    for (nr, note) in notes.iter_mut().enumerate().filter(|(_, n)| !n.beaten) {
         let up = |id: &CreatureId| {
             w.creatures.get(*id).is_some_and(|c| c.keeper == HEROES && !c.gone && c.captive.is_none() && c.driver != Driver::Down)
         };
         let age = tick - note.came;
-        note.beaten = if note.members.is_empty() { age > NOBODY_CAME } else { age > TOO_LONG || !note.members.iter().any(up) };
+        note.beaten = if queued && nr == last {
+            age > TOO_LONG
+        } else if note.members.is_empty() {
+            age > NOBODY_CAME
+        } else {
+            age > TOO_LONG || !note.members.iter().any(up)
+        };
     }
 }
 

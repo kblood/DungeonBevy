@@ -27,14 +27,8 @@ pub fn smooth(low: f32, high: f32, x: f32) -> f32 {
 }
 /// The colour of a keeper in trims, banners and signs. Keeper 0 is teal, so that his things stand out from all the lamplight.
 pub fn owner_ink(k: Keeper) -> Ink {
-    ink(match k.0 {
-        0 => 0x22BFAE,
-        1 => 0xD94436,
-        2 => 0x9A5FE0,
-        3 => 0xB9CC3A,
-        4 => 0x5B8FF0,
-        _ => 0x8A8078,
-    })
+    let colours = ug_contract::COLOURS;
+    ink(colours[usize::from(k.0).min(colours.len() - 1)])
 }
 /// The unseen: deep blue-brown. Not black, so that the light still finds its shape at the edge of what is known.
 pub const DARK: Ink = [0.0085, 0.0072, 0.0135, 1.0];

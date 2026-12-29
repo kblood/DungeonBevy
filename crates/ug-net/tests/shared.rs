@@ -2,7 +2,7 @@
 
 use std::time::Duration;
 use ug_contract::*;
-use ug_net::{How, Hub, LOOSE, Notice, Peer, Phase, Room, Table, Weather, Who, Why, Wish, first_difference, of_rules, words::Word};
+use ug_net::{How, Hub, LOOSE, Notice, Peer, Phase, Room, Seat, Table, Weather, Who, Why, Wish, first_difference, of_rules, words::Word};
 use ug_sim::{player::Player, print_of};
 
 const PROGRAM: &str = "test";
@@ -360,10 +360,138 @@ fn a_saved_game_goes_on_with_whoever_comes() {
     c.hub = hub;
     c.host = Machine::new(Table::host(link, PROGRAM, room, Some(ug_level::load(&save).unwrap())));
     c.guests = vec![c.guest("somebody else", 9)];
+    c.until("a seat", |c| c.guests[0].table.seat().is_some());
+    c.guests[0].table.wish(Wish::Ready(true));
+    c.until("ready", |c| ready(c.host.table.room().unwrap(), 1));
+    c.host.table.wish(Wish::Begin);
     c.until("the saved game", |c| c.guests[0].table.phase() == Phase::Playing);
     c.run(2000);
     assert!(c.here(1));
     c.agree();
+}
+
+/// Whether the person of this chair is ready.
+fn ready(room: &Room, seat: usize) -> bool {
+    matches!(room.seats[seat].who, Who::Person { ready: true, .. })
+}
+
+#[test]
+fn a_guest_sets_only_their_own_side() {
+    let mut c = Company::open(weather(10, 0, 0.0));
+    let guest = c.guest("guest", 1);
+    c.guests.push(guest);
+    c.until("a seat", |c| c.guests[0].table.seat().is_some());
+    let host_side = c.host.table.room().unwrap().seats[0].side;
+    c.guests[0].table.wish(Wish::Side(host_side));
+    c.run(500);
+    c.guests[0].table.wish(Wish::Chair { seat: 0, who: Who::Open, side: 1 - host_side });
+    c.run(1000);
+    for room in [c.host.table.room().unwrap(), c.guests[0].table.room().unwrap()] {
+        assert_eq!(room.seats[0].side, host_side);
+        assert_eq!(room.seats[1].side, host_side);
+    }
+}
+
+#[test]
+fn a_changed_side_takes_the_ready_marks_of_others_off() {
+    let mut c = Company::open(weather(10, 0, 0.0));
+    let guest = c.guest("guest", 1);
+    c.guests.push(guest);
+    c.until("a seat", |c| c.guests[0].table.seat().is_some());
+    c.guests[0].table.wish(Wish::Ready(true));
+    c.until("ready", |c| ready(c.host.table.room().unwrap(), 1));
+    c.host.table.wish(Wish::Side(1));
+    c.until("the mark is off", |c| !ready(c.host.table.room().unwrap(), 1));
+    assert!(!ready(c.guests[0].table.room().unwrap(), 1));
+    c.guests[0].table.wish(Wish::Ready(true));
+    c.until("ready again", |c| ready(c.host.table.room().unwrap(), 1));
+    c.guests[0].table.wish(Wish::Side(0));
+    c.run(1000);
+    assert!(ready(c.host.table.room().unwrap(), 1), "a guest keeps their own mark when they change their own side");
+}
+
+#[test]
+fn no_seat_or_setting_moves_while_the_game_runs() {
+    let mut c = Company::begun(weather(40, 10, 0.0));
+    c.run(2000);
+    let before = c.host.table.room().unwrap().clone();
+    c.guests[0].table.wish(Wish::Side(0));
+    c.guests[0].table.wish(Wish::Ready(false));
+    c.guests[0].table.wish(Wish::Sit(0));
+    c.host.table.wish(Wish::Chair { seat: 1, who: Who::Open, side: 0 });
+    c.host.table.wish(Wish::Setting { land: "duel".into(), seed: 99, difficulty: before.difficulty, raids: false, goal: 4 });
+    c.run(1000);
+    let after = c.host.table.room().unwrap();
+    assert!(after.playing);
+    assert_eq!(after.seats, before.seats);
+    assert_eq!((after.seed, after.raids, after.goal), (before.seed, before.raids, before.goal));
+    c.agree();
+}
+
+#[test]
+fn a_saved_game_waits_for_the_missing_and_goes_on_with_the_late() {
+    let mut c = Company::begun(weather(10, 0, 0.0));
+    c.run(3000);
+    let save = ug_level::save(&c.host.world);
+    let room = c.host.table.room().unwrap().clone();
+    let (hub, link) = Hub::open(12);
+    c.hub = hub;
+    c.host = Machine::new(Table::host(link, PROGRAM, room, Some(ug_level::load(&save).unwrap())));
+    c.guests = Vec::new();
+    c.run(2000);
+    assert_eq!(c.host.table.phase(), Phase::Waiting);
+    c.host.table.wish(Wish::Begin);
+    c.run(1000);
+    assert_eq!(c.host.table.phase(), Phase::Waiting);
+    c.guests = vec![c.guest("late", 5)];
+    c.until("a seat", |c| c.guests[0].table.seat().is_some());
+    c.guests[0].table.wish(Wish::Ready(true));
+    c.until("ready", |c| ready(c.host.table.room().unwrap(), 1));
+    c.host.table.wish(Wish::Begin);
+    c.until("the game", |c| c.guests[0].table.phase() == Phase::Playing);
+    c.run(2000);
+    c.agree();
+}
+
+#[test]
+fn a_land_with_no_chair_for_somebody_is_not_chosen() {
+    // A third chair with somebody in it: no land of two has a chair for them.
+    let mut room = Room::new("duel", 5, "host");
+    let difficulty = room.difficulty;
+    room.seats.push(Seat { keeper: Keeper(2), side: 2, who: Who::Person { name: "away".into(), ready: true, here: false, ping: 0 } });
+    let (hub, link) = Hub::open(13);
+    let mut c = Company::open(weather(10, 0, 0.0));
+    c.hub = hub;
+    c.host = Machine::new(Table::host(link, PROGRAM, room, None));
+    c.host.table.wish(Wish::Setting { land: "duel".into(), seed: 5, difficulty, raids: true, goal: ug_level::GOAL });
+    c.run(500);
+    let after = c.host.table.room().unwrap();
+    assert_eq!(after.seats.len(), 3, "a land change sends nobody away");
+    assert!(matches!(after.seats[2].who, Who::Person { .. }));
+}
+
+#[test]
+fn a_saved_dungeon_with_nobody_waits_for_a_person_or_the_computer() {
+    let mut c = Company::begun(weather(10, 0, 0.0));
+    c.run(3000);
+    let save = ug_level::save(&c.host.world);
+    let mut room = c.host.table.room().unwrap().clone();
+    room.seats[1].who = Who::Open;
+    let (hub, link) = Hub::open(14);
+    c.hub = hub;
+    c.host = Machine::new(Table::host(link, PROGRAM, room, Some(ug_level::load(&save).unwrap())));
+    c.guests = Vec::new();
+    c.run(500);
+    assert!(c.host.table.room().unwrap().stranded);
+    c.host.table.wish(Wish::Begin);
+    c.run(1000);
+    assert_eq!(c.host.table.phase(), Phase::Waiting, "an open dungeon of the save does not begin");
+    let side = c.host.table.room().unwrap().seats[1].side;
+    c.host.table.wish(Wish::Chair { seat: 1, who: Who::Computer(500), side });
+    c.until("the computer's chair", |c| !c.host.table.room().unwrap().stranded);
+    c.host.table.wish(Wish::Begin);
+    c.until("the game", |c| c.host.table.phase() == Phase::Playing);
+    assert!(c.host.world.keepers[1].computer.is_some(), "the computer minds the dungeon from the first tick");
 }
 
 #[test]

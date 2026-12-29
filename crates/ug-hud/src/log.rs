@@ -3,11 +3,11 @@
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use ug_canvas::{Banner, letter};
-use ug_contract::{Creature, CreatureId, Event, Goods, HEROES, HZ, KindId, News, RoomKind, Then, Tile, Whim};
+use ug_contract::{Creature, CreatureId, Event, Goods, HEROES, HZ, Keeper, KindId, News, RoomKind, Then, Tile, Whim};
 use ug_text::{Lang, key, name, text, with};
 use ug_view::{
     Game,
-    net::{Notice, words::NAME},
+    net::{Notice, words::{NAME, Who}},
 };
 
 #[derive(Clone, Debug)]
@@ -57,6 +57,16 @@ struct Raids {
     home: BTreeMap<CreatureId, u16>,
     /// The end of the newest raid, and from when it may hang.
     end: Option<(Banner, f32)>,
+    /// A raid that has come and whose target is not yet known: the town chooses a tick after the wave comes.
+    coming: Option<u16>,
+}
+/// The name of the person who keeps `k` at the table. None alone, and for computer keepers.
+pub(crate) fn keeper_name(game: &Game, k: Keeper) -> Option<String> {
+    let room = game.table.as_ref()?.room()?;
+    room.seats.iter().find_map(|s| match &s.who {
+        Who::Person { name, .. } if s.keeper == k => Some(drawable(name)),
+        _ => None,
+    })
 }
 /// Seconds from the end of a raid to its banner: when the level ends with it, nobody sees a banner flash by.
 const PAUSE: f32 = 1.2;
@@ -72,6 +82,7 @@ impl Log {
     /// Remembers who there is, and sees what no event tells.
     pub fn look(&mut self, game: &Game, lang: Lang, now: f32) {
         self.ends(game, lang, now);
+        self.aim(game, lang);
         self.guide(game, lang, now);
         if self.known.len() > 600 {
             self.known.retain(|id, _| game.sim.creatures.get(*id).is_some());
@@ -117,6 +128,19 @@ impl Log {
         let title = with(lang, "news.over", &[("n", &wave.to_string())]);
         let lines = if knew.is_some() { vec![went, learned] } else { vec![learned] };
         self.raids.end = Some((Banner { title, lines, icon: "ui.wave".into() }, now + PAUSE));
+    }
+    /// Names the target of a raid that has come, once the town has chosen it. Raids on me stay as they are.
+    fn aim(&mut self, game: &Game, lang: Lang) {
+        let Some(wave) = self.raids.coming else { return };
+        let Some(party) = game.sim.town.parties.iter().find(|p| p.wave == wave) else { return };
+        self.raids.coming = None;
+        if party.against == game.me {
+            return;
+        }
+        let Some(target) = keeper_name(game, party.against) else { return };
+        if let Some((banner, _)) = self.banner.as_mut() {
+            banner.title = with(lang, "news.wave.for", &[("n", &wave.to_string()), ("name", &target)]);
+        }
     }
     /// Shows where the Hollow Way is once it has been spoken of, and tells beginners how to get more workers.
     fn guide(&mut self, game: &Game, lang: Lang, now: f32) {
@@ -294,8 +318,24 @@ impl Log {
                     0 => text(lang, "news.wave.knows0"),
                     _ => with(lang, "news.wave.knows", &[("n", &known.to_string())]),
                 };
-                let banner = Banner { title: with(lang, "news.wave", &[("n", &n)]), lines: vec![size_line, knows], icon: "ui.wave".into() };
+                let mut lines = vec![size_line, knows];
+                // In a shared game of a goal: how many raids are still to beat.
+                let goal = w.company.goal;
+                if goal > 0 {
+                    let beaten = w.story.waves.iter().filter(|note| note.beaten).count() as u16;
+                    let left = goal.saturating_sub(beaten);
+                    lines.push(with(lang, "news.goal", &[("left", &left.to_string()), ("goal", &goal.to_string())]));
+                }
+                let banner = Banner { title: with(lang, "news.wave", &[("n", &n)]), lines, icon: "ui.wave".into() };
                 self.banner = Some((banner, now));
+                self.raids.coming = Some(wave);
+            }
+            // Whose Ember is out: a jolly word for a foe, a sad one for a friend. Our own is told by the end of the game.
+            Event::CoreLost(k) if k != me && k < HEROES => {
+                let Some(who) = keeper_name(game, k) else { return false };
+                let friend = w.company.friends(me, k);
+                let (line, icon) = if friend { ("news.CoreLost.friend", "ui.close") } else { ("news.CoreLost.foe", "ui.done") };
+                self.tell(now, &format!("CoreLost.{}", k.0), icon.into(), with(lang, line, &[("name", &who)]), friend, None, None);
             }
             Event::Escaped(id, tiles) => {
                 self.raids.home.insert(id, tiles);

@@ -119,7 +119,7 @@ pub fn draw(
             let mut head = feet + Vec3::Y * (tall + 0.22);
             // Behind a wall on the near side the signs rise until they are seen over it, with an arrow for who is hidden there.
             let clear = over_walls(&game, m.floor, from);
-            if clear > m.high + tall * if worker { 0.7 } else { 0.5 } && (!lies || keeper == game.me) {
+            if clear > m.high + tall * if worker { 0.7 } else { 0.5 } && (!lies || game.sim.company.friends(game.me, keeper)) {
                 head.y = head.y.max(m.floor.y + clear - base.y);
                 let big = if worker { 0.7 } else { 1.0 };
                 signs::behind(&mut Pen { s: &mut over, at: head, right, up, one }, ink, big);
@@ -207,7 +207,7 @@ fn over_head(pen: &mut Pen, game: &Game, who: &Creature, n: &Near, t: f32) {
     if n.lies {
         // Only my own can still be saved by me.
         let left = who.body.dies_at.saturating_sub(game.sim.tick) as f32 / game.rules.base.down.max(1) as f32;
-        if who.driver == Driver::Down && (hover || who.keeper == game.me) {
+        if who.driver == Driver::Down && (hover || game.sim.company.friends(game.me, who.keeper)) {
             signs::waits(pen, left, half);
         }
         return;

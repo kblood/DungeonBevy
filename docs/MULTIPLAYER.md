@@ -1,9 +1,9 @@
 # Multiplayer: the plan
 
-Status 2026-12-29: steps 1 and 2 are built. Two programs have played a duel over UDP on one machine with equal prints; two machines have not
-tried it yet. The rules for teams (step 3) are in the world: friends share sight and doors and don't fight. Still to come: a map for four,
-choosing sides at the table, together against the town, going on with a saved shared game; then step 4. Written after reading the co-op work
-in OpenCityBevy.
+Status 2026-12-30: steps 1 to 3 are built. Two programs have played a duel and a team game over UDP on one machine with equal prints; two
+machines have not tried it yet, nor have people. There is a land for four (`corners`), sides are chosen at the table, all on one side hold out
+together against the town, and a saved shared game can be gone on with. Still to come: step 4. Written after reading the co-op work in
+OpenCityBevy.
 
 ## In short
 - **Every machine plays the whole game; only orders travel.** The host puts the orders of all players in one row and sends the row out.
@@ -85,7 +85,7 @@ catch up) serves whoever joins late or comes back. Size of the save and time of 
 
 ## Modes
 1. **Duel** – two dungeons, two gates, heroes come for both in turn. Last Ember wins. The map is there: `neighbours` without a computer
-   keeper. Raids can be switched off. A third and fourth place need a new map.
+   keeper. Raids can be switched off. Three or four play on `corners`, the same quarter turned four times.
 2. **Side by side** – teams: friends against raids, against computer keepers or two against two. Own dungeon, own purse, gifts of gold.
    Friends see what each other see, pass each other's doors and don't fight.
 3. **One dungeon, two keepers** – the same Ember, purse and creatures; everybody has their own hand, flag and eyes.
@@ -132,7 +132,8 @@ one gets a wrong world on purpose; all prints equal at the end. Runs without gra
 by address, who is here, colours, ready, start; list of players with ping; notices; `--host`, `--join`).
 Proof: one real game Windows against Linux with scripted players and equal prints, then one with people.
 
-**3. Three and four players, side by side.** Teams in the world, a map for four, gifts, shared sight and doors.
+**3. Three and four players, side by side.** Teams in the world, a map for four, gifts, shared sight and doors. What a dungeon leaves behind when it
+falls while the others play on is in `ug-level/fall.rs`; `company --land corners` with scripted players counts who wins from which chair.
 
 **4. One dungeon, two keepers.** `Command` gets a person; hand, flag and eyes move from the dungeon to the person.
 

@@ -1,7 +1,7 @@
 //! The land of a level as a surveyor would draw it: no gold on it, that is for the player to find.
 
 use ug_canvas::{Area, Canvas, Ink, skin};
-use ug_contract::{Ground, HEROES, Keeper, RoomKind, World};
+use ug_contract::{COLOURS, Ground, HEROES, Keeper, OWNERS, RoomKind, World};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum Spot {
@@ -19,6 +19,8 @@ pub struct Sketch {
     rivals: Vec<(i32, i32)>,
     gates: Vec<(i32, i32)>,
     entrance: Option<(i32, i32)>,
+    /// The Ember of every dungeon that has one, by keeper.
+    cores: Vec<(usize, (i32, i32))>,
 }
 
 const RIVER: Ink = [70, 104, 122, 255];
@@ -41,6 +43,7 @@ impl Sketch {
             rivals: (1..HEROES.0).filter_map(|k| w.core(Keeper(k))).map(at).collect(),
             gates: gates.map(|t| at(*t)).collect(),
             entrance: w.town.entrance.map(at),
+            cores: (0..OWNERS).filter_map(|k| w.core(Keeper(k as u8)).map(|t| (k, at(t)))).collect(),
         }
     }
     fn spot(&self, x: i32, y: i32) -> Option<Spot> {
@@ -100,6 +103,13 @@ impl Sketch {
                     c.rect(Area::new(px, py, k, 1), ink(skin::SEPIA, 190));
                 }
             }
+        }
+        // Each Ember in the colour of its chair.
+        for (keeper, at) in &self.cores {
+            let rgb = COLOURS[*keeper];
+            let ink = [(rgb >> 16) as u8, (rgb >> 8) as u8, rgb as u8, 255];
+            let (x, y) = (left + at.0 * k + k / 2, top + at.1 * k + k / 2);
+            c.rect(Area::new(x - 3, y - 3, 7, 7), ink);
         }
         let mut mark = |at: &(i32, i32), icon: &str| {
             let (x, y) = (left + at.0 * k + k / 2, top + at.1 * k + k / 2);

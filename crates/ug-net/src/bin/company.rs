@@ -1,6 +1,7 @@
 //! Whole shared games in one program, without pictures and faster than the clock:
 //! `company --land duel --seed 1 --games 1 --minutes 10 --people 2 [--computers n] [--delay ms] [--jitter ms] [--loss percent]
-//! [--grade slow|fair|good] [--drop minute] [--late minute] [--spoil minute] [--pause minute] [--assets dir]`
+//! [--grade slow|fair|good] [--drop minute] [--late minute] [--spoil minute] [--pause minute] [--assets dir]
+//! [--sides 0,0,1,1] [--goal waves]`
 //!
 //! Every person is a table with a world and a scripted player of its own; the links have the weather that is asked for. The host draws
 //! 60 frames a second, the others 30 and now and then stand still for a moment. `--drop` cuts a guest off and lets it come back, with
@@ -64,6 +65,27 @@ struct Trial {
     name: String,
     /// The clock of the tables against the real one.
     fast: f64,
+    /// The side of each seat; seats without one are sides of their own.
+    sides: Option<Vec<u8>>,
+    /// Beaten waves for a side that has all the chairs.
+    goal: Option<u16>,
+}
+impl Trial {
+    /// The table as the host opens it: the land, the seed, and the sides and goal that were asked for.
+    fn room(&self, seed: u64) -> Room {
+        let mut room = Room::new(&self.land, seed, &self.name);
+        if let Some(goal) = self.goal {
+            room.goal = goal;
+        }
+        for (seat, side) in room.seats.iter_mut().zip(self.sides.iter().flatten()) {
+            seat.side = *side;
+        }
+        room
+    }
+    /// The side a computer gets on a seat: the one asked for, else the seat's own.
+    fn side_of(&self, seat: u8) -> u8 {
+        self.sides.as_ref().and_then(|sides| sides.get(usize::from(seat))).copied().unwrap_or(seat)
+    }
 }
 
 /// The way the people of a trial are joined; the host is the first person of it, the guests come after.
@@ -114,7 +136,7 @@ impl Person {
 impl Ways {
     /// The first person of the trial: the host, or this program's own guest.
     fn open(trial: &Trial, seed: u64) -> Option<(Ways, Person)> {
-        let room = || Room::new(&trial.land, seed, &trial.name);
+        let room = || trial.room(seed);
         match &trial.net {
             Net::Hub => {
                 let (hub, link) = Hub::open(seed);
@@ -310,6 +332,8 @@ fn main() -> ExitCode {
         port: value("--port").and_then(|v| v.parse().ok()).unwrap_or(ug_net::PORT),
         name: value("--name").cloned().unwrap_or_else(|| if joining { "p1".into() } else { "p0".into() }),
         fast: value("--fast").and_then(|v| v.parse::<f64>().ok()).filter(|f| f.is_finite() && *f > 0.0 && *f <= 1000.0).unwrap_or(1.0),
+        sides: value("--sides").map(|v| v.split(',').filter_map(|side| side.trim().parse().ok()).collect()),
+        goal: value("--goal").and_then(|v| v.parse().ok()),
     };
     let mut good = true;
     for seed in (u64::from(number("--seed", 1))..).take(number("--games", 1) as usize) {
@@ -341,6 +365,7 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
     let mut chance = seed;
     let limit = Duration::from_secs(u64::from(trial.minutes) * 180 + 180);
     let mut failed: Vec<String> = Vec::new();
+    let mut begun: u32 = 0;
     let now = loop {
         let i = (0..all.len()).min_by_key(|i| all[*i].due).unwrap_or(0);
         let now = if real { clock.until(all[i].due) } else { all[i].due };
@@ -350,7 +375,7 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
         }
         let hosts = all[i].table.hosts();
         if i == 0 && hosts {
-            lobby(trial, &mut all[0].table);
+            begun += u32::from(lobby(trial, &mut all[0].table));
             if ending.is_none() {
                 events(trial, &ways, &mut all, &mut course, now);
             }
@@ -407,7 +432,7 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
     });
     let stats = host.table.stats();
     if host.world.tick == 0 {
-        failed.push(format!("the game never began: {:?}", host.table.phase()));
+        failed.push(format!("the game never began after {begun} lobby begins: {:?}, room {:?}", host.table.phase(), host.table.room()));
     }
     let goal = trial.minutes * MINUTE;
     if alone && host.world.tick < goal && host.world.over.is_none() {
@@ -474,32 +499,42 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
         }),
     ];
     let good = agree != Some(false) && faults.found.is_empty() && failed.is_empty();
-    println!(
-        "{}",
-        serde_json::json!({
+    let mut line = serde_json::json!({
             "seed": seed, "tick": host.world.tick, "over": host.world.over.map(|k| k.0), "print": format!("{print:016x}"), "agree": agree,
             "worlds_sent": stats.worlds, "mended": stats.mended, "bytes_up_down": rates,
             "order_ms_median_most": [waits.get(waits.len() / 2), waits.last()], "orders": waits.len(), "stall_ms": stall,
             "save_packed": [save.len(), packed], "us_brief_print_save": costs, "took_over": course.took_over,
             "broken": faults.found.len(), "failed": failed.len(), "s": clock.began.elapsed().as_secs(),
-        })
-    );
+        });
+    if trial.land != "duel" || trial.sides.is_some() || trial.goal.is_some() {
+        // Who won, how many waves came and were beaten, and when each dungeon fell (null: it stood).
+        let world = &host.world;
+        let winners: Vec<u8> = (0..OWNERS as u8).filter(|k| world.won(Keeper(*k))).collect();
+        let seats = host.table.room().map_or(0, |r| r.seats.len());
+        let fell: Vec<Option<u32>> = (0..seats as u8).map(|k| world.company.out.iter().find(|o| o.0 == Keeper(k)).map(|o| o.1)).collect();
+        let beaten = world.story.waves.iter().filter(|n| n.beaten).count();
+        line["winners"] = serde_json::json!(winners);
+        line["waves"] = serde_json::json!([world.story.waves.len(), beaten]);
+        line["fell"] = serde_json::json!(fell);
+    }
+    println!("{line}");
     good
 }
 
 /// The host fills the chairs for the computer and begins when everybody is ready.
-fn lobby(trial: &Trial, table: &mut Table) {
-    let Some(room) = table.room().filter(|r| !r.playing) else { return };
+fn lobby(trial: &Trial, table: &mut Table) -> bool {
+    let Some(room) = table.room().filter(|r| !r.playing) else { return false };
     let seated = room.seats.iter().filter(|s| matches!(s.who, Who::Person { ready: true, here: true, .. })).count();
     if seated < trial.people as usize {
-        return;
+        return false;
     }
     let free = room.seats.iter().enumerate().filter(|s| s.1.who == Who::Open);
     let chairs: Vec<u8> = free.take(trial.computers as usize).map(|s| s.0 as u8).collect();
     for seat in chairs {
-        table.wish(Wish::Chair { seat, who: Who::Computer(300), side: seat });
+        table.wish(Wish::Chair { seat, who: Who::Computer(300), side: trial.side_of(seat) });
     }
     table.wish(Wish::Begin);
+    true
 }
 
 /// What was asked for happens when the host's game has come so far.
@@ -599,7 +634,8 @@ fn step(p: &mut Person, now: Duration, rules: &Rules, grade: Grade, ending: bool
         }
     }
     let Some(me) = p.table.me() else { return };
-    if ending || p.off || !p.playing() || p.world.over.is_some() {
+    // Whose dungeon is out does nothing more: its orders would do nothing.
+    if ending || p.off || !p.playing() || p.world.over.is_some() || !p.world.keepers.get(usize::from(me.0)).is_some_and(|k| k.plays) {
         return;
     }
     let player = p.player.get_or_insert_with(|| Player::of(me, grade));
