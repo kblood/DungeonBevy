@@ -129,11 +129,7 @@ fn step(
             fx.looks = Looks::new(&game.rules, &game.sheets);
         }
     }
-    let speed = match *mode {
-        Mode::Paused => 0.0,
-        Mode::Play => game.speed as f32 / 100.0,
-        Mode::Title | Mode::Over => 1.0,
-    };
+    let speed = game.pace(*mode);
     let quality = usize::from(options.quality).min(2);
     fx.pool.most = [1500, 4000, 8000][quality];
     fx.pool.rich = [0.45, 1.0, 1.6][quality];

@@ -6,8 +6,13 @@ use ug_contract::*;
 const ME: Keeper = Keeper(0);
 const OTHER: Keeper = Keeper(1);
 const HOLLOW_WAY: Tile = Tile::new(20, 38);
+/// The gate and the Ember of the two corners, each the other turned half round.
+pub const GATES: [Tile; 2] = [HOLLOW_WAY, Tile::new(27, 9)];
+pub const CORES: [Tile; 2] = [Tile::new(10, 39), Tile::new(37, 8)];
+pub const ENTRANCE: Tile = Tile::new(23, 23);
 
-pub fn make(seed: u64, rules: &Rules) -> World {
+/// Seed, size and everything that lies between the two dungeons, mirrored all over. Also the map of the duel.
+pub fn land(seed: u64, rules: &Rules) -> Brush<'_> {
     let mut b = Brush::new(seed, 48, 48, rules);
     b.mirror = true;
     // The hall in the middle and a crooked way towards each keeper, which ends six tiles before his floor.
@@ -18,7 +23,7 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     for at in [(22, 22), (25, 22)] {
         b.put(at.0, at.1, Ground::Rock);
     }
-    b.w.town.entrance = Some(Tile::new(23, 23));
+    b.w.town.entrance = Some(ENTRANCE);
     // Between the two: a lake on either side, fire where it is shortest.
     b.blob((9, 11), 5, 4, Ground::Water);
     b.blob((18, 17), 2, 2, Ground::Lava);
@@ -36,17 +41,28 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     }
     b.sleeper("gloop", 2, (9, 11));
     b.mirror = false;
-    b.gate(HOLLOW_WAY, ME);
-    b.gate(Tile::new(27, 9), OTHER);
-    let cores = [(ME, Tile::new(10, 39)), (OTHER, Tile::new(37, 8))];
-    for (k, at) in cores {
-        b.base(k, at);
-        for t in b.w.map.tiles() {
-            if b.w.map[t].ground == Ground::Gold && t.far(at) <= 90 {
-                b.w.map[t].seen.set(k, true);
-            }
-        }
-    }
+    b
+}
+
+/// The Ember of one corner, and the seams that shine through to it.
+pub fn dungeon(b: &mut Brush, k: Keeper, corner: usize) {
+    b.base(k, CORES[corner]);
+    b.shine(k, CORES[corner], 90);
+}
+
+/// What the heroes dig through towards both, so that no wave is shut out.
+pub fn breach_ways() -> Vec<Tile> {
+    let mut ways: Vec<Tile> = (32..=36).map(|y| Tile::new(11, y)).collect();
+    ways.extend((11..=15).map(|y| Tile::new(36, y)));
+    ways
+}
+
+pub fn make(seed: u64, rules: &Rules) -> World {
+    let mut b = land(seed, rules);
+    b.gate(GATES[0], ME);
+    b.gate(GATES[1], OTHER);
+    dungeon(&mut b, ME, 0);
+    dungeon(&mut b, OTHER, 1);
     b.w.town.next_wave = rules.base.first_wave;
     let mut w = b.w;
     w.keeper(OTHER).computer = Some(Rival { skill: 120, ..Rival::default() });
@@ -54,9 +70,7 @@ pub fn make(seed: u64, rules: &Rules) -> World {
     story::few_hints(&mut w.story, rules);
     story::say(&mut w.story, vec![When::After(secs(120)), story::not_yet(FLAG_GATE)], "hint.gate");
     story::say(&mut w.story, vec![story::flag(FLAG_ESCAPED, 1)], "hint.escaped");
-    let mut ways: Vec<Tile> = (32..=36).map(|y| Tile::new(11, y)).collect();
-    ways.extend((11..=15).map(|y| Tile::new(36, y)));
-    story::breach(&mut w.story, rules.base.first_wave, &ways);
+    story::breach(&mut w.story, rules.base.first_wave, &breach_ways());
     let s = &mut w.story;
     story::say(s, vec![When::After(secs(75))], "hint.rival");
     // He writes.

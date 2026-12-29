@@ -13,3 +13,5 @@ pub use space::*;
 
 /// The contract under a short name. Its `World` is not Bevy's.
 pub use ug_contract as c;
+/// The words of shared games, for crates that only need their names.
+pub use ug_net as net;

@@ -55,7 +55,8 @@ pub(crate) fn conduct(
     }
 
     // A fight is felt at once and forgotten slowly.
-    let playing = *mode == Mode::Play;
+    // The menu over a shared game stops no fight.
+    let playing = *mode == Mode::Play || *mode == Mode::Paused && game.shared();
     let more = if playing { blows(&game) as f32 * 0.06 } else { 0.0 };
     score.fight = (score.fight + more - passed * if playing { 0.09 } else { 0.4 }).clamp(0.0, 1.0);
     let music = loudness(options.music);

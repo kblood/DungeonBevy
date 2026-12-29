@@ -116,7 +116,7 @@ pub fn escape(w: &mut World, id: CreatureId, out: &mut Vec<Event>) {
     let mut tiles = 0;
     for (t, what) in seen {
         let nr = w.map.nr(t);
-        tiles += u16::from(what != Rumour::Solid && w.map[t].owner == Keeper(0));
+        tiles += u16::from(what != Rumour::Solid && counted(w, w.map[t].owner));
         if let Some(old) = w.town.known.get_mut(nr) {
             // Walking over a trap that did not go off doesn't prove that there is none.
             let still = matches!(old, Rumour::Trap(_)) && what == Rumour::Floor && traps.iter().any(|x| x.0 == t);
@@ -131,11 +131,16 @@ pub fn escape(w: &mut World, id: CreatureId, out: &mut Vec<Event>) {
     out.push(Event::Left(id, HEROES));
 }
 
+/// Whose dungeon the town wants to know: the player's; when several play, everybody's who is still in.
+fn counted(w: &World, owner: Keeper) -> bool {
+    if w.company.alone() { owner == Keeper(0) } else { owner < HEROES && w.state(owner).plays }
+}
+
 /// [`Town::knowledge`] anew: the player may have dug since.
 pub fn count(w: &mut World) {
     let (mut open, mut known) = (0u32, 0u32);
     for (cell, rumour) in w.map.cells.iter().zip(&w.town.known) {
-        if cell.owner == Keeper(0) && cell.ground.open() {
+        if counted(w, cell.owner) && cell.ground.open() {
             open += 1;
             known += u32::from(!matches!(rumour, Rumour::Unknown | Rumour::Solid));
         }

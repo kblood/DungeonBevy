@@ -8,6 +8,7 @@ mod arena;
 mod bones;
 mod cellar;
 mod company;
+mod fall;
 mod meadow;
 mod neighbours;
 mod paint;
@@ -77,18 +78,26 @@ pub fn start(level: &str, seed: u64, rules: &Rules) -> World {
     start_with(level, seed, difficulty, rules)
 }
 
-pub fn start_with(level: &str, seed: u64, difficulty: Difficulty, rules: &Rules) -> World {
-    // How long the town takes, in hundredths, how many come, and how much gold the player begins with.
-    let (time, force, gold) = match difficulty {
+/// How long the town takes, in hundredths, how many come, and how much gold a player alone begins with.
+fn heroes_of(difficulty: Difficulty) -> (u32, u16, i32) {
+    match difficulty {
         Difficulty::Easy => (125, 65, 1000),
         Difficulty::Normal => (100, 100, 0),
         Difficulty::Hard => (85, 135, -700),
-    };
+    }
+}
+/// The rules with the town's waits made so many hundredths as long.
+fn timed(rules: &Rules, time: u32) -> Rules {
     let mut rules = rules.clone();
     for ticks in [&mut rules.base.first_wave, &mut rules.base.waves] {
         *ticks = *ticks * time / 100;
     }
-    let rules = &rules;
+    rules
+}
+
+pub fn start_with(level: &str, seed: u64, difficulty: Difficulty, rules: &Rules) -> World {
+    let (time, force, gold) = heroes_of(difficulty);
+    let rules = &timed(rules, time);
     let level = LEVELS.into_iter().find(|l| l.key == level).unwrap_or(LEVELS[0]);
     let mut w = match level.key {
         "cellar" => cellar::make(seed, rules),
@@ -131,5 +140,10 @@ pub fn start_with(level: &str, seed: u64, difficulty: Difficulty, rules: &Rules)
 
 /// Where the camera should look first: the fight in the arena, else the player's Ember.
 pub fn focus(w: &World) -> Tile {
-    if w.story.level == "arena" { arena::MIDDLE } else { w.core(Keeper(0)).unwrap_or(Tile::new(w.map.w / 2, w.map.h / 2)) }
+    focus_of(w, Keeper(0))
+}
+/// The same for any of those who play together.
+pub fn focus_of(w: &World, keeper: Keeper) -> Tile {
+    let core = || w.keepers.get(usize::from(keeper.0)).and_then(|_| w.core(keeper));
+    if w.story.level == "arena" { arena::MIDDLE } else { core().unwrap_or(Tile::new(w.map.w / 2, w.map.h / 2)) }
 }

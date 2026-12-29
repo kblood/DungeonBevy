@@ -133,12 +133,7 @@ pub fn ready(
 
 /// Seconds of the game in this frame.
 pub fn passed(time: &Time, mode: Mode, game: &Game) -> f32 {
-    time.delta_secs().min(0.1)
-        * match mode {
-            Mode::Title | Mode::Over => 1.0,
-            Mode::Paused => 0.0,
-            Mode::Play => game.speed as f32 / 100.0,
-        }
+    time.delta_secs().min(0.1) * game.pace(mode)
 }
 
 /// Clips follow the clock of the game, not Bevy's: every running clip gets its place set by hand and has speed 0, so that blows stay in

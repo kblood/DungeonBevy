@@ -2,10 +2,13 @@
 //! was refused.
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use ug_canvas::Banner;
+use ug_canvas::{Banner, letter};
 use ug_contract::{Creature, CreatureId, Event, Goods, HEROES, HZ, KindId, News, RoomKind, Then, Tile, Whim};
 use ug_text::{Lang, key, name, text, with};
-use ug_view::Game;
+use ug_view::{
+    Game,
+    net::{Notice, words::NAME},
+};
 
 #[derive(Clone, Debug)]
 pub(crate) struct Item {
@@ -220,10 +223,38 @@ impl Log {
     /// True if there was something for us.
     pub fn hear(&mut self, game: &Game, lang: Lang, now: f32) -> bool {
         let mut heard = false;
+        for news in &game.notices {
+            self.table_news(now, news, lang);
+            heard = true;
+        }
+        if let Some(why) = game.ended {
+            let why = text(lang, &format!("net.why.{}", format!("{why:?}").to_lowercase()));
+            self.tell(now, "net.ended", "ui.close".into(), with(lang, "net.ended", &[("why", &why)]), true, None, None);
+            heard = true;
+        }
         for e in &game.events {
             heard |= self.event(game, lang, now, e);
         }
         heard
+    }
+    /// Who came and went, and who holds time.
+    fn table_news(&mut self, now: f32, news: &Notice, lang: Lang) {
+        let (key, icon, name) = match news {
+            Notice::Came(name) => ("net.came", "ui.creatures", name),
+            Notice::Left(name) => ("net.left", "ui.close", name),
+            Notice::Back(name) => ("net.back", "ui.done", name),
+            Notice::Paused(name) => ("net.paused", "ui.pause", name),
+            Notice::GoesOn(name) => ("net.goeson", "ui.play", name),
+            // What differed is for the log file.
+            Notice::Mended(_) => return self.tell(now, "net.mended", "ui.done".into(), text(lang, "net.mended"), false, None, None),
+        };
+        let name = drawable(name);
+        // Only the newest of each person, and only the newest word about time.
+        let sort = match news {
+            Notice::Paused(_) | Notice::GoesOn(_) => "net.time".to_owned(),
+            _ => format!("net.who.{name}"),
+        };
+        self.tell(now, &sort, icon.into(), with(lang, key, &[("", &name)]), false, None, None);
     }
     fn event(&mut self, game: &Game, lang: Lang, now: f32, e: &Event) -> bool {
         let (w, me) = (&game.sim, game.me);
@@ -336,6 +367,12 @@ impl Log {
         let icon = if key.ends_with("failed") { "ui.close" } else { "ui.done" };
         self.tell(now, "notice", icon.into(), text(lang, key), false, None, None);
     }
+}
+
+/// A name somebody else has typed: not too long, and only letters that can be drawn.
+pub(crate) fn drawable(name: &str) -> String {
+    let unknown = letter('\u{1}');
+    name.chars().take(NAME).map(|c| if letter(c) == unknown { '?' } else { c }).collect()
 }
 
 /// Icon and name.

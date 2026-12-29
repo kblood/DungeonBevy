@@ -11,18 +11,24 @@
 
 #![forbid(unsafe_code)]
 
+mod door;
 mod guest;
 mod host;
 mod hub;
 mod link;
+mod pace;
+mod pack;
+mod pipe;
 mod prints;
 mod table;
+mod turns;
+pub mod udp;
 pub mod words;
 
 pub use hub::{Hub, Weather};
 pub use link::{How, LOOSE, Link, News, Peer, Traffic};
 pub use prints::{brief, first_difference, of_rules};
-pub use table::{Frame, Notice, Phase, Table};
+pub use table::{Frame, Notice, Phase, Stats, Table};
 pub use words::{Room, Seat, Who, Why, Wish};
 
 /// Counts up when the words or their meaning change. Other numbers are refused at the door.

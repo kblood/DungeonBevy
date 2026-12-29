@@ -37,7 +37,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: Swatinem/rust-cache@v2
         with: { shared-key: games, save-if: "true" }
-      - run: cargo build --release --locked -p ug-sim --bin match
+      - run: cargo build --release --locked -p ug-sim --bin match -p ug-net --bin company
       - name: Play
         run: |
           mkdir -p test-results
@@ -45,6 +45,11 @@ jobs:
           play meadow 1 40 --play & play meadow 2 40 --play & play neighbours 1 40 --play & play neighbours 2 40 --two &
           wait
           play arena 1 5 & play showcase 1 10 & play meadow 3 40 --two & play neighbours 3 40 --play &
+          wait
+          # Shared games: several scripted people, each with a world of their own that must stay the same.
+          share() { name=$1; shift; timeout 400 ./target/release/company --land duel --people 2 "$@" > test-results/company-$name.log 2>&1 || echo "BROKEN company $name: exit $?" >> test-results/company-$name.log; }
+          share long --seed 11 --minutes 40 --delay 80 --jitter 30 --loss 2 --grade good & share bad --seed 12 --minutes 15 --delay 250 --jitter 100 --loss 10 &
+          share drop --seed 13 --minutes 15 --delay 40 --jitter 10 --loss 1 --drop 4 & share spoil --seed 14 --minutes 15 --delay 40 --jitter 10 --loss 1 --spoil 4 &
           wait
           for f in test-results/*.log; do echo "== $f"; grep -aE "BROKEN|panicked" -A2 $f | head -40; tail -n 6 $f | cut -c1-600; done
           ! grep -aqE "BROKEN|panicked" test-results/*.log

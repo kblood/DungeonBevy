@@ -102,7 +102,7 @@ impl Input<'_> {
 
 /// The creature I look through, while it is there.
 pub(crate) fn eyes_of(game: &Game) -> Option<CreatureId> {
-    game.mine().magic.eyes.filter(|id| game.sim.creatures.get(*id).is_some())
+    game.eyes()
 }
 /// Looks like a block to the player: he does not learn from the mouse what is dug in the dark.
 pub(crate) fn solid(game: &Game, t: Tile) -> bool {

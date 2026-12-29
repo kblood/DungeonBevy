@@ -120,17 +120,22 @@ pub(crate) fn keys(
     // By the letter on the key, not its place: they are elsewhere on a Danish keyboard.
     let faster = sign("+") || sign("=") && hit(KeyCode::Equal);
     if faster || sign("-") {
-        let now = if game.speed == 0 { *resume } else { game.speed };
-        let step = SPEEDS.iter().position(|s| *s >= now).unwrap_or(1);
-        let step = if faster { (step + 1).min(SPEEDS.len() - 1) } else { step.saturating_sub(1) };
-        game.speed = SPEEDS[step];
-        ring.write(Ring::Click);
+        if game.sets_speed() {
+            let now = if game.speed == 0 { *resume } else { game.speed };
+            let step = SPEEDS.iter().position(|s| *s >= now).unwrap_or(1);
+            let step = if faster { (step + 1).min(SPEEDS.len() - 1) } else { step.saturating_sub(1) };
+            game.set_speed(SPEEDS[step]);
+            ring.write(Ring::Click);
+        } else {
+            ring.write(Ring::Refused);
+        }
     }
     if eyes_of(&game).is_some() {
         return;
     }
     if hit(KeyCode::Space) {
-        game.speed = if game.speed == 0 { (*resume).max(50) } else { 0 };
+        let to = if game.speed == 0 { (*resume).max(50) } else { 0 };
+        game.set_speed(to);
         ring.write(Ring::Click);
     }
     if hit(KeyCode::Tab) && !keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]) {

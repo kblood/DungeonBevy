@@ -1,7 +1,7 @@
 # Multiplayer: the plan
 
-Status: a plan, nothing is built. Written 2026-12-29 after reading the co-op work in OpenCityBevy (its agreement, and its wire as far as
-it was written that day).
+Status 2026-12-29: step 1 is built (several games in one program stay the same over bad links; the running game can sit at a table), and
+so is the UDP link of step 2. Opening and joining from the menu comes next. Written after reading the co-op work in OpenCityBevy.
 
 ## In short
 - **Every machine plays the whole game; only orders travel.** The host puts the orders of all players in one row and sends the row out.
@@ -35,7 +35,7 @@ That is 45 minutes of game without one difference. Both are x86-64; other proces
 
 ### What we do take from OpenCity
 - **The game does not know the network library.** Only one file names it; the rest sees words and a seam.
-- Its `wire/net.rs` (open, join, leave, two channels, port in use told in plain words, counters for traffic) and the handshake in
+- What its `wire/net.rs` can do (open, join, leave, two channels, port in use told in plain words, counters for traffic) and the handshake in
   `wire/session.rs`: hello with version and name, admitted or refused with a reason, came, went, cut off, ping for the player list.
 - Links inside one program and an artificial bad network (delay, jitter, loss), so that tests need neither ports nor two machines.
 - The agreement first, in one commit, then the lanes. Lanes only add to it, in commits of their own.
@@ -126,7 +126,7 @@ Tests for alone: the prints of the table above stay the same.
 Proof: `match --net` plays two to four scripted players through links with 0, 80 and 250 ms, jitter and 5 % loss, one falls out and comes back,
 one gets a wrong world on purpose; all prints equal at the end. Runs without graphics, a few seconds a game.
 
-**2. Two machines.** Lanes: *wire* (`ug-net/src/wire.rs`, from OpenCity's `net.rs`; payload is bytes, so it knows neither game) and *door* (menu: open a game, join
+**2. Two machines.** Lanes: *wire* (`ug-net/src/{pipe,udp}.rs`, our own; payload is bytes, so it knows neither game; built) and *door* (menu: open a game, join
 by address, who is here, colours, ready, start; list of players with ping; notices; `--host`, `--join`).
 Proof: one real game Windows against Linux with scripted players and equal prints, then one with people.
 
@@ -142,8 +142,8 @@ step 2 one to two hours, step 3 two hours, step 4 one to two. The first game aga
 - **New code that breaks the rule** (a float, a clock, a `HashMap`, reading `game.me` or an option in the rules). `ug-contract` forbids it
   already; the build gets a search for it.
 - **The port.** Many home routers let nobody in. First version: a private network or an opened port, with a page that says how.
-- **The library.** Lightyear 0.31 fits our Bevy 0.20 but does far more than we need. All it has to do is carry bytes, so our own small UDP can replace
-  it behind `Link`. We decide at the start of step 2, by how OpenCity's wire has done by then.
+- **The library.** Decided: no Lightyear. All it would have to do is carry bytes, so our own small UDP does that behind `Link`
+  (`ug-net/src/{pipe,udp}.rs`): no engine, no new dependency, and its tests run on Linux and Windows without a window.
 - **Balance** was measured against the computer keeper. A duel between equals may last too long; the scripted players tell us before people do.
 
 ## Later perhaps

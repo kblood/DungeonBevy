@@ -114,7 +114,7 @@ pub(crate) fn show(
     }
 
     // Whose card is open: the one under the mouse, else the one chosen.
-    let eyes = game.mine().magic.eyes;
+    let eyes = game.eyes();
     let hover = pointer.creature.filter(|_| !pointer.on_panel && eyes.is_none());
     if desk.hover.0 != hover {
         desk.hover = (hover, now);

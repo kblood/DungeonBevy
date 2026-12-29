@@ -121,6 +121,7 @@ Avatar, Lord of the Land. Ours: moldling, the Ember, the Hollow Way, larder, den
 | magic | crates/ug-magic, part/magic.rs |
 | craft | crates/ug-craft, part/craft.rs |
 | level | crates/ug-level, part/story.rs |
+| net | crates/ug-net |
 | match | crates/ug-sim, crates/ug-rules, src/play.rs, scripts/ |
 | terrain | crates/ug-terrain |
 | props | crates/ug-props, crates/ug-shape |

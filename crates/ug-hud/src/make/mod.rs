@@ -80,7 +80,7 @@ impl Make<'_> {
     }
     /// Orders are carried out in the next tick, and time may stand still: so what is ordered counts as done here.
     fn ordered<T>(&self, wanted: impl Fn(&Order) -> Option<T>) -> Option<T> {
-        self.game.sim.queue.iter().rev().filter(|c| c.by == self.game.me).find_map(|c| wanted(&c.order))
+        self.game.ordered().rev().find_map(wanted)
     }
 }
 

@@ -3,6 +3,7 @@
 #   match <name>: <arguments of match>          a whole game without pictures
 #   company <name>: <arguments of company>      a shared game of several scripted people, the same
 #   test                                        the rule tests
+#   wintest                                     the tests of ug-net on Windows: sockets are another matter there
 #   sounds                                      every sound as a WAV file, as artifact `lane-shell`
 #   pages                                       every page of the menu as a picture, the same
 #   boards                                      all boards and icons of the HUD, drawn without the game
@@ -101,3 +102,11 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: lane-shell, path: test-results, if-no-files-found: ignore }
+  windows:
+    if: contains(github.event.head_commit.message, 'wintest')
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: Swatinem/rust-cache@v2
+        with: { shared-key: windows-net, save-if: "true" }
+      - run: cargo test --locked -p ug-net --no-fail-fast

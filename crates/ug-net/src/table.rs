@@ -29,6 +29,16 @@ pub enum Phase {
     /// It is over for this machine; throw the table away. The world stays as it was: whoever wants may go on with it.
     Ended(Why),
 }
+/// Counters for logs and the company program.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct Stats {
+    /// Worlds sent (host) or taken (guest).
+    pub worlds: u32,
+    /// How often two machines did not agree and the world was sent for that.
+    pub mended: u32,
+    /// The longest a guest stood waiting for a bundle while nobody had stopped time.
+    pub stall: Duration,
+}
 /// What has changed in a frame.
 #[derive(Clone, Debug, Default)]
 pub struct Frame {
@@ -64,9 +74,19 @@ impl Table {
     }
     /// Once in every frame, whatever is on the screen: hears, answers, runs the ticks that are due in `world`. `now` as in [`Link::pump`].
     pub fn frame(&mut self, now: Duration, world: &mut World, rules: &Rules) -> Frame {
+        self.frame_with(now, world, rules, &mut |_, _| {})
+    }
+    /// The same, and shows every tick to `see`: before it, with its orders in the queue (`None`), and after it with its events.
+    pub fn frame_with(&mut self, now: Duration, world: &mut World, rules: &Rules, see: &mut dyn FnMut(&World, Option<&[Event]>)) -> Frame {
         match &mut self.side {
-            Side::Host(h) => h.frame(now, world, rules),
-            Side::Guest(g) => g.frame(now, world, rules),
+            Side::Host(h) => h.frame(now, world, rules, see),
+            Side::Guest(g) => g.frame(now, world, rules, see),
+        }
+    }
+    pub fn stats(&self) -> Stats {
+        match &self.side {
+            Side::Host(h) => h.stats(),
+            Side::Guest(g) => g.stats(),
         }
     }
     /// An order of mine. It is carried out by everybody in the same tick, soon.

@@ -65,7 +65,7 @@ pub(crate) fn hands(input: Input, mut reach: Reach, mut desk: ResMut<Desk>, mut 
     let (desk, panes) = (&mut *desk, &mut *panes);
     // `awake`: a click that closed a menu is not meant for us too. After loading, the pointer still speaks of the old map.
     let ours = *input.mode == Mode::Play && desk.awake && desk.round == Some(reach.game.round);
-    if !ours || reach.game.mine().magic.eyes.is_some() {
+    if !ours || reach.game.eyes().is_some() {
         desk.point(None, input.time.elapsed_secs());
         desk.scrolls = false;
         return;
@@ -165,7 +165,7 @@ pub(crate) fn heroes(game: &Game) -> Vec<CreatureId> {
 /// Whom one would send to the front: not those who are there already, idle ones before busy ones, then the highest level.
 fn best(game: &Game, kind: KindId) -> Option<CreatureId> {
     // Time may stand still: whoever is ordered into the hand is as good as in it.
-    let ordered = |id: CreatureId| game.sim.queue.iter().any(|c| matches!(c.order, Order::PickUp { creature } if creature == id));
+    let ordered = |id: CreatureId| game.ordered().any(|o| matches!(*o, Order::PickUp { creature } if creature == id));
     let free = |c: &Creature| !c.gone && !matches!(c.driver, Driver::Hand | Driver::Down | Driver::Fight | Driver::Player | Driver::Captive);
     let mine = |c: &Creature| c.kind == kind && c.keeper == game.me && c.captive.is_none();
     let all = game.sim.creatures.iter().filter(|(id, c)| mine(c) && free(c) && !ordered(*id));
@@ -222,7 +222,9 @@ fn carry_out(act: Do, desk: &mut Desk, reach: &mut Reach) {
             ring = if reach.town.0 { Ring::Open } else { Ring::Close };
             desk.map_at = 0.0;
         }
-        Do::Speed(speed) => game.speed = speed,
+        // Only the host of a shared game chooses how fast; anybody may stop time and let it go on.
+        Do::Speed(speed) if speed > 0 && game.speed > 0 && speed != game.speed && !game.sets_speed() => ring = Ring::Refused,
+        Do::Speed(speed) => game.set_speed(speed),
         Do::Look(nr) => {
             let item = desk.log.items.iter_mut().find(|i| i.nr == nr);
             if let Some(item) = item {

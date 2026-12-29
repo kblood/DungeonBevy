@@ -28,6 +28,8 @@ pub(crate) struct Plans {
     /// Counts changes, for the picture.
     version: u32,
     last: u32,
+    /// The game they are drawn in, [`Game::land`].
+    land: u32,
 }
 /// So long the ready part waits for the rest.
 const PATIENCE: u32 = 6 * HZ;
@@ -85,9 +87,16 @@ impl Plans {
 
 /// Twice a second: what has become ready is built, as far as the gold goes.
 pub(crate) fn fulfil(live: Res<Live>, mut game: ResMut<Game>, mut plans: ResMut<Plans>) {
-    if live.new {
+    if plans.land != game.land {
+        plans.land = game.land;
         plans.clear();
         plans.last = game.sim.tick;
+        return;
+    }
+    // The same game sent anew by the host: the plans hold, but its clock may be a little behind.
+    if live.new {
+        plans.last = game.sim.tick;
+        plans.version += 1;
         return;
     }
     let tick = game.sim.tick;
@@ -99,6 +108,15 @@ pub(crate) fn fulfil(live: Res<Live>, mut game: ResMut<Game>, mut plans: ResMut<
     plans.last = tick;
     plans.all.retain_mut(|p| {
         if tick < p.since + 3 {
+            return true;
+        }
+        // At a table orders take a moment: nothing is judged, and nothing sent twice, while they are on the way.
+        let pending = |o: &Order| match *o {
+            Order::Mark { from, to, on: true } => (from, to) == (p.from, p.to),
+            Order::Build { room, from, to } => (room, from, to) == (p.room, p.from, p.to),
+            _ => false,
+        };
+        if game.shared() && game.ordered().any(pending) {
             return true;
         }
         let (fit, cost) = ug_rooms::plan(&game.sim, &game.rules, game.me, p.room, p.from, p.to);

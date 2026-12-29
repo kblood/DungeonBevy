@@ -3,11 +3,11 @@
 use super::{Make, clock, small, thousandths};
 use crate::{
     clicks::{Do, heroes},
-    log::{OPEN, goods},
+    log::{OPEN, drawable, goods},
 };
 use ug_canvas::{Gauge, Guide, NewsList, Note, Plot, Report, Tasks, Tip, Top, Town, skin};
 use ug_contract::{Device, Goods, HZ, RoomKind, SpellKind};
-use ug_view::Tool;
+use ug_view::{Tool, net::Who};
 
 impl Make<'_> {
     pub fn top(&self) -> Top<Do> {
@@ -162,6 +162,13 @@ impl Make<'_> {
     pub fn guide(&self) -> Option<Guide> {
         let (game, held) = (self.game, self.game.mine().magic.hand.len());
         let done = |key: &str| format!("{} {}", self.text(key), self.text("tool.done"));
+        if self.tool == Tool::Hand
+            && held == 0
+            && !self.town
+            && let Some(line) = self.table_line()
+        {
+            return Some(line);
+        }
         let (icon, title, text) = match self.tool {
             Tool::Hand if held > 0 => ("ui.hand".into(), self.count("tool.holds", held), self.text("tool.holds.about")),
             Tool::Hand if self.town => ("ui.town".into(), self.text("hud.town"), self.text("hud.town.guide")),
@@ -197,6 +204,28 @@ impl Make<'_> {
         Some(Guide { icon, title, text, warn })
     }
 
+    /// In a shared game: who has stopped time, whom the game waits for, or that the host's world is on the way.
+    fn table_line(&self) -> Option<Guide> {
+        let room = self.game.room()?;
+        let who = |seat: u8| match room.seats.get(usize::from(seat)).map(|s| &s.who) {
+            Some(Who::Person { name, .. }) => drawable(name),
+            _ => "?".into(),
+        };
+        let line = |icon: &str, title: &str, text: String| {
+            Some(Guide { icon: icon.into(), title: self.text(title), text, warn: String::new() })
+        };
+        if self.game.fetching() {
+            line("ui.pause", "net.fetching", self.text("net.fetching.about"))
+        } else if let Some(seat) = room.paused {
+            let text = format!("{} {}", self.with("net.paused", &[("", &who(seat))]), self.text("net.paused.about"));
+            line("ui.pause", "hud.paused", text)
+        } else if let Some(seat) = room.waits_for {
+            line("ui.pause", "net.waits", self.with("net.waits.about", &[("", &who(seat))]))
+        } else {
+            None
+        }
+    }
+
     /// `top`: how far down the list begins.
     pub fn news(&self, top: i32) -> Option<NewsList<Do>> {
         let room = ((self.h - 130 - top) / 26).clamp(1, 8) as usize;
@@ -220,7 +249,7 @@ impl Make<'_> {
         (!rows.is_empty()).then_some(NewsList { rows })
     }
     pub fn note(&self) -> Option<Note<Do>> {
-        if self.game.mine().magic.eyes.is_some() {
+        if self.game.eyes().is_some() {
             return Some(Note { icon: "spell.Possess".into(), text: self.text("hud.eyes"), act: None, tip: Tip::default() });
         }
         let text = self.text(&self.desk.log.notes.front()?.key);

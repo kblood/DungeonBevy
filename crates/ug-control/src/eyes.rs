@@ -49,9 +49,10 @@ pub(crate) fn steer(
     }
     if input.keys.just_pressed(KeyCode::Escape) || input.keys.just_pressed(KeyCode::KeyE) {
         game.order(Order::Release);
-        if game.speed == 0 {
-            // Orders wait while time stands still, and nobody shall be locked into a head.
-            game.speed = 100;
+        if !game.shared() && game.speed == 0 {
+            // Orders wait while time stands still, and nobody shall be locked into a head. At a table the view lets go by itself
+            // ([`Game::eyes`]), so that somebody else's pause stays.
+            game.set_speed(100);
         }
         ring.write(Ring::Close);
         return;
@@ -84,8 +85,8 @@ pub(crate) fn steer(
         None => true,
         Some(old) if old == now => false,
         Some(old) if old.strike != now.strike || (old.go == (0, 0)) != (now.go == (0, 0)) => true,
-        // Turning changes it all the time: once a tick is enough, and not for a hair's breadth.
-        Some(old) => tick != sent.tick && (apart(old.look, now.look) || apart(old.go, now.go)),
+        // Turning changes it all the time: once a tick is enough (once a turn at a table), and not for a hair's breadth.
+        Some(old) => tick.abs_diff(sent.tick) >= game.steer_gap() && (apart(old.look, now.look) || apart(old.go, now.go)),
     };
     if send {
         game.order(Order::Steer(now));

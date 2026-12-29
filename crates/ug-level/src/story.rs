@@ -1,6 +1,6 @@
 //! Triggers, finds, tasks, waves, and who has won: writes [`World::story`] and [`World::over`].
 
-use crate::{arena, showcase};
+use crate::{arena, fall, showcase};
 use ug_contract::*;
 
 const ME: Keeper = Keeper(0);
@@ -18,9 +18,15 @@ pub fn step(w: &mut World, rules: &Rules, out: &mut Vec<Event>) {
     if w.over.is_some() {
         return;
     }
-    if let Some(winner) = decided(w) {
+    fall::hand_over(w);
+    let winner = if w.company.alone() { decided(w) } else { fall::fallen(w, out) };
+    if let Some(winner) = winner {
         end(w, winner, out);
         return;
+    }
+    if !w.company.alone() {
+        fall::aim_waves(w);
+        fall::turn_entrance(w);
     }
     match w.story.level.as_str() {
         "arena" => arena::step(w, rules),
@@ -50,7 +56,7 @@ fn core_health(w: &World, k: Keeper) -> Option<i32> {
         _ => None,
     }
 }
-fn lost(w: &World, k: Keeper) -> bool {
+pub fn lost(w: &World, k: Keeper) -> bool {
     w.state(k).plays && core_health(w, k).is_none_or(|h| h <= 0)
 }
 fn decided(w: &World) -> Option<Keeper> {
@@ -186,6 +192,15 @@ fn set_flag(story: &mut Story, nr: u8, to: i32) {
 
 fn count(w: &mut World, rules: &Rules) {
     let beaten = w.story.waves.iter().filter(|n| n.beaten).count() as i32;
+    if !w.company.alone() {
+        // Hints go to everybody: the one about the gate only while nobody at all has one.
+        let gate = (0..HEROES.0).map(Keeper).any(|k| w.state(k).plays && w.rooms_of(k, RoomKind::Gate).next().is_some());
+        set_flag(&mut w.story, FLAG_WAVES_BEATEN, beaten);
+        let come = w.story.waves.len() as i32;
+        set_flag(&mut w.story, FLAG_WAVES_COME, come);
+        set_flag(&mut w.story, FLAG_GATE, gate.into());
+        return;
+    }
     let jail = &w.state(ME).jail;
     let had = i32::from(jail.turned) + i32::from(jail.withered) + i32::from(jail.fled);
     let captives = had + w.creatures.iter().filter(|(_, c)| c.captive.is_some_and(|c| c.of == ME)).count() as i32;

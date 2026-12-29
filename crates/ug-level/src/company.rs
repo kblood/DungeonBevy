@@ -1,6 +1,6 @@
 //! Beginning a game of several people. Owner: lane `people`.
 
-use crate::neighbours;
+use crate::{neighbours, story};
 use serde::{Deserialize, Serialize};
 use ug_contract::*;
 
@@ -37,29 +37,51 @@ pub struct Chair {
     pub computer: Option<u16>,
 }
 
-/// The first world of a shared game.
+/// The first world of a shared game. Every chair gets the same; the difficulty changes the heroes alone.
 pub fn start_company(setup: &Setup, rules: &Rules) -> World {
-    // Only until the lane has done its work: the neighbours without their story.
-    let mut w = neighbours::make(setup.seed, rules);
-    w.story = Story::default();
-    w.story.level = "duel".into();
+    let land = LANDS.iter().find(|l| l.key == setup.land).unwrap_or(&LANDS[0]);
+    let chairs: Vec<Chair> = (0..land.keepers).filter_map(|k| setup.chairs.iter().find(|c| c.keeper.0 == k).copied()).collect();
+    let (time, force, _) = crate::heroes_of(setup.difficulty);
+    let rules = &crate::timed(rules, time);
+
+    let mut b = neighbours::land(setup.seed, rules);
+    // Nothing for an empty chair: no gate that would be a second one for somebody else.
+    for chair in &chairs {
+        b.gate(neighbours::GATES[usize::from(chair.keeper.0)], chair.keeper);
+    }
+    for chair in &chairs {
+        neighbours::dungeon(&mut b, chair.keeper, usize::from(chair.keeper.0));
+    }
+    let mut w = b.w;
+    w.story.level = land.key.into();
     w.story.difficulty = setup.difficulty;
     w.story.flags = vec![0; usize::from(FLAG_FREE) + 8];
-    crate::paint::furnish(&mut w);
-    w.town.known = vec![Rumour::Unknown; w.map.cells.len()];
-    w.town.force = 100;
+    w.town.next_wave = rules.base.first_wave;
+    w.town.force = force;
     w.town.between = rules.base.waves;
+    w.town.known = vec![Rumour::Unknown; w.map.cells.len()];
+    hints(&mut w.story, rules, setup.raids);
     if !setup.raids {
         w.town.entrance = None;
     }
-    w.company.sides = (0..OWNERS as u8).map(|k| setup.chairs.iter().find(|c| c.keeper.0 == k).map_or(100 + k, |c| c.side)).collect();
+
+    // Whoever has no chair gets a number of his own: nobody is friends with him by chance.
+    w.company.sides = (0..OWNERS as u8).map(|k| chairs.iter().find(|c| c.keeper.0 == k).map_or(100 + k, |c| c.side)).collect();
     w.company.tallies = vec![Tally::default(); OWNERS];
-    for chair in &setup.chairs {
-        if let Some(state) = w.keepers.get_mut(usize::from(chair.keeper.0)) {
-            state.computer = chair.computer.map(|skill| Rival { skill, ..Rival::default() });
-        }
+    for chair in &chairs {
+        w.keeper(chair.keeper).computer = chair.computer.map(|skill| Rival { skill, ..Rival::default() });
     }
+    crate::paint::furnish(&mut w);
     w.links.closed();
     w.links.refresh(&w.map);
     w
+}
+
+/// What is said goes to everybody, so only what is true for each.
+fn hints(story: &mut Story, rules: &Rules, raids: bool) {
+    story::say(story, vec![When::After(secs(120)), story::not_yet(FLAG_GATE)], "hint.gate");
+    if raids {
+        story::say(story, vec![When::After(rules.base.first_wave.saturating_sub(secs(60)))], "hint.wave_soon");
+        story::breach(story, rules.base.first_wave, &neighbours::breach_ways());
+    }
 }

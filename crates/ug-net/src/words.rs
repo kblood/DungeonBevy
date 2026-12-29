@@ -28,20 +28,15 @@ pub enum Word {
     Orders(Orders),
     /// Sure.
     Wish(Wish),
-    /// Sure: the state after this tick. Now and then `full`: [`ug_sim::print_of`], else [`crate::brief`].
-    Print {
-        tick: u32,
-        print: u64,
-        full: bool,
-    },
+    /// Sure: the state after this tick. Now and then `full`: [`ug_sim::print_of`], else [`crate::brief`]. `over`: the game has ended
+    /// with this tick, and the print is a full one.
+    Print { tick: u32, print: u64, full: bool, over: bool },
     /// "I can't go on": bundles are missing that the host does not say again, or the world could not be read.
     Lost,
 
     // ---- the host to a guest
     /// Sure: come in; this is your seat (place in [`Room::seats`]).
-    Admit {
-        seat: u8,
-    },
+    Admit { seat: u8 },
     /// Sure, and then the link is closed.
     Refuse(Why),
     /// Sure, whenever something in it has changed.
@@ -50,7 +45,11 @@ pub enum Word {
     Bundles(Bundles),
     /// Sure: a part of the packed save of the world after the last tick of turn `turn`. Whoever has all parts throws his own world away.
     World {
+        /// Counts the games begun at this table: turns begin at 0 again, so words of an older game must be told apart.
+        game: u32,
         turn: u32,
+        /// It is sent because the two machines did not agree.
+        mend: bool,
         part: u16,
         of: u16,
         bytes: Vec<u8>,
@@ -62,6 +61,8 @@ pub enum Word {
 /// All orders of a guest that the host has not confirmed yet, the oldest first, as many as fit.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Orders {
+    /// The game they were given in (see [`Word::World`]).
+    pub game: u32,
     /// Number of the first one below. A guest counts its orders from 0; the count goes on after a new world.
     pub first: u32,
     pub orders: Vec<Order>,
@@ -73,6 +74,8 @@ pub struct Orders {
 /// The bundles a guest has not confirmed yet, the oldest first, as many as fit.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Bundles {
+    /// The game these turns belong to (see [`Word::World`]).
+    pub game: u32,
     pub bundles: Vec<Bundle>,
     /// The host has all orders of this guest before this number.
     pub next_order: u32,

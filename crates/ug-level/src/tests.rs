@@ -188,3 +188,86 @@ fn the_difficulty_stands_behind_the_key() {
     assert!(easy.0 > fair.0 && fair.0 > hard.0 && easy.1 > fair.1 && fair.1 > hard.1);
     assert_eq!((next_chapter("cellar"), next_chapter("siege"), next_chapter("arena")), (Some("meadow"), None, None));
 }
+
+// ---- several people ------------------------------------------------------------------------------------------------------------
+
+fn duel(seed: u64, sides: [u8; 2]) -> World {
+    let chairs = [ME, YOU].map(|keeper| Chair { keeper, side: sides[usize::from(keeper.0)], computer: None });
+    let setup = Setup { land: "duel".into(), seed, difficulty: Difficulty::Normal, raids: true, chairs: chairs.to_vec() };
+    start_company(&setup, &ug_rules::rules())
+}
+
+#[test]
+fn the_duel_is_the_same_from_both_corners() {
+    for seed in 0..12 {
+        let w = duel(seed, [0, 1]);
+        let turn = |t: Tile| Tile::new(w.map.w - 1 - t.x, w.map.h - 1 - t.y);
+        let swap = |k: Keeper| match k {
+            ME => YOU,
+            YOU => ME,
+            other => other,
+        };
+        for t in w.map.tiles() {
+            let (a, b) = (&w.map[t], &w.map[turn(t)]);
+            assert_eq!((a.ground, a.hard, a.left, a.latch, swap(a.owner)), (b.ground, b.hard, b.left, b.latch, b.owner), "{t:?}");
+            assert_eq!((a.seen.has(ME), a.seen.has(YOU)), (b.seen.has(YOU), b.seen.has(ME)), "{t:?}");
+            assert_eq!(w.room_at(t).map(|r| r.1.kind), w.room_at(turn(t)).map(|r| r.1.kind), "{t:?}");
+        }
+        let things: Vec<(String, Tile, Keeper)> =
+            w.things.iter().map(|(_, t)| (format!("{:?}", t.kind), t.at.tile(), t.owner)).collect();
+        for (kind, at, owner) in &things {
+            assert!(things.contains(&(kind.clone(), turn(*at), swap(*owner))), "{seed}: {kind} at {at:?}");
+        }
+        let beings: Vec<(KindId, u8, Tile, Keeper)> =
+            w.creatures.iter().map(|(_, c)| (c.kind, c.level, c.tile(), c.keeper)).collect();
+        for (kind, level, at, keeper) in &beings {
+            assert!(beings.contains(&(*kind, *level, turn(*at), swap(*keeper))), "{seed}: {kind:?} at {at:?}");
+        }
+        assert!(w.state(ME).computer.is_none() && w.state(YOU).computer.is_none() && w.story.tasks.is_empty());
+        assert_eq!((focus_of(&w, ME), turn(focus_of(&w, YOU))), (focus(&w), focus(&w)));
+    }
+}
+
+#[test]
+fn whoever_gives_up_leaves_the_land_to_the_other_side() {
+    let rules = ug_rules::rules();
+    for (quits, wins) in [(YOU, ME), (ME, YOU)] {
+        let mut w = duel(1, [0, 1]);
+        w.send(quits, Order::GiveUp);
+        assert_eq!(tick(&mut w, &rules), [Event::CoreLost(quits), Event::Over { winner: wins }]);
+        assert!(w.won(wins) && !w.won(quits) && w.company.is_out(quits));
+    }
+    // Both in the same tick: nobody.
+    let mut w = duel(1, [0, 1]);
+    w.send(ME, Order::GiveUp);
+    w.send(YOU, Order::GiveUp);
+    assert!(tick(&mut w, &rules).contains(&Event::Over { winner: HEROES }));
+    // Friends: the game goes on without the one, until the other falls too.
+    let mut w = duel(1, [0, 0]);
+    w.send(YOU, Order::GiveUp);
+    tick(&mut w, &rules);
+    assert!(w.over.is_none() && !w.state(YOU).plays && w.company.is_out(YOU));
+    w.send(ME, Order::GiveUp);
+    tick(&mut w, &rules);
+    assert_eq!(w.over, Some(HEROES));
+}
+
+#[test]
+fn the_computer_takes_a_dungeon_over_and_gives_it_back() {
+    let rules = ug_rules::rules();
+    let mut w = duel(1, [0, 1]);
+    w.send(YOU, Order::Computer { on: true });
+    tick(&mut w, &rules);
+    assert!(w.state(YOU).computer.is_some() && w.state(ME).computer.is_none());
+    w.send(YOU, Order::Computer { on: false });
+    tick(&mut w, &rules);
+    assert!(w.state(YOU).computer.is_none());
+}
+
+#[test]
+fn alone_the_company_is_not_in_the_save() {
+    let rules = ug_rules::rules();
+    let saved = |w: &World| String::from_utf8(save(w)).unwrap().contains("\"company\"");
+    assert!(!saved(&start("neighbours", 1, &rules)));
+    assert!(saved(&duel(1, [0, 1])));
+}

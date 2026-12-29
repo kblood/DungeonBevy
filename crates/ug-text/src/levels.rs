@@ -28,6 +28,12 @@ pub(crate) const WORDS: Words = &[
         "An old jail stands empty, and ten boneguards are on order. The town delivers the bones.",
         "Et gammelt fængsel står tomt, og der er bestilt ti knoglevagter. Knoglerne leverer byen selv.",
     ),
+    ("level.duel", "The duel", "Tvekampen"),
+    (
+        "level.duel.about",
+        "Two dungeons in opposite corners and an old hall between them. The last Ember wins.",
+        "To underverdener i hver sit hjørne og en gammel hal imellem. Den sidste Glød vinder.",
+    ),
     ("level.siege", "The marshal's drum", "Marskallens tromme"),
     (
         "level.siege.about",

@@ -30,7 +30,7 @@ use sketch::Sketch;
 use ug_canvas::Sheet;
 use ug_contract::{Difficulty, Driver, HEROES, HZ, Order};
 use ug_view::{
-    Film, Folder, Game, LoadGame, Mode, Mouse, Notice, Options, PlayFilm, Pointer, QuitToTitle, Ring, SaveGame, Screen, Show, StartGame,
+    Film, Folder, Game, LoadGame, Mode, Mouse, Notice, Options, PlayFilm, Pointer, QuitToTitle, Ring, SaveGame, Screen, Show, StartGame, net,
 };
 
 pub struct MenuPlugin;
@@ -118,9 +118,9 @@ fn choices(o: &Options) -> Choices {
 /// What the paper says about this game and no other.
 fn note(game: &Game) -> &'static str {
     let (w, jail) = (&game.sim, &game.mine().jail);
-    let tally = &w.story.tally;
+    let tally = w.tally(game.me);
     match w.over {
-        Some(k) if k == game.me => match () {
+        Some(_) if w.won(game.me) => match () {
             _ if w.town.escaped == 0 && tally.slain >= 5 => "won.none",
             _ if jail.turned >= 3 => "won.turned",
             _ if jail.withered >= 4 => "won.bones",
@@ -152,13 +152,13 @@ fn best(game: &Game) -> Vec<Name> {
 
 fn report(game: &Game) -> Report {
     let (w, me) = (&game.sim, game.mine());
-    let tally = &w.story.tally;
+    let tally = w.tally(game.me);
     Report {
-        won: w.over == Some(game.me),
+        won: w.won(game.me),
         note: note(game),
         names: best(game),
         level: game.level.clone(),
-        next: ug_level::next_chapter(&game.level).filter(|_| w.over == Some(game.me)),
+        next: ug_level::next_chapter(&game.level).filter(|_| w.won(game.me) && w.company.alone()),
         rows: vec![
             ("tally.time", clock(w.tick / HZ)),
             ("tally.wave", w.town.wave.saturating_sub(1).to_string()),
@@ -173,6 +173,18 @@ fn report(game: &Game) -> Report {
             ("tally.withered", me.jail.withered.to_string()),
             ("tally.fled", me.jail.fled.to_string()),
         ],
+    }
+}
+
+fn why_key(why: net::Why) -> &'static str {
+    match why {
+        net::Why::Version => "net.why.version",
+        net::Why::Rules => "net.why.rules",
+        net::Why::Full => "net.why.full",
+        net::Why::Closed => "net.why.closed",
+        net::Why::Silent => "net.why.silent",
+        net::Why::Address => "net.why.address",
+        net::Why::Out => "net.why.out",
     }
 }
 
@@ -197,6 +209,10 @@ fn follow(
     }
     let mut look = false;
     for SaveGame(nr) in saved.read() {
+        // A guest writes no save, so the list keeps what it says.
+        if game.guest() {
+            continue;
+        }
         let line = files::Line { level: game.level.clone(), seconds: game.sim.tick / HZ, wave: game.sim.town.wave.saturating_sub(1) };
         files::note(&folder, *nr, line);
         look = true;
@@ -204,8 +220,8 @@ fn follow(
     for Notice(key) in notices.read() {
         menu.book.note = match key.as_str() {
             "notice.saved" => Some("saved"),
-            "notice.save-failed" => Some("save-failed"),
-            "notice.load-failed" => Some("load-failed"),
+            "notice.save-failed" | "net.save.failed" => Some("save-failed"),
+            "notice.load-failed" | "net.load.failed" => Some("load-failed"),
             _ => continue,
         };
         menu.stale = true;
@@ -221,7 +237,8 @@ fn follow(
         });
         if *mode == Mode::Over {
             menu.book.report = report(&game);
-            if menu.book.report.won {
+            // What is won with others opens no chapter of the campaign.
+            if menu.book.report.won && !game.shared() && game.sim.company.alone() {
                 let how = Difficulty::ALL.iter().position(|d| *d == game.sim.story.difficulty).unwrap_or(0) as u8;
                 let best = menu.book.won.entry(game.level.clone()).or_default();
                 *best = how.max(*best);
@@ -235,6 +252,16 @@ fn follow(
         }
         menu.sheet.lit = None;
         look |= *mode != Mode::Play;
+        menu.stale = true;
+    }
+    // The HUD is hidden on the title and the result, so the pages say what has happened to the table. After the change of page,
+    // which clears the line at the foot.
+    if let Some(why) = game.ended {
+        (menu.book.note, menu.book.report.note) = (Some(why_key(why)), why_key(why));
+        menu.stale = true;
+    }
+    if *mode == Mode::Over && game.notices.iter().any(|n| matches!(n, net::Notice::Left(_))) {
+        menu.book.report.note = "net.left.result";
         menu.stale = true;
     }
     if look {
@@ -415,6 +442,15 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
                 wishes.start.write(StartGame { level: ug_level::key_with(level, book.difficulty), seed: book.seed });
             }
         }
+        // A shared world is begun anew by its host, and by nobody else.
+        Act::Again | Act::Next if game.shared() || !game.sim.company.alone() => {
+            if !game.begin_again() {
+                ring = Ring::Refused;
+                if game.shared() && !game.guest() {
+                    book.report.note = "net.again.waits";
+                }
+            }
+        }
         Act::Again => {
             wishes.start.write(StartGame { level: ug_level::key_of(&game.sim), seed: game.sim.seed });
         }
@@ -445,14 +481,17 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
             *mode = Mode::Play;
         }
         Act::GiveUp => {
-            // The order is carried out in the next tick, so time must go on.
+            // The order is carried out in the next tick, so time must go on. A shared game goes on by itself.
             game.order(Order::GiveUp);
-            game.speed = game.speed.max(100);
+            if !game.shared() {
+                let speed = game.speed.max(100);
+                game.set_speed(speed);
+            }
             *mode = Mode::Play;
         }
         Act::Leave => {
             ring = Ring::Close;
-            if book.keeps && game.sim.over.is_none() {
+            if book.keeps && game.sim.over.is_none() && !game.guest() {
                 wishes.save.write(SaveGame(files::LEFT));
             }
             wishes.quit.write(QuitToTitle);

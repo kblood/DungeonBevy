@@ -51,21 +51,35 @@ pub fn step_with(w: &mut World, rules: &Rules, mut after: impl FnMut(&'static st
     after("land settle");
     ug_rooms::settle(w, rules, o);
     after("rooms settle");
-    tally(&mut w.story.tally, o);
+    tally(&mut w.story.tally, o, Keeper(0), |k| k != Keeper(0));
+    scores(w, o);
     w.end();
     after("end");
     out
 }
 
-fn tally(t: &mut Tally, events: &[Event]) {
-    const ME: Keeper = Keeper(0);
+/// When several play, everybody has a count of his own.
+fn scores(w: &mut World, events: &[Event]) {
+    if w.company.alone() {
+        return;
+    }
+    let mut tallies = std::mem::take(&mut w.company.tallies);
+    for (me, t) in (0..HEROES.0).map(Keeper).zip(&mut tallies) {
+        if w.state(me).plays || w.company.is_out(me) {
+            tally(t, events, me, |k| !w.company.friends(me, k));
+        }
+    }
+    w.company.tallies = tallies;
+}
+
+fn tally(t: &mut Tally, events: &[Event], me: Keeper, enemy: impl Fn(Keeper) -> bool) {
     for e in events {
         match *e {
-            Event::Dug(_, ME) => t.dug += 1,
-            Event::GoldBanked(ME, gold, _) => t.gold += u32::from(gold),
-            Event::Came(_, ME) => t.came += 1,
-            Event::Died { keeper: ME, .. } => t.lost += 1,
-            Event::Died { keeper, .. } if keeper != ME => t.slain += 1,
+            Event::Dug(_, k) if k == me => t.dug += 1,
+            Event::GoldBanked(k, gold, _) if k == me => t.gold += u32::from(gold),
+            Event::Came(_, k) if k == me => t.came += 1,
+            Event::Died { keeper, .. } if keeper == me => t.lost += 1,
+            Event::Died { keeper, .. } if enemy(keeper) => t.slain += 1,
             _ => {}
         }
     }

@@ -198,7 +198,8 @@ fn listen(
     if *mode != Mode::Title {
         game.events.iter().for_each(|e| ear.hear(e));
     }
-    if *mode == Mode::Play && game.speed > 0 {
+    // The menu over a shared game silences nothing.
+    if (*mode == Mode::Play || *mode == Mode::Paused && game.shared()) && game.speed > 0 {
         around(mind, &game, &mut ear, now);
     }
     // On the start screen a fire burns in a cave.

@@ -192,7 +192,7 @@ impl Ear<'_> {
             Event::Escaped(..) => self.play(Cue::Escaped, None, 0.6, 1.0),
             Event::WaveComes { .. } => self.play(Cue::Horn, None, 0.75, 1.0),
             Event::Say(_) => self.play(Cue::Page, None, 0.35, 1.0),
-            Event::Over { winner } => self.play(if winner == me { Cue::Won } else { Cue::Lost }, None, 0.8, 1.0),
+            Event::Over { .. } => self.play(if self.world.won(me) { Cue::Won } else { Cue::Lost }, None, 0.8, 1.0),
             _ => {}
         }
     }
