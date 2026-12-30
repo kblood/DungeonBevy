@@ -4,7 +4,8 @@
 //! pictures and `smoke.json`; with `--times` it draws tiny pictures nobody sees and says what each system costs; `--rounds <n>` begins,
 //! saves, loads and leaves so many games and looks whether anything is left behind.
 //! `--host [port] [--land <key>] [--people <n>] [--computers <n>] [--seed <n>]` opens a shared game, `--join <address>` goes to one, both
-//! with `--name <name>` (default "Keeper"). `--sides 0,0,1,1` puts the chairs on sides, `--goal <n>` plays one side together against
+//! with `--name <name>` (default "Keeper"). `--helpers <n>` opens seats for second persons beside the host's chair, `--sides 0,0,1,1` puts the
+//! chairs on sides, `--goal <n>` plays one side together against
 //! the town through `n` waves, and `--load <file>` with `--host` goes on with a saved shared game. With `--smoke` a shared game runs
 //! in real time and ends after `--seconds` of the game.
 
@@ -58,6 +59,7 @@ fn main() -> ExitCode {
             seed: number("--seed", 1.0) as u64,
             name,
             computers: number("--computers", 0.0) as u8,
+            helpers: number("--helpers", 0.0) as u8,
             begin: Some(number("--people", 2.0) as u8),
             sides: value("--sides").map(|s| s.split(',').filter_map(|p| p.trim().parse().ok()).collect()).unwrap_or_default(),
             goal: number("--goal", 0.0) as u16,

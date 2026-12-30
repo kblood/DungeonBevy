@@ -9,7 +9,7 @@ use crate::{
     sight::Sight,
 };
 use bevy::prelude::*;
-use ug_view::{Bodies, Body, Eye, Game, Mode, Options, Paints, Pointer, Rig, TILE, TownView, c, metres, place};
+use ug_view::{Beside, Bodies, Body, Eye, Game, Mode, Options, Paints, Pointer, Rig, TILE, TownView, c, metres, place};
 
 /// Feet of those in the hand of another keeper, over the floor.
 const HANG: f32 = 1.15;
@@ -23,6 +23,17 @@ pub struct Seen {
     elbows: Elbows,
     tick: u32,
     round: u32,
+    /// Where the other person's lantern was last, on the floor: the grip of their hand.
+    theirs: Vec3,
+}
+
+/// A lantern that a hand hangs under: whose hand, where it is held on the floor, how high it hangs, and how it is moved.
+#[derive(Clone, Copy)]
+struct Lamp<'a> {
+    hand: &'a [c::CreatureId],
+    grip: Vec3,
+    lamp: f32,
+    pull: Vec3,
 }
 
 /// Beside [`Actor`] on a body: how it moves in the picture.
@@ -159,6 +170,7 @@ pub fn follow(
     pointer: Res<Pointer>,
     town: Res<TownView>,
     options: Res<Options>,
+    beside: Option<Res<Beside>>,
     mut seen: ResMut<Seen>,
     mut grip: Local<Vec3>,
     mut frame: Local<u32>,
@@ -185,9 +197,26 @@ pub fn follow(
     let pull = if real > 0.0 { ((*grip - before) / real).clamp_length_max(14.0) } else { Vec3::ZERO };
     let hand = game.hand();
     // The lantern of `ug-control` hangs so high that the tallest fits under it; their heads are at its foot.
+    // The same height for the hand of the other person, so that theirs hangs under their lantern as ours under ours.
     let tall = |k: c::KindId| cast.part(k).map_or(1.4, |p| p.height);
-    let tallest = hand.iter().filter_map(|id| sim.creatures.get(*id)).map(|c| tall(c.kind)).fold(0.0, f32::max);
-    let lamp = 0.95 * (rig.far / 24.0).clamp(0.6, 1.5) + (tallest - 0.4).max(0.0);
+    let lamp_of = |hand: &[c::CreatureId]| {
+        let tallest = hand.iter().filter_map(|id| sim.creatures.get(*id)).map(|c| tall(c.kind)).fold(0.0, f32::max);
+        0.95 * (rig.far / 24.0).clamp(0.6, 1.5) + (tallest - 0.4).max(0.0)
+    };
+    let lamp = lamp_of(hand);
+    // The other person's lantern, while it is there: their hand hangs under it as ours under ours.
+    let beside = beside.and_then(|b| b.0);
+    let before_theirs = seen.theirs;
+    if let Some(at) = beside {
+        seen.theirs = Vec3::new(at.x, 0.0, at.z);
+    }
+    let theirs_pull =
+        if beside.is_some() && real > 0.0 { ((seen.theirs - before_theirs) / real).clamp_length_max(14.0) } else { Vec3::ZERO };
+    let other_hand = game.mine().magic.hand_of(if game.person == 0 { 1 } else { 0 });
+    let lamps = [
+        Some(Lamp { hand, grip: *grip, lamp, pull }),
+        beside.map(|_| Lamp { hand: other_hand, grip: seen.theirs, lamp: lamp_of(other_hand), pull: theirs_pull }),
+    ];
     let (from, ahead) = (eye.translation, *eye.forward());
     // From this distance on every other frame is enough.
     let near = [16.0, 34.0, 60.0][usize::from(options.quality.min(2))];
@@ -204,13 +233,13 @@ pub fn follow(
         let step = was.distance(at);
         let there = if step > TILE * 1.4 { at } else { was.lerp(at, game.part) };
         let blinked = m.floor.distance(there) > TILE * 1.4;
-        let place_in_hand = hand.iter().position(|h| h == id);
-        if let Some(i) = place_in_hand {
+        let held_by = lamps.iter().flatten().find_map(|l| Some((l, l.hand.iter().position(|h| h == id)?)));
+        if let Some((l, i)) = held_by {
             // The last one hangs in front, the others in a bunch round it.
-            let nth = hand.len() - 1 - i;
+            let nth = l.hand.len() - 1 - i;
             let turn = nth as f32 * 2.4;
             let aside = Vec3::new(turn.sin(), 0.0, turn.cos()) * if nth == 0 { 0.0 } else { 0.5 + 0.08 * nth as f32 };
-            let goal = *grip + aside;
+            let goal = l.grip + aside;
             let quick = 1.0 - (-22.0 * real).exp();
             if !m.held {
                 (m.held, m.swings, m.slip, m.drop) = (true, Vec2::new(2.0, 1.2), Vec3::ZERO, 0.0);
@@ -218,10 +247,10 @@ pub fn follow(
             }
             m.floor = if m.fresh || m.floor.distance(goal) > 12.0 { goal } else { m.floor.lerp(goal, quick) };
             // The clip lifts them by another 0.3 m or so.
-            let feet = (lamp - 0.3 - m.tall * m.size - 0.14 * (nth % 3) as f32).max(0.1);
+            let feet = (l.lamp - 0.3 - m.tall * m.size - 0.14 * (nth % 3) as f32).max(0.1);
             m.high += (feet - m.high) * (1.0 - (-12.0 * real).exp());
             // A pendulum: what the hand does, the feet do later.
-            let push = Vec2::new(pull.x, pull.z) * 1.9;
+            let push = Vec2::new(l.pull.x, l.pull.z) * 1.9;
             let force = -m.swing * 42.0 - m.swings * 3.2 - push;
             m.swings += force * real;
             m.swing = (m.swing + m.swings * real).clamp_length_max(0.95);

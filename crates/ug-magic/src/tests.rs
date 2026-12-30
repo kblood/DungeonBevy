@@ -208,11 +208,87 @@ fn two_people_in_a_dungeon_have_a_hand_and_eyes_each() {
     }
     assert!(w.creatures.get(c).unwrap().tile().x > 1);
     // Whoever is picked up is no more looked through, whoever did it.
-    both(&mut w, &[(0, Order::PickUp { creature: c }), (1, Order::Drop { at: Tile::new(4, 2), all: true })]);
+    let out = both(&mut w, &[(0, Order::PickUp { creature: c }), (1, Order::Drop { at: Tile::new(4, 2), all: true })]);
+    assert!(!out.iter().any(|e| matches!(e, Event::Refused(..))), "{out:?}");
     for _ in 0..=Falling::TIME {
         both(&mut w, &[]);
     }
     let magic = &w.keepers[0].magic;
     assert_eq!((magic.hand_of(0), magic.hand_of(1), magic.eyes_of(1)), (&[a, c][..], &[][..], None));
     assert_eq!(w.creatures.get(b).unwrap().driver, Driver::Life);
+}
+
+// ---- the whole tick: a dungeon of two people that falls, and one that the computer takes over --------------------------
+
+const YOU: Keeper = Keeper(1);
+
+/// The land "duel" with two chairs of the given sides; the second keeper may cast every spell.
+fn duel(sides: [u8; 2]) -> (World, Rules) {
+    let rules = ug_rules::rules();
+    let chairs = [ME, YOU].map(|keeper| ug_level::Chair { keeper, side: sides[usize::from(keeper.0)], computer: None });
+    let setup = ug_level::Setup { land: "duel".into(), seed: 1, difficulty: Difficulty::Normal, raids: true, goal: 0, chairs: chairs.to_vec() };
+    let mut w = ug_level::start_company(&setup, &rules);
+    w.keeper(YOU).magic.mana = 60_000;
+    w.keeper(YOU).craft.knows = SpellKind::ALL.into_iter().map(Goods::Spell).collect();
+    (w, rules)
+}
+
+/// Orders of several people of one dungeon for the next tick of the whole simulation.
+fn play_as(w: &mut World, rules: &Rules, by: Keeper, orders: &[(u8, Order)]) -> Vec<Event> {
+    w.queue.extend(orders.iter().map(|&(person, order)| Command { tick: w.tick + 1, by, person, order }));
+    ug_sim::step(w, rules)
+}
+
+/// Both persons of one dungeon hold a creature and look through another: the first holds `a` and looks through `d`, the
+/// second holds `b` and looks through `c`.
+fn two_hold_and_look(w: &mut World, rules: &Rules) -> [CreatureId; 4] {
+    let at = w.core(YOU).unwrap();
+    let a = put(w, rules, false, YOU, at);
+    let b = put(w, rules, false, YOU, at);
+    let c = put(w, rules, false, YOU, at);
+    let d = put(w, rules, false, YOU, at);
+    let look = |w: &World, id: CreatureId| {
+        let at = w.creatures.get(id).unwrap().tile();
+        Order::Cast { spell: SpellKind::Possess, at, whom: Some(id) }
+    };
+    let first = [(0, Order::PickUp { creature: a }), (0, look(&*w, d)), (1, Order::PickUp { creature: b })];
+    let events = play_as(w, rules, YOU, &first);
+    assert!(events.iter().all(|e| !matches!(e, Event::Refused(..))), "{events:?}");
+    // The spells of a dungeon cool down for both of its persons alike: the second one casts when they are ready.
+    while w.state(YOU).magic.ready.get(&SpellKind::Possess).is_some_and(|t| *t > w.tick) {
+        play_as(w, rules, YOU, &[]);
+    }
+    let second = look(&*w, c);
+    let events = play_as(w, rules, YOU, &[(1, second)]);
+    assert!(events.iter().all(|e| !matches!(e, Event::Refused(..))), "{events:?}");
+    let magic = &w.keepers[1].magic;
+    let got = (magic.hand_of(0), magic.hand_of(1), magic.eyes_of(0), magic.eyes_of(1));
+    assert_eq!(got, (&[a][..], &[b][..], Some(d), Some(c)));
+    [a, b, c, d]
+}
+
+#[test]
+fn a_dungeon_that_falls_lets_go_of_the_hands_and_the_looks_of_both_persons() {
+    let (mut w, rules) = duel([0, 0]);
+    let ids = two_hold_and_look(&mut w, &rules);
+    w.send(YOU, Order::GiveUp);
+    let events = ug_sim::step(&mut w, &rules);
+    assert!(w.company.is_out(YOU) && w.over.is_none(), "{events:?}");
+    let magic = &w.keepers[1].magic;
+    assert!((0..magic.persons()).all(|p| magic.hand_of(p).is_empty() && magic.eyes_of(p).is_none()));
+    for id in ids {
+        assert!(!matches!(w.creatures.get(id).unwrap().driver, Driver::Hand | Driver::Player), "{id:?}");
+    }
+}
+
+#[test]
+fn the_computer_takes_a_dungeon_over_and_lets_go_of_the_looks_of_both_persons() {
+    let (mut w, rules) = duel([0, 1]);
+    let [_, _, c, d] = two_hold_and_look(&mut w, &rules);
+    w.send(YOU, Order::Computer { on: true });
+    ug_sim::step(&mut w, &rules);
+    assert!(w.state(YOU).computer.is_some());
+    let magic = &w.keepers[1].magic;
+    assert!(magic.looks(c).is_none() && magic.looks(d).is_none(), "the looks are let go");
+    assert!([c, d].iter().all(|id| w.creatures.get(*id).unwrap().driver != Driver::Player));
 }

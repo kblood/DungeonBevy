@@ -3,12 +3,19 @@
 use crate::{Input, camera::FOV, eyes_of, pick::Beam, solid, tools::Drag};
 use bevy::prelude::*;
 use ug_contract::{Creature, CreatureId, Driver, ThingId, ThingKind, Tile};
-use ug_view::{Bodies, Body, Eye, Game, Mode, Pointer, Screen, TownView, between, metres, middle, place};
+use ug_view::{Bodies, Body, Eye, Game, Mode, Pointer, Screen, TownView, between, metres, middle, place, pos_at};
 
 /// Height of a creature in metres; the sheet knows it, else a guess by its width.
 pub(crate) fn height(game: &Game, c: &Creature) -> f32 {
     let sheet = game.sheets.get(usize::from(c.kind.0)).and_then(|s| s.as_ref());
     sheet.map_or_else(|| (metres(game.rules.kind(c.kind).radius) * 3.0).clamp(0.6, 2.2), |s| s.height.clamp(0.3, 2.4))
+}
+
+/// Tells the table where my hand is, every frame: the other person of my dungeon sees it there. Through the game's own method, so
+/// that nobody who watches the game for changes is woken for it.
+pub(crate) fn share(mut game: ResMut<Game>, mode: Res<Mode>, pointer: Res<Pointer>) {
+    let over = (*mode == Mode::Play && eyes_of(&game).is_none() && !pointer.on_panel).then_some(pointer.ground).flatten();
+    game.bypass_change_detection().point(over.map(pos_at));
 }
 
 pub(crate) fn point(

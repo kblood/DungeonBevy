@@ -184,10 +184,16 @@ impl Panes {
                 Board::Card => IVec2::new(card_x, card_y),
                 Board::Note => IVec2::new(note_x.max(2), below),
                 Board::Guide => IVec2::new(2 + plot.0 + 2, h - bar.1 - guide.1 - 5),
-                // Bottom right, and above the toolbar where the two would meet on a small screen.
+                // Bottom right, and above the toolbar and the words of the hand where they would meet on a small screen.
                 Board::Players => {
-                    let meet = bar.0 > 0 && 2 + plot.0 + 2 + bar.0 > w - players.0 - 2;
-                    let y = if meet { h - bar.1 - players.1 - 6 } else { h - players.1 - 2 };
+                    let meets = |wide: i32| wide > 0 && 2 + plot.0 + 2 + wide > w - players.0 - 2;
+                    let y = if meets(guide.0) {
+                        h - bar.1 - guide.1 - players.1 - 8
+                    } else if meets(bar.0) {
+                        h - bar.1 - players.1 - 6
+                    } else {
+                        h - players.1 - 2
+                    };
                     IVec2::new(w - players.0 - 2, y.max(2))
                 }
                 Board::Banner => IVec2::new((w - banner.0) / 2, (h / 4 + 14).max(below + note.1 + 4)),

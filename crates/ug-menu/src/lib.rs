@@ -34,7 +34,7 @@ use book::{Act, Book, Choices, Field, Name, Opt, Page, Report, Slot, clock};
 use gather::Wants;
 use sketch::Sketch;
 use ug_canvas::Sheet;
-use ug_contract::{Difficulty, Driver, HEROES, HZ, Order};
+use ug_contract::{Difficulty, Driver, HEROES, HZ, Keeper, Order};
 use ug_view::{
     Film, Folder, Game, Gather, LoadGame, Mode, Mouse, Notice, Options, PlayFilm, Pointer, Program, QuitToTitle, Ring, SaveGame, SavedChair,
     Screen, Show, StartGame, c::Rules, c::World, net,
@@ -581,7 +581,11 @@ fn side_of(game: &Game, seat: u8) -> Option<net::Wish> {
     let table = game.table.as_ref()?;
     let room = game.room()?;
     let s = room.seats.get(usize::from(seat))?;
-    let sides = room.seats.len().max(1) as u16;
+    // A second person has the side of the chair they help: there is nothing to choose.
+    if s.person > 0 {
+        return None;
+    }
+    let sides = room.chairs().len().max(1) as u16;
     let side = ((u16::from(s.side) + 1) % sides) as u8;
     if table.seat() == Some(seat) {
         return Some(net::Wish::Side(side));
@@ -599,7 +603,7 @@ fn land_of(game: &Game) -> Option<net::Wish> {
     let at = lands.iter().position(|l| l.key == room.land)?;
     let next = (1..lands.len())
         .map(|step| &lands[(at + step) % lands.len()])
-        .find(|l| room.seats.iter().skip(usize::from(l.keepers)).all(|s| !matches!(s.who, net::Who::Person { .. })))?;
+        .find(|l| room.seats.iter().all(|s| s.keeper.0 < l.keepers || !matches!(s.who, net::Who::Person { .. })))?;
     Some(net::Wish::Setting {
         land: next.key.into(),
         seed: room.seed,
@@ -635,23 +639,25 @@ fn line_of(game: &Game) -> files::Line {
         seconds: game.sim.tick / HZ,
         wave: game.sim.town.wave.saturating_sub(1),
         table: game.shared(),
-        chairs: game.room().map_or_else(Vec::new, |room| room.seats.iter().map(saved_chair).collect()),
+        chairs: game.room().map_or_else(Vec::new, |room| room.chairs().iter().map(|c| saved_chair(room, c)).collect()),
         over: game.sim.over.is_some(),
     }
 }
-fn saved_chair(seat: &net::Seat) -> SavedChair {
-    let (name, computer) = match &seat.who {
+/// One chair as the save keeps it; whether a second person had a seat beside it is kept, not who sat there.
+fn saved_chair(room: &net::Room, chair: &net::Seat) -> SavedChair {
+    let (name, computer) = match &chair.who {
         net::Who::Open => (None, None),
         net::Who::Computer(skill) => (None, Some(*skill)),
         net::Who::Person { name, .. } => (Some(name.clone()), None),
     };
-    SavedChair { name, side: seat.side, computer }
+    let helper = room.seats.iter().any(|s| s.person > 0 && s.keeper == chair.keeper);
+    SavedChair { name, side: chair.side, computer, helper }
 }
 
 /// The land of a table with every chair filled, for its sketch: each Ember there is in the colour of its chair.
 fn table_world(room: &net::Room, rules: &Rules) -> World {
     let chairs = room
-        .seats
+        .chairs()
         .iter()
         .map(|s| ug_level::Chair { keeper: s.keeper, side: s.side, computer: None })
         .collect();
@@ -725,6 +731,7 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
                 seed: book.seed,
                 name: book.who(),
                 computers: 0,
+                helpers: 0,
                 begin: None,
                 sides: Vec::new(),
                 goal: ug_level::GOAL,
@@ -740,6 +747,7 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
                     seed: book.seed,
                     name: book.who(),
                     computers: 0,
+                    helpers: 0,
                     begin: None,
                     sides: Vec::new(),
                     goal: ug_level::GOAL,
@@ -766,6 +774,11 @@ fn carry_out(act: Act, menu: &mut Menu, wishes: &mut Wishes, game: &mut Game, mo
         Act::Away(seat) => {
             if let Some(wish) = away_of(game, seat) {
                 gather::wish(game, wish);
+            }
+        }
+        Act::Second(keeper, on) => {
+            if game.table.as_ref().is_some_and(|t| t.hosts()) {
+                gather::wish(game, net::Wish::Second { keeper: Keeper(keeper), on });
             }
         }
         Act::Join => {

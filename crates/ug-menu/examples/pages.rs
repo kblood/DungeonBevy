@@ -20,9 +20,61 @@ use ug_canvas::Sheet;
 use ug_contract::Difficulty;
 use ug_view::SavedChair;
 
-/// A seat as the table shows it; the names are made up.
+/// A seat as the table shows it; the names are made up. The place in the room is the keeper's.
 fn seat(keeper: u8, side: u8, kind: SeatKind, name: &str, ready: bool, mine: bool) -> SeatRow {
-    SeatRow { keeper, side, kind, name: name.into(), ready, here: true, ping: 14, mine }
+    SeatRow { keeper, person: 0, seat: keeper, side, kind, name: name.into(), ready, here: true, ping: 14, mine, second: false }
+}
+
+/// A table of four chairs with a second person beside three of them (seven seats), or beside all four (`full`).
+/// `mine` is the place of the one who looks; `host` whether that one hosts. Iris has no helper yet: the host may add one.
+fn helping_table(host: bool, mine: u8, full: bool) -> Lobby {
+    use SeatKind::{Open, Person};
+    let row = |keeper: u8, person: u8, side: u8, kind: SeatKind, name: &str, at: u8, second: bool| SeatRow {
+        keeper,
+        person,
+        seat: at,
+        side,
+        kind,
+        name: name.into(),
+        ready: true,
+        here: true,
+        ping: 14,
+        mine: mine == at,
+        second,
+    };
+    let mut seats = vec![
+        row(0, 0, 0, Person, "Mole", 0, false),
+        row(1, 0, 0, Person, "Vesper", 1, false),
+        row(2, 0, 1, Person, "Dusk", 2, false),
+        row(3, 0, 1, Person, "Iris", 3, host && !full),
+        row(0, 1, 0, Person, "Ravn", 4, false),
+        row(1, 1, 0, Open, "", 5, false),
+        row(2, 1, 1, Open, "", 6, false),
+    ];
+    if full {
+        seats[5] = row(1, 1, 0, Person, "Sage", 5, false);
+        seats[6] = row(2, 1, 1, Person, "Wren", 6, false);
+        seats.push(row(3, 1, 1, Person, "Fen", 7, false));
+    }
+    // The page lists a chair and its helper together, as the menu does.
+    seats.sort_by_key(|r| (r.keeper, r.person));
+    let helping = seats.iter().any(|r| r.seat == mine && r.person > 0);
+    Lobby {
+        on: true,
+        host,
+        address: "192.0.2.7:47810".into(),
+        land: "corners".into(),
+        seed: 420_815,
+        difficulty: Difficulty::Normal,
+        raids: true,
+        seats,
+        mine: Some(mine),
+        ready: true,
+        helping,
+        can_begin: host,
+        again: host,
+        ..Lobby::default()
+    }
 }
 
 /// A table with four seats: `mine` is the seat of the one who looks, `host` whether that one hosts.
@@ -62,7 +114,7 @@ fn sided(mut lobby: Lobby, sides: [u8; 4]) -> Lobby {
 
 /// A chair of a saved game: a person's name, a computer's skill, or open.
 fn chair(name: Option<&str>, side: u8, computer: Option<u16>) -> SavedChair {
-    SavedChair { name: name.map(Into::into), side, computer }
+    SavedChair { name: name.map(Into::into), side, computer, helper: false }
 }
 
 fn main() {
@@ -138,6 +190,11 @@ fn main() {
         ("table-together-en", Page::Table, true, 640, 360),
         ("table-resumed-da", Page::Table, true, 640, 360),
         ("table-wide", Page::Table, false, 960, 400),
+        ("table-helpers-host-en", Page::Table, false, 640, 360),
+        ("table-helpers-host-da", Page::Table, true, 640, 360),
+        ("table-helpers-guest-da", Page::Table, true, 640, 360),
+        ("table-helpers-full-en", Page::Table, false, 640, 360),
+        ("table-helpers-full-small-da", Page::Table, true, 480, 270),
         ("players-en", Page::Players, false, 640, 360),
         ("pause-shared-host-en", Page::Pause, false, 640, 360),
         ("result-shared-host-en", Page::Result, false, 640, 360),
@@ -176,6 +233,10 @@ fn main() {
                 Lobby { together: true, goal: 8, can_begin: true, ..lobby }
             }
             "table-resumed-da" => Lobby { resumed: true, ..table(true, 0, "", false) },
+            "table-helpers-host-en" | "table-helpers-host-da" => helping_table(true, 0, false),
+            "table-helpers-guest-da" => helping_table(false, 4, false),
+            "table-helpers-full-en" => helping_table(true, 0, true),
+            "table-helpers-full-small-da" => helping_table(false, 5, true),
             "table-wide" => sided(table(true, 1, "", false), [0, 1, 1, 0]),
             "players-en" => table(false, 1, "", true),
             "pause-shared-host-en" | "result-shared-host-en" => Lobby { again: true, ..table(true, 0, "", true) },

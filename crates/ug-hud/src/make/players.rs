@@ -7,18 +7,19 @@ use crate::{
 };
 use ug_canvas::skin;
 use ug_contract::{COLOURS, OWNERS};
-use ug_view::net::words::Who;
+use ug_view::net::words::{Seat, Who};
 
 impl Make<'_> {
-    /// Nothing alone, and nothing for computer keepers: only the people who sit at the table with me.
+    /// Nothing alone, and nothing for computer keepers: only the people who sit at the table with me. The other person of my own
+    /// dungeon comes first; I am not listed.
     pub fn players(&self, folded: bool) -> Option<Players> {
         let game = self.game;
         let me = game.me;
         let room = game.table.as_ref()?.room()?;
-        let rows: Vec<Row> = room
-            .seats
-            .iter()
-            .filter(|s| s.keeper != me)
+        let mut seats: Vec<&Seat> = room.seats.iter().filter(|s| (s.keeper, s.person) != (me, game.person)).collect();
+        seats.sort_by_key(|s| s.keeper != me);
+        let rows: Vec<Row> = seats
+            .into_iter()
             .filter_map(|s| {
                 let Who::Person { name, here, ping, .. } = &s.who else { return None };
                 let k = s.keeper;
@@ -29,7 +30,9 @@ impl Make<'_> {
                 } else {
                     (self.text("players.away"), skin::GOLD)
                 };
-                let (stance, stance_ink) = if game.sim.company.friends(me, k) {
+                let (stance, stance_ink) = if k == me {
+                    (self.text("players.dungeon"), skin::GOOD)
+                } else if game.sim.company.friends(me, k) {
                     (self.text("players.friend"), skin::GOOD)
                 } else {
                     (self.text("players.foe"), skin::BAD)

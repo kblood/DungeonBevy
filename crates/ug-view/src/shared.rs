@@ -39,6 +39,9 @@ pub struct SavedChair {
     pub side: u8,
     /// Set for a computer, with its skill.
     pub computer: Option<u16>,
+    /// The chair had a seat for a second person. Who sat there is not kept: the seat comes back open.
+    #[serde(default)]
+    pub helper: bool,
 }
 
 /// Opens a game for others or goes to one, as the buttons of the menu do; the program's flags `--host` and `--join` send it too.
@@ -51,8 +54,10 @@ pub enum Gather {
         land: String,
         seed: u64,
         name: String,
-        /// So many of the last seats are played by the computer.
+        /// So many of the last chairs are played by the computer.
         computers: u8,
+        /// So many open seats for a second person, beside the host's chair first; 0 for none.
+        helpers: u8,
         /// Begins by itself when so many persons, the host among them, sit there and are ready.
         begin: Option<u8>,
         /// The side of each chair, from the first; chairs without one stand on their own.

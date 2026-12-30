@@ -68,6 +68,21 @@ pub(crate) fn keeper_name(game: &Game, k: Keeper) -> Option<String> {
         _ => None,
     })
 }
+/// The name of the person who sits as `person` of the dungeon of `k` at the table. None alone.
+pub(crate) fn person_name(game: &Game, k: Keeper, person: u8) -> Option<String> {
+    let room = game.table.as_ref()?.room()?;
+    room.seats.iter().find_map(|s| match &s.who {
+        Who::Person { name, .. } if s.keeper == k && s.person == person => Some(drawable(name)),
+        _ => None,
+    })
+}
+/// Whether the one who has just left has a partner still at the table in their dungeon: then the dungeon stays with them.
+fn dungeon_stays(game: &Game, name: &str) -> bool {
+    let Some(room) = game.room() else { return false };
+    let gone = room.seats.iter().find(|s| matches!(&s.who, Who::Person { name: n, .. } if n == name));
+    let Some(gone) = gone else { return false };
+    room.seats.iter().any(|s| s.keeper == gone.keeper && s.person != gone.person && matches!(s.who, Who::Person { here: true, .. }))
+}
 /// Seconds from the end of a raid to its banner: when the level ends with it, nobody sees a banner flash by.
 const PAUSE: f32 = 1.2;
 /// So long the end of a raid waits for the place of another banner; then nobody asks any more.
@@ -248,7 +263,7 @@ impl Log {
     pub fn hear(&mut self, game: &Game, lang: Lang, now: f32) -> bool {
         let mut heard = false;
         for news in &game.notices {
-            self.table_news(now, news, lang);
+            self.table_news(game, now, news, lang);
             heard = true;
         }
         if let Some(why) = game.ended {
@@ -262,9 +277,10 @@ impl Log {
         heard
     }
     /// Who came and went, and who holds time.
-    fn table_news(&mut self, now: f32, news: &Notice, lang: Lang) {
+    fn table_news(&mut self, game: &Game, now: f32, news: &Notice, lang: Lang) {
         let (key, icon, name) = match news {
             Notice::Came(name) => ("net.came", "ui.creatures", name),
+            Notice::Left(name) if dungeon_stays(game, name) => ("net.left.dungeon", "ui.close", name),
             Notice::Left(name) => ("net.left", "ui.close", name),
             Notice::Back(name) => ("net.back", "ui.done", name),
             Notice::Paused(name) => ("net.paused", "ui.pause", name),

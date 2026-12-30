@@ -1,9 +1,12 @@
 # Multiplayer: the plan
 
-Status 2026-12-30: steps 1 to 3 are built. Two programs have played a duel and a team game over UDP on one machine with equal prints; two
-machines have not tried it yet, nor have people. There is a land for four (`corners`), sides are chosen at the table, all on one side hold out
-together against the town, and a saved shared game can be gone on with. Still to come: step 4. Written after reading the co-op work in
-OpenCityBevy.
+Status 2026-12-30: all four steps are built. Two programs have played a duel, a team game and a game with two people in one dungeon over UDP
+on one machine with equal prints; two machines have not tried it yet, nor have people. There is a land for four (`corners`), sides are chosen at
+the table, all on one side hold out together against the town, and a saved shared game can be gone on with. Written after reading the co-op
+work in OpenCityBevy.
+
+Known: in `corners` the scripted players do a little worse from the north-west and a little better from the south-west (120 games). The number of
+the land decides who sits in which corner, so no chair is better than another; whether the rules or the way they build is the reason is not known.
 
 ## In short
 - **Every machine plays the whole game; only orders travel.** The host puts the orders of all players in one row and sends the row out.
@@ -88,7 +91,7 @@ catch up) serves whoever joins late or comes back. Size of the save and time of 
    keeper. Raids can be switched off. Three or four play on `corners`, the same quarter turned four times.
 2. **Side by side** – teams: friends against raids, against computer keepers or two against two. Own dungeon, own purse, gifts of gold.
    Friends see what each other see, pass each other's doors and don't fight.
-3. **One dungeon, two keepers** – the same Ember, purse and creatures; everybody has their own hand, flag and eyes.
+3. **One dungeon, two keepers** – the same Ember, purse, flag, spells and creatures; everybody has their own hand and eyes.
 4. Later perhaps: one player is the town and sends the heroes, with the map that escaped heroes brought home.
 
 The hook works better with people than against the computer: whoever lets a hero go who has seen the *neighbour's* cellars sends the town there.
@@ -135,7 +138,9 @@ Proof: one real game Windows against Linux with scripted players and equal print
 **3. Three and four players, side by side.** Teams in the world, a map for four, gifts, shared sight and doors. What a dungeon leaves behind when it
 falls while the others play on is in `ug-level/fall.rs`; `company --land corners` with scripted players counts who wins from which chair.
 
-**4. One dungeon, two keepers.** `Command` gets a person; hand, flag and eyes move from the dungeon to the person.
+**4. One dungeon, two keepers.** `Command` has a person; hand and eyes belong to the person, everything else to the dungeon. The host opens a
+helper's seat beside a chair somebody sits in. Each sees the lantern of the other and whom it holds. The computer takes over only when both are
+away, and only the one in the chair may give up. `company --helpers <n>` plays it with scripted players.
 
 Expected time with agents: a build and test round on GitHub takes 10 to 15 minutes and decides the pace. Step 0 and 1 about two to three hours,
 step 2 one to two hours, step 3 two hours, step 4 one to two. The first game against another person is possible after step 2.

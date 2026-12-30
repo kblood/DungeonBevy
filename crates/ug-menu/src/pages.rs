@@ -493,7 +493,8 @@ fn pause_list(b: &Book) -> Vec<(Option<Act>, &'static str, &'static str)> {
         list.push((Some(Act::Go(Page::Players)), "players", "ui.town"));
     }
     list.extend([(Some(Act::Go(Page::Options)), "options", "room.Forge"), (Some(Act::Go(Page::Help)), "help", "ui.hint")]);
-    if !shared {
+    // Alone, or at a table as the one who holds a chair: a second person helps and does not give up.
+    if !shared || (b.lobby.mine.is_some() && !b.lobby.helping) {
         list.push((Some(Act::GiveUp), "give-up", "status.Fear"));
     }
     list.push((Some(Act::Leave), if shared { "net.leave" } else if b.keeps { "to-title" } else { "leave" }, "door.Wood"));

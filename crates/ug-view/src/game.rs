@@ -2,12 +2,17 @@
 
 use bevy::prelude::*;
 use std::{path::PathBuf, time::Duration};
-use ug_contract::{ANYBODY, Command, CreatureId, Event, HEROES, HZ, Keeper, Map, Order, Rules, Tile, World};
+use ug_contract::{ANYBODY, Command, CreatureId, Event, HEROES, HZ, Keeper, Map, Order, Pos, Rules, Tile, World};
 use ug_net::{Phase, Room, Table, Who, Why, Wish};
 use ug_rules::Sheet;
 
 /// A world at the table that is this much older than the one before is another game, not the same one mended.
 const MENDED: u32 = 30 * HZ;
+
+/// Where the lantern of the other person in my dungeon hangs now, its middle; None while it is not there. `ug-control` sets it and
+/// `ug-figures` hangs the bodies of their hand under it.
+#[derive(Resource, Clone, Copy, Debug, Default, PartialEq)]
+pub struct Beside(pub Option<Vec3>);
 
 /// Everybody reads it. Written only here and through [`Game::order`].
 #[derive(Resource)]
@@ -169,6 +174,16 @@ impl Game {
     /// My own household.
     pub fn mine(&self) -> &ug_contract::KeeperState {
         self.sim.state(self.me)
+    }
+    /// Where my hand is over the land, for the other person in my dungeon. Nothing happens alone.
+    pub fn point(&mut self, at: Option<Pos>) {
+        if let Some(table) = &mut self.table {
+            table.point(at);
+        }
+    }
+    /// Where the hand of the other person in my dungeon is over the land, if it is there.
+    pub fn beside(&self) -> Option<Pos> {
+        self.table.as_ref()?.beside()
     }
     /// Whom I hold, the last one taken last, and how much gold. The other person in my dungeon has a hand of their own.
     pub fn hand(&self) -> &[CreatureId] {

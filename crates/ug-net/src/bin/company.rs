@@ -1,7 +1,10 @@
 //! Whole shared games in one program, without pictures and faster than the clock:
 //! `company --land duel --seed 1 --games 1 --minutes 10 --people 2 [--computers n] [--delay ms] [--jitter ms] [--loss percent]
 //! [--grade slow|fair|good] [--drop minute] [--late minute] [--spoil minute] [--pause minute] [--assets dir]
-//! [--sides 0,0,1,1] [--goal waves]`
+//! [--sides 0,0,1,1] [--goal waves] [--helpers n]`
+//!
+//! `--helpers n`: the last n of the people sit as helpers, one beside each of the first n chairs, once the chair has a person. A
+//! helper's `--drop` cuts the first helper off, and the dungeon stays with its person.
 //!
 //! Every person is a table with a world and a scripted player of its own; the links have the weather that is asked for. The host draws
 //! 60 frames a second, the others 30 and now and then stand still for a moment. `--drop` cuts a guest off and lets it come back, with
@@ -69,8 +72,14 @@ struct Trial {
     sides: Option<Vec<u8>>,
     /// Beaten waves for a side that has all the chairs.
     goal: Option<u16>,
+    /// How many of the people sit as helpers, beside the first chairs.
+    helpers: u32,
 }
 impl Trial {
+    /// The seat that `--drop` cuts off: the first helper's when there are helpers, else the second person's.
+    fn cut_target(&self) -> usize {
+        if self.helpers > 0 { (self.people - self.helpers) as usize } else { 1 }
+    }
     /// The table as the host opens it: the land, the seed, and the sides and goal that were asked for.
     fn room(&self, seed: u64) -> Room {
         let mut room = Room::new(&self.land, seed, &self.name);
@@ -113,6 +122,10 @@ struct Person {
     off: bool,
     /// Print of the world at every [`PRINTS`] tick.
     prints: BTreeMap<u32, u64>,
+    /// Orders a helper has given.
+    helped: u32,
+    /// Refusals of a helper's orders, as the host's world said them (kept by the host only).
+    refused: u32,
 }
 impl Person {
     fn new(table: Table, way: u32, now: Duration) -> Person {
@@ -126,6 +139,8 @@ impl Person {
             joined: now,
             off: false,
             prints: BTreeMap::new(),
+            helped: 0,
+            refused: 0,
         }
     }
     fn playing(&self) -> bool {
@@ -334,6 +349,7 @@ fn main() -> ExitCode {
         fast: value("--fast").and_then(|v| v.parse::<f64>().ok()).filter(|f| f.is_finite() && *f > 0.0 && *f <= 1000.0).unwrap_or(1.0),
         sides: value("--sides").map(|v| v.split(',').filter_map(|side| side.trim().parse().ok()).collect()),
         goal: value("--goal").and_then(|v| v.parse().ok()),
+        helpers: number("--helpers", 0),
     };
     let mut good = true;
     for seed in (u64::from(number("--seed", 1))..).take(number("--games", 1) as usize) {
@@ -350,14 +366,21 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
         eprintln!("BROKEN: --drop and --late need the hub, not the wire or two programs");
         return false;
     }
+    if trial.helpers >= trial.people || (alone && trial.helpers > 0) {
+        eprintln!("BROKEN: --helpers needs fewer helpers than people, and a game of several machines");
+        return false;
+    }
     let Some((ways, first)) = Ways::open(trial, seed) else { return false };
     let mut all = vec![first];
     if !alone {
-        for nr in 1..trial.people {
+        // The chairs first: the helpers knock later, when their seat stands open.
+        for nr in 1..trial.people - trial.helpers {
             let Some(guest) = ways.knock(trial.weather, nr, Duration::ZERO) else { return false };
             all.push(guest);
         }
     }
+    let mut opened = vec![false; trial.helpers as usize];
+    let mut knocked = 0u32;
     let mut faults = Faults::default();
     let mut course = Course::default();
     let mut waits: Vec<u64> = Vec::new();
@@ -376,6 +399,10 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
         let hosts = all[i].table.hosts();
         if i == 0 && hosts {
             begun += u32::from(lobby(trial, &mut all[0].table));
+            seat_helpers(&mut all[0].table, &mut opened);
+            if knock_helpers(trial, &ways, &mut all, &mut knocked, now).is_none() {
+                failed.push("a helper could not knock".into());
+            }
             if ending.is_none() {
                 events(trial, &ways, &mut all, &mut course, now);
             }
@@ -438,7 +465,21 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
     if alone && host.world.tick < goal && host.world.over.is_none() {
         failed.push(format!("the game ended at tick {} before its goal {goal}: {:?}", host.world.tick, host.table.phase()));
     }
-    if trial.drop.is_some() && !(course.back && all.get(1).is_some_and(|p| p.playing())) {
+    if knocked < trial.helpers {
+        failed.push(format!("only {knocked} of {} helpers came in", trial.helpers));
+    }
+    // A helper that does nothing would still agree with the host: so some of its orders must have been taken.
+    let helped: u32 = all.iter().map(|p| p.helped).sum();
+    let refused = all[0].refused;
+    if trial.helpers > 0 && (helped == 0 || helped <= refused) {
+        failed.push(format!("the helpers did nothing that the world took: {helped} orders, {refused} refused"));
+    }
+    if trial.helpers > 0 && course.took_over {
+        let computers: Vec<bool> = all[0].world.keepers.iter().map(|k| k.computer.is_some()).collect();
+        let seats = all[0].table.room().map(|r| format!("{:?}", r.seats)).unwrap_or_default();
+        failed.push(format!("a dungeon went to the computer while its host was there: cut {:?}, computers {computers:?}, seats {seats}", course.cut.map(|c| c.1)));
+    }
+    if trial.drop.is_some() && !(course.back && all.get(trial.cut_target()).is_some_and(|p| p.playing())) {
         failed.push("the one who was cut off did not come back".into());
     }
     if trial.late.is_some() && !(course.back && all.get(1).is_some_and(|p| p.playing())) {
@@ -503,6 +544,7 @@ fn game(trial: &Trial, seed: u64, rules: &Rules) -> bool {
             "seed": seed, "tick": host.world.tick, "over": host.world.over.map(|k| k.0), "print": format!("{print:016x}"), "agree": agree,
             "worlds_sent": stats.worlds, "mended": stats.mended, "bytes_up_down": rates,
             "order_ms_median_most": [waits.get(waits.len() / 2), waits.last()], "orders": waits.len(), "stall_ms": stall,
+            "helped": helped, "refused": refused,
             "save_packed": [save.len(), packed], "us_brief_print_save": costs, "took_over": course.took_over,
             "broken": faults.found.len(), "failed": failed.len(), "s": clock.began.elapsed().as_secs(),
         });
@@ -528,7 +570,7 @@ fn lobby(trial: &Trial, table: &mut Table) -> bool {
     if seated < trial.people as usize {
         return false;
     }
-    let free = room.seats.iter().enumerate().filter(|s| s.1.who == Who::Open);
+    let free = room.seats.iter().enumerate().filter(|s| s.1.who == Who::Open && s.1.person == 0);
     let chairs: Vec<u8> = free.take(trial.computers as usize).map(|s| s.0 as u8).collect();
     for seat in chairs {
         table.wish(Wish::Chair { seat, who: Who::Computer(300), side: trial.side_of(seat) });
@@ -537,26 +579,54 @@ fn lobby(trial: &Trial, table: &mut Table) -> bool {
     true
 }
 
+/// The host opens a seat for a helper beside each chair that has a person in it, once.
+fn seat_helpers(table: &mut Table, opened: &mut [bool]) {
+    let Some(room) = table.room().filter(|r| !r.playing) else { return };
+    let ready: Vec<usize> = (0..opened.len()).filter(|h| !opened[*h] && room.takes_second(Keeper(*h as u8))).collect();
+    for h in ready {
+        opened[h] = true;
+        table.wish(Wish::Second { keeper: Keeper(h as u8), on: true });
+    }
+}
+
+/// A helper knocks once its seat stands open, so that nobody takes a chair that is still for a person.
+fn knock_helpers(trial: &Trial, ways: &Ways, all: &mut Vec<Person>, knocked: &mut u32, now: Duration) -> Option<()> {
+    while *knocked < trial.helpers {
+        let keeper = Keeper(*knocked as u8);
+        // Every chair must have its person first, else a helper could take an open chair.
+        let open = all[0].table.room().is_some_and(|r| {
+            r.chairs().iter().all(|s| s.who != Who::Open) && r.seats.iter().any(|s| s.keeper == keeper && s.person > 0 && s.who == Who::Open)
+        });
+        if !open {
+            break;
+        }
+        all.push(ways.knock(trial.weather, trial.people - trial.helpers + *knocked, now)?);
+        *knocked += 1;
+    }
+    Some(())
+}
+
 /// What was asked for happens when the host's game has come so far.
 fn events(trial: &Trial, ways: &Ways, all: &mut [Person], course: &mut Course, now: Duration) {
-    if all.len() < 2 || !all[0].table.room().is_some_and(|r| r.playing) {
+    let target = trial.cut_target();
+    if all.len() <= target.max(1) || !all[0].table.room().is_some_and(|r| r.playing) {
         return;
     }
     let tick = all[0].world.tick;
     let reached = |minute: Option<u32>, share: u32| minute.is_some_and(|m| tick >= m * MINUTE / share);
     if reached(trial.drop, 1) && course.cut.is_none() {
-        course.cut = Some((now, all[1].table.me()));
+        course.cut = Some((now, all[target].table.me()));
         if let Ways::Hub(hub) = ways {
-            hub.cut(all[1].way);
+            hub.cut(all[target].way);
         }
-        all[1].off = true;
+        all[target].off = true;
     }
     if let Some((at, keeper)) = course.cut {
         let machine = keeper.and_then(|k| all[0].world.keepers.get(usize::from(k.0))).is_some_and(|k| k.computer.is_some());
-        course.took_over |= all[1].off && machine;
+        course.took_over |= all[target].off && machine;
         if !course.back && now >= at + Duration::from_secs(40) {
             course.back = true;
-            comes(ways, trial, &mut all[1], 1001, now);
+            comes(ways, trial, &mut all[target], 1000 + target as u64, now);
         }
     }
     if reached(trial.late, 2) && !course.left {
@@ -599,21 +669,27 @@ fn events(trial: &Trial, ways: &Ways, all: &mut [Person], course: &mut Course, n
 fn comes(ways: &Ways, trial: &Trial, person: &mut Person, pass: u64, now: Duration) {
     let Ways::Hub(hub) = ways else { return };
     let (world, prints) = (std::mem::take(&mut person.world), std::mem::take(&mut person.prints));
+    let (helped, refused) = (person.helped, person.refused);
     let link = hub.join(trial.weather);
     *person = Person::new(Table::join(link, PROGRAM, "p1", pass), hub.joined(), now);
-    (person.world, person.prints) = (world, prints);
+    (person.world, person.prints, person.helped, person.refused) = (world, prints, helped, refused);
 }
 
 fn step(p: &mut Person, now: Duration, rules: &Rules, grade: Grade, ending: bool, faults: &mut Faults, waits: &mut Vec<u64>) {
     let before = p.table.under_way().len();
     let hosts = p.table.hosts();
     let prints = &mut p.prints;
+    let refused = &mut p.refused;
     let frame = p.table.frame_with(now, &mut p.world, rules, &mut |w, news| {
         if news.is_some() && w.tick.is_multiple_of(PRINTS) {
             prints.insert(w.tick, ug_sim::print_of(w));
         }
         if hosts {
             faults.see(w, rules, news);
+            // Orders of helpers that the world refused: the host's world says so to the whole dungeon.
+            if let Some(news) = news {
+                *refused += news.iter().filter(|e| matches!(e, Event::Refused(_, 1, _))).count() as u32;
+            }
         }
     });
     for _ in p.table.under_way().len()..before {
@@ -638,8 +714,14 @@ fn step(p: &mut Person, now: Duration, rules: &Rules, grade: Grade, ending: bool
     if ending || p.off || !p.playing() || p.world.over.is_some() || !p.world.keepers.get(usize::from(me.0)).is_some_and(|k| k.plays) {
         return;
     }
-    let player = p.player.get_or_insert_with(|| Player::of(me, grade));
+    // The seat decides the role, also after a helper has moved into a chair: such a seat gets the other kind of player.
+    let helper = p.table.person() == Some(1);
+    if p.player.as_ref().is_some_and(|player| player.helps() != helper) {
+        p.player = None;
+    }
+    let player = p.player.get_or_insert_with(|| if helper { Player::helper(me) } else { Player::of(me, grade) });
     for order in player.think(&p.world, rules) {
+        p.helped += u32::from(helper);
         let had = p.table.under_way().len();
         p.table.order(order);
         if !paused && p.table.under_way().len() > had {

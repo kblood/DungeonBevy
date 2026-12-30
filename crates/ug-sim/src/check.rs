@@ -259,6 +259,12 @@ impl Watch {
         for (id, n) in held.iter().filter(|h| *h.1 > 1) {
             bad.push(format!("hand: {} is held {n} times", id.0));
         }
+        // Whoever is picked up is let go of by every pair of eyes at once, so no look and no hold ever meet.
+        for (nr, k) in w.keepers.iter().enumerate() {
+            if let Some(id) = (0..k.magic.persons()).filter_map(|p| k.magic.eyes_of(p)).find(|id| held.contains_key(id)) {
+                bad.push(format!("eyes: keeper {nr} looks through {} who is in a hand", id.0));
+            }
+        }
         let mut dragged: BTreeMap<CreatureId, CreatureId> = BTreeMap::new();
         for (id, c) in w.creatures.iter() {
             if c.driver == Driver::Hand && !held.contains_key(&id) {

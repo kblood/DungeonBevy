@@ -73,8 +73,8 @@ pub fn others(s: &mut Paper, b: &Book) {
     }
 }
 
-/// The table of a shared game: the land and its settings, the sketch of the land, a row for each chair, and the buttons of the table.
-/// On a short screen the rows are tighter, so that the foot buttons stay clear of the last chair.
+/// The table of a shared game: the land and its settings, the sketch of the land, a row for each seat, and the buttons of the table.
+/// The board is at most 298 high, so that 4 chairs and 4 helpers fit at 640x360: the rows get tighter as there are more of them.
 pub fn table(s: &mut Paper, b: &Book) {
     let l = b.choices.lang();
     let lobby = &b.lobby;
@@ -86,21 +86,18 @@ pub fn table(s: &mut Paper, b: &Book) {
         word(l, "table.guest")
     };
     let rows = lobby.seats.len().max(1) as i32;
-    let a = board(s, 600, 220 + 24 * rows, &heading);
-    let tight = a.h < 150 + 24 * rows + 26;
-    let (bh, step) = if tight { (16, 18) } else { (20, 24) };
+    let a = board(s, 600, (220 + 24 * rows).min(298), &heading);
+    let (mut top, step, bh) = rows_fit(a.h, rows);
     // Nothing of the land is shown before the table has one: a guest knocking sees only the wait.
-    let top = if lobby.land.is_empty() {
-        0
-    } else if tight {
-        126
+    if lobby.land.is_empty() {
+        top = 0;
     } else {
-        150
-    };
-    if !lobby.land.is_empty() {
-        settings(s, b, a, tight);
+        settings(s, b, a, top);
     }
-    seats(s, b, a.x, a.y + top, a.w, true, (step, bh));
+    // On a board too short for every seat the first ones are shown: the rest would lie over the foot buttons.
+    let room = a.h - 24 - top - bh - 2;
+    let most = if room < 0 { 0 } else { (room / step + 1) as usize };
+    seats(s, b, a.x, a.y + top, a.w, true, (step, bh, most));
     if lobby.knocking || lobby.seats.is_empty() {
         s.canvas.text(a.x, a.y + top, &format!("{} {}", word(l, "knocking"), lobby.address), 1, skin::CREAM);
     }
@@ -116,14 +113,28 @@ pub fn table(s: &mut Paper, b: &Book) {
     button(s, Area::new(a.x + a.w - 150, foot, 150, 20), Some(Act::Leave), &word(l, "net.leave"), "door.Wood", 1);
 }
 
+/// The rows of the table, as roomy as the board lets them be: where they begin (below the settings), how far apart, how high.
+/// `inner` is the height inside the board; the last row ends above the foot buttons.
+fn rows_fit(inner: i32, rows: i32) -> (i32, i32, i32) {
+    [(150, 24, 20), (126, 18, 16), (106, 16, 14)]
+        .into_iter()
+        .find(|&(top, step, bh)| top + step * (rows - 1) + bh + 2 <= inner - 24)
+        .unwrap_or((106, 16, 14))
+}
+
 /// The land of the table with its settings: the host's buttons, greyed while a saved game waits, and the sketch of the land.
-fn settings(s: &mut Paper, b: &Book, a: Area, tight: bool) {
+/// `top` is where the rows begin; the settings are laid out to fit above them, in the same three sizes as the rows.
+fn settings(s: &mut Paper, b: &Book, a: Area, top: i32) {
     let l = b.choices.lang();
     let lobby = &b.lobby;
     let host = |act: Act| if lobby.host && !lobby.resumed { Some(act) } else { None };
     let left = 300;
-    let (bh, seed_h) = if tight { (16, 16) } else { (20, 18) };
-    let (about_y, seed_y, diff_y, kind_y, goal_y, note_y) = if tight { (18, 30, 50, 70, 84, 104) } else { (24, 36, 62, 90, 110, 134) };
+    let (bh, seed_h) = if top >= 150 { (20, 18) } else { (16, 16) };
+    let (about_y, seed_y, diff_y, kind_y, goal_y, note_y) = match top {
+        150.. => (24, 36, 62, 90, 110, 134),
+        126.. => (18, 30, 50, 70, 84, 104),
+        _ => (18, 28, 46, 66, 78, 96),
+    };
     let land = format!("{}: {}", word(l, "table.land"), word(l, &format!("level.{}", lobby.land)));
     button(s, Area::new(a.x, a.y, 220, bh), host(Act::Land), &land, "room.Gate", 1);
     s.canvas.text(a.x, a.y + about_y, &cut(&word(l, &format!("level.{}.about", lobby.land)), left), 1, skin::SAND);
@@ -155,14 +166,19 @@ fn settings(s: &mut Paper, b: &Book, a: Area, tight: bool) {
         s.canvas.text(a.x, a.y + note_y, &cut(&note, left), 1, skin::SAND);
     }
     // The land with every chair's Ember in its colour, to the right of the settings.
-    let sketch = if tight { 120 } else { 146 };
+    let sketch = match top {
+        150.. => 146,
+        126.. => 120,
+        _ => 100,
+    };
     b.table_sketch.draw(&mut s.canvas, Area::new(a.x + left + 12, a.y, a.w - left - 12, sketch));
 }
 
 /// What the table plays, in a line: everybody for themselves, teams against each other, or together against the town.
+/// Counted by dungeons: a second person beside a chair is no one of their own.
 fn kind_line(l: Lang, lobby: &Lobby) -> String {
     let mut sides: BTreeMap<u8, usize> = BTreeMap::new();
-    for row in lobby.seats.iter().filter(|r| r.kind != SeatKind::Open) {
+    for row in lobby.seats.iter().filter(|r| r.kind != SeatKind::Open && r.person == 0) {
         *sides.entry(row.side).or_default() += 1;
     }
     let groups: Vec<usize> = sides.values().copied().collect();
@@ -184,28 +200,45 @@ pub fn players(s: &mut Paper, b: &Book) {
     let l = b.choices.lang();
     let rows = b.lobby.seats.len().max(1) as i32;
     let a = board(s, 540, 70 + 24 * rows, &word(l, "players"));
-    seats(s, b, a.x, a.y, a.w, false, (24, 20));
+    seats(s, b, a.x, a.y, a.w, false, (24, 20, usize::MAX));
     back(s, b, a);
 }
 
 /// A row for each chair: the colour of its dungeon, its side, and who sits there. The host's chairs are buttons (computer skill,
 /// open), with a cross at a person's; a guest may sit in an open chair, and choose their own side. Neither changes while a game runs,
 /// nor the sides of a saved game.
-fn seats(s: &mut Paper, b: &Book, x: i32, y: i32, w: i32, live: bool, (step, bh): (i32, i32)) {
+fn seats(s: &mut Paper, b: &Book, x: i32, y: i32, w: i32, live: bool, (step, bh, most): (i32, i32, usize)) {
     let l = b.choices.lang();
     let lobby = &b.lobby;
     let pad = (bh - 6) / 2;
-    for (i, row) in lobby.seats.iter().enumerate() {
+    for (i, row) in lobby.seats.iter().enumerate().take(most) {
+        // A second person stands a little to the right, under the chair they help, in the colour of its dungeon.
+        let indent = 14 * i32::from(row.person);
+        let (x, w) = (x + indent, w - indent);
         let at = Area::new(x, y + i as i32 * step, w, bh + 2);
-        let seat = i as u8;
+        let seat = row.seat;
         s.canvas.rect(Area::new(x + 4, at.y + (bh - 12) / 2 + 1, 12, 12), ink_of(row.keeper));
-        let side = match (live, row.mine, lobby.host) {
-            (true, true, _) if !lobby.playing && !lobby.resumed => Some(Act::Side(seat)),
-            (true, false, true) if !lobby.playing && !lobby.resumed => Some(Act::Side(seat)),
-            _ => None,
-        };
-        button(s, Area::new(x + 22, at.y, 72, bh), side, &format!("{} {}", word(l, "side"), row.side + 1), "", 1);
+        let side = format!("{} {}", word(l, "side"), row.side + 1);
+        if row.person > 0 {
+            // A second person has the side of their chair: text only.
+            s.canvas.text(x + 22, at.y + pad, &side, 1, skin::SAND);
+        } else {
+            let act = match (live, row.mine, lobby.host) {
+                (true, true, _) if !lobby.playing && !lobby.resumed => Some(Act::Side(seat)),
+                (true, false, true) if !lobby.playing && !lobby.resumed => Some(Act::Side(seat)),
+                _ => None,
+            };
+            button(s, Area::new(x + 22, at.y, 72, bh), act, &side, "", 1);
+        }
         match row.kind {
+            SeatKind::Open if row.person > 0 => {
+                // Guests sit down in a free seat for a second person; the host stays in the chair they have.
+                let sit = (live && !lobby.host && !lobby.playing).then_some(Act::Sit(seat));
+                button(s, Area::new(x + 98, at.y, 250, bh), sit, &word(l, "table.helper.open"), "", 1);
+                if live && lobby.host && !lobby.playing {
+                    button(s, Area::new(x + w - 22, at.y + 1, 18, 18), Some(Act::Second(row.keeper, false)), "X", "", 1);
+                }
+            }
             SeatKind::Open | SeatKind::Computer(_) => {
                 let label = match row.kind {
                     SeatKind::Computer(skill) => format!("{} ({} {skill})", word(l, "computer"), word(l, "skill")),
@@ -219,8 +252,13 @@ fn seats(s: &mut Paper, b: &Book, x: i32, y: i32, w: i32, live: bool, (step, bh)
                 button(s, Area::new(x + 98, at.y, 250, bh), act, &label, "", 1);
             }
             SeatKind::Person => {
+                // The host may add a second person beside a chair that has none; the name makes room for the button.
+                let add = live && lobby.host && row.second && !lobby.playing;
                 let ink = if row.mine { skin::GOLD } else { skin::CREAM };
-                s.canvas.text(x + 98, at.y + pad, &cut(&row.name, 240), 1, ink);
+                s.canvas.text(x + 98, at.y + pad, &cut(&row.name, if add { 170 } else { 240 - indent }), 1, ink);
+                if add {
+                    button(s, Area::new(x + 272, at.y, 76, bh), Some(Act::Second(row.keeper, true)), &word(l, "table.helper"), "", 1);
+                }
             }
         }
         if row.kind == SeatKind::Person {

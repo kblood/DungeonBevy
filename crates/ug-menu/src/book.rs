@@ -112,6 +112,8 @@ pub enum Act {
     Side(u8),
     /// Sends the person of this chair away (the host).
     Away(u8),
+    /// The host: a seat for a second person beside the chair of this keeper (true), or that seat goes (false).
+    Second(u8, bool),
     /// The next goal of a game together against the town (the host).
     Goal,
 }
@@ -223,11 +225,15 @@ pub enum SeatKind {
     Person,
 }
 
-/// One chair at the table, as the pages show it.
+/// One seat at the table, as the pages show it: a chair, or the seat of a second person beside one.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct SeatRow {
     /// Number of the keeper: the colour of the dungeon.
     pub keeper: u8,
+    /// 0 in the chair of the dungeon, 1 for a second person who helps there.
+    pub person: u8,
+    /// Place in the room: what the acts carry. The rows of the page are in another order.
+    pub seat: u8,
     pub side: u8,
     pub kind: SeatKind,
     pub name: String,
@@ -236,6 +242,8 @@ pub struct SeatRow {
     /// Milliseconds there and back; 0 for the host and the computer.
     pub ping: u16,
     pub mine: bool,
+    /// A second person may be asked beside this chair.
+    pub second: bool,
 }
 
 /// A shared game as the menu shows it. Taken from the table every frame; the menu never changes it directly.
@@ -260,6 +268,8 @@ pub struct Lobby {
     pub mine: Option<u8>,
     /// I am ready.
     pub ready: bool,
+    /// I help in a dungeon that is not mine: a second person, who may not give it up.
+    pub helping: bool,
     /// The host may begin: everybody here and ready, and two sides with a dungeon, or one side together against the town.
     pub can_begin: bool,
     /// One side only, with raids and a goal: together against the town.

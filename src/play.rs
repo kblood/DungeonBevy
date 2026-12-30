@@ -7,7 +7,7 @@
 //! pictures but the time of every system ([`crate::times`]); `--every` is then how long the camera stays at one look.
 //! `--title` stays on the start screen; `--intro [--from <seconds>]` plays the film before it.
 //! `--hands "<script>"` lets scripted hands play with mouse and keys (see `hands.rs`), which
-//! also take pictures of their own and move the camera.
+//! also take pictures of their own and move the camera; `--hands-guest "<script>"` is for the one who comes with `--join`.
 //! `--host` or `--join` (see main.rs) play a shared game in real time: the scripted person plays the keeper it has at the table, and
 //! `--seconds` are seconds of that game. Prints at the ticks of the game go into `smoke.json`, to compare two smokes with each other.
 //!
@@ -163,7 +163,8 @@ impl Plugin for PlayPlugin {
             small_picture(app);
             times::build(app);
         }
-        let script = value("--hands");
+        let joins = args.iter().any(|a| a == "--join");
+        let script = value("--hands-guest").filter(|_| joins).or(value("--hands"));
         let shared = args.iter().any(|a| a == "--host" || a == "--join");
         // A shared game has the clock of the computer; the scripted person gets its keeper once the game has begun.
         let plays = lived_in(level) && !args.iter().any(|a| a == "--idle") && script.is_none() && !shared;
@@ -350,6 +351,7 @@ fn run(
     }
     if let Some(hands) = &mut hands
         && !hands.go
+        && (!run.shared || run.game_began.is_some())
     {
         hands.go = true;
     }
@@ -503,7 +505,7 @@ impl Run {
 fn ask(run: &mut Run, game: &mut Game) {
     if run.shared && game.shared() && game.room().is_some_and(|r| r.playing) && run.player_round != Some(game.round) {
         // The keeper of this table is known only now: a new round may bring another one.
-        run.player = Some(Player::new(game.me));
+        run.player = Some(if game.person == 1 { Player::helper(game.me) } else { Player::new(game.me) });
         run.player_round = Some(game.round);
     }
     let Some(player) = &mut run.player else { return };

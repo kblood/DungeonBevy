@@ -19,7 +19,7 @@ use bevy::{
     render::view::screenshot::{Screenshot, save_to_disk},
 };
 use std::{collections::VecDeque, path::PathBuf};
-use ug_contract::{Creature, HEROES, Tile};
+use ug_contract::{Creature, Driver, HEROES, Tile};
 use ug_view::{Eye, Game, LookAt, Mouse, Screen, middle, place};
 
 #[derive(Clone, Debug, PartialEq)]
@@ -326,7 +326,8 @@ fn spot(on: &Deed, game: &Game, eye: &Transform) -> Option<Vec3> {
                 }
             };
             let ahead = |p: Vec3| ((p - eye.translation).normalize_or_zero().dot(*eye.forward()) * -1000.0) as i32;
-            let all = game.sim.creatures.iter().filter(|(_, c)| !c.gone && fits(c));
+            // Whoever hangs in a hand cannot be grabbed: the other person of the dungeon may hold the nearest one.
+            let all = game.sim.creatures.iter().filter(|(_, c)| !c.gone && c.driver != Driver::Hand && fits(c));
             all.map(|(_, c)| place(c.walk.at) + Vec3::Y * 0.5).min_by_key(|p| ahead(*p))?
         }
         _ => return None,

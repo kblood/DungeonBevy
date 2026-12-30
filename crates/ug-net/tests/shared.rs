@@ -37,7 +37,11 @@ impl Machine {
         if self.table.phase() == Phase::Playing
             && let Some(me) = self.table.me()
         {
-            let player = self.player.get_or_insert_with(|| Player::new(me));
+            let helper = self.table.person() == Some(1);
+            if self.player.as_ref().is_some_and(|player| player.helps() != helper) {
+                self.player = None;
+            }
+            let player = self.player.get_or_insert_with(|| if helper { Player::helper(me) } else { Player::new(me) });
             for order in player.think(&self.world, rules) {
                 self.table.order(order);
             }
@@ -593,4 +597,137 @@ fn a_second_seat_is_only_beside_a_person() {
     c.until("four chairs", |c| c.guests[0].table.room().unwrap().seats.len() == 5);
     let room = c.guests[0].table.room().unwrap();
     assert_eq!((room.chairs().len(), room.seats[4].keeper, room.seats[4].person), (4, Keeper(1), 1));
+}
+
+/// The host in the first chair, a guest in the second with a helper beside it: a dungeon of two people, and one of the computer's
+/// own in the other. Everybody has begun.
+fn two_dungeons() -> Company {
+    let mut c = Company::open(weather(10, 0, 0.0));
+    let a = c.guest("a", 1);
+    c.guests.push(a);
+    c.until("the second chair", |c| c.guests[0].table.seat() == Some(1));
+    c.host.table.wish(Wish::Second { keeper: Keeper(1), on: true });
+    c.run(100);
+    let b = c.guest("b", 2);
+    c.guests.push(b);
+    c.until("the helper's seat", |c| c.guests[1].table.seat() == Some(2));
+    for g in &mut c.guests {
+        g.table.wish(Wish::Ready(true));
+    }
+    c.until("ready", |c| ready(c.host.table.room().unwrap(), 1) && ready(c.host.table.room().unwrap(), 2));
+    c.host.table.wish(Wish::Begin);
+    c.until("the game", |c| c.guests.iter().all(|g| g.table.phase() == Phase::Playing));
+    c
+}
+
+/// The creature of this keeper that the hand of a person may take.
+fn one_of(c: &Company, keeper: u8) -> CreatureId {
+    c.host.world.creatures.iter().find(|(_, x)| x.keeper == Keeper(keeper) && x.about()).map(|x| x.0).unwrap()
+}
+
+#[test]
+fn a_helper_cut_off_lets_go_of_what_it_held_and_comes_back() {
+    let mut c = two_in_one();
+    c.run(3000);
+    let id = one_of(&c, 0);
+    c.guests[0].table.order(Order::PickUp { creature: id });
+    c.at_once("a second hand", |c| c.host.world.keepers[0].magic.hand_of(1).contains(&id));
+    c.hub.cut(1);
+    c.run(30_000);
+    assert!(!c.here(2));
+    assert!(c.host.world.keepers[0].magic.hand_of(1).is_empty(), "what the helper held falls");
+    assert!(c.host.world.keepers[0].computer.is_none() && !c.host.handed.contains(&(Keeper(0), true)));
+    assert!(c.here(0), "the host is still in the dungeon");
+    // Back with the same pass: the same seat, and the game goes on together.
+    c.guests.clear();
+    let back = c.guest("guest", 1);
+    c.guests.push(back);
+    c.until("the game again", |c| c.guests[0].table.phase() == Phase::Playing);
+    c.run(3000);
+    assert!(c.here(2));
+    assert_eq!((c.guests[0].table.me(), c.guests[0].table.person()), (Some(Keeper(0)), Some(1)));
+    c.agree();
+}
+
+#[test]
+fn a_helper_keeps_the_dungeon_when_the_person_of_its_chair_is_cut_off() {
+    let mut c = two_dungeons();
+    c.run(3000);
+    let id = one_of(&c, 1);
+    c.guests[0].table.order(Order::PickUp { creature: id });
+    c.at_once("a hand of the chair", |c| c.host.world.keepers[1].magic.hand_of(0).contains(&id));
+    c.hub.cut(1);
+    c.run(30_000);
+    assert!(!c.here(1) && c.here(2));
+    assert!(c.host.world.keepers[1].magic.hand_of(0).is_empty(), "what the chair held falls");
+    assert!(c.host.world.keepers[1].computer.is_none(), "the helper keeps the dungeon");
+    assert!(!c.host.handed.iter().any(|h| h.0 == Keeper(1)));
+    // The chair's person comes back, as the same person, and the helper goes on beside them.
+    c.guests.remove(0);
+    let a = c.guest("a", 1);
+    c.guests.insert(0, a);
+    c.until("the chair again", |c| c.guests[0].table.phase() == Phase::Playing);
+    c.run(3000);
+    assert!(c.here(1));
+    c.agree();
+}
+
+#[test]
+fn a_dungeon_with_nobody_left_goes_to_the_computer_until_one_is_back() {
+    let mut c = two_dungeons();
+    c.run(3000);
+    c.hub.cut(1);
+    c.hub.cut(2);
+    c.run(30_000);
+    assert!(c.host.world.keepers[1].computer.is_some());
+    assert!(c.host.handed.contains(&(Keeper(1), true)));
+    c.guests.clear();
+    let b = c.guest("b", 2);
+    c.guests.push(b);
+    c.until("the game again", |c| c.guests[0].table.phase() == Phase::Playing);
+    c.run(3000);
+    assert!(c.host.world.keepers[1].computer.is_none());
+    assert!(c.host.handed.contains(&(Keeper(1), false)));
+    c.agree();
+}
+
+#[test]
+fn a_saved_game_without_its_helper_lets_go_of_what_the_helper_held() {
+    let mut c = two_in_one();
+    c.run(3000);
+    let id = one_of(&c, 0);
+    c.guests[0].table.order(Order::PickUp { creature: id });
+    c.at_once("a second hand", |c| c.host.world.keepers[0].magic.hand_of(1).contains(&id));
+    let save = ug_level::save(&c.host.world);
+    let mut room = c.host.table.room().unwrap().clone();
+    room.seats[2].who = Who::Open;
+    let (hub, link) = Hub::open(15);
+    c.hub = hub;
+    c.host = Machine::new(Table::host(link, PROGRAM, room, Some(ug_level::load(&save).unwrap())));
+    c.guests = Vec::new();
+    c.run(500);
+    c.host.table.wish(Wish::Begin);
+    c.until("the saved game", |c| c.host.table.phase() == Phase::Playing);
+    c.run(5000);
+    assert!(c.host.world.keepers[0].magic.hand_of(1).is_empty());
+    assert_ne!(c.host.world.creatures.get(id).unwrap().driver, Driver::Hand, "nobody hangs in the air");
+}
+
+#[test]
+fn a_mended_world_keeps_what_the_helper_holds() {
+    let mut c = two_in_one();
+    c.run(3000);
+    let id = one_of(&c, 0);
+    c.guests[0].table.order(Order::PickUp { creature: id });
+    c.at_once("a second hand", |c| c.host.world.keepers[0].magic.hand_of(1).contains(&id));
+    c.run(1000);
+    let w = &mut c.guests[0].world;
+    let other = w.creatures.ids()[0];
+    w.creatures.get_mut(other).unwrap().body.health = 1;
+    w.keepers[1].stock.gold += 7;
+    c.run(6000);
+    assert_eq!(c.host.table.stats().mended, 1);
+    c.agree();
+    assert!(c.host.world.keepers[0].magic.hand_of(1).contains(&id));
+    assert!(c.guests[0].world.keepers[0].magic.hand_of(1).contains(&id));
 }

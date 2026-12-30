@@ -27,7 +27,8 @@ The newest Windows build is under Actions, run `build`, artifact `LetOneGo-windo
 
 ## Together
 **Together** on the title page opens a table for two to four, or goes to somebody else's: everybody has their own dungeon, each for themselves,
-in teams, or all on one side against the town. The host needs UDP port 47810 open, or all of you a private network such as Tailscale.
+in teams, or all on one side against the town. Beside each of them the host may open a seat for a helper: two people in one dungeon, with
+a hand and eyes each. The host needs UDP port 47810 open, or all of you a private network such as Tailscale.
 [docs/MULTIPLAYER.md](docs/MULTIPLAYER.md) says how it works.
 
 ## For developers

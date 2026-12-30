@@ -43,8 +43,12 @@ pub fn view(game: &Game, address: &str) -> Lobby {
         Who::Person { name, .. } => Some(name.clone()),
         _ => None,
     });
-    lobby.seats = room.seats.iter().enumerate().map(|(i, s)| row(i, s, me)).collect();
-    lobby.ready = lobby.seats.get(usize::from(me.unwrap_or(u8::MAX))).is_some_and(|r| r.ready);
+    // The page lists a dungeon's chair first and its helper right under it; the places stay those of the room.
+    let mut order: Vec<(usize, &Seat)> = room.seats.iter().enumerate().collect();
+    order.sort_by_key(|(_, s)| (s.keeper.0, s.person));
+    lobby.seats = order.into_iter().map(|(i, s)| row(room, i, s, me)).collect();
+    lobby.ready = lobby.seats.iter().any(|r| Some(r.seat) == me && r.ready);
+    lobby.helping = me.and_then(|i| room.seats.get(usize::from(i))).is_some_and(|s| s.person > 0);
     lobby.resumed = room.saved;
     lobby.stranded = room.stranded;
     let all_here = room.seats.iter().all(|s| !matches!(s.who, Who::Person { ready: false, .. } | Who::Person { here: false, .. }));
@@ -56,7 +60,7 @@ pub fn view(game: &Game, address: &str) -> Lobby {
     lobby
 }
 
-fn row(i: usize, seat: &Seat, me: Option<u8>) -> SeatRow {
+fn row(room: &Room, i: usize, seat: &Seat, me: Option<u8>) -> SeatRow {
     let (kind, name, ready, here, ping) = match &seat.who {
         Who::Open => (SeatKind::Open, String::new(), false, false, 0),
         Who::Computer(skill) => (SeatKind::Computer(*skill), String::new(), true, true, 0),
@@ -66,10 +70,23 @@ fn row(i: usize, seat: &Seat, me: Option<u8>) -> SeatRow {
             (SeatKind::Person, if shown.trim().is_empty() { "?".into() } else { shown }, *ready, *here, *ping)
         }
     };
-    SeatRow { keeper: seat.keeper.0, side: seat.side, kind, name, ready, here, ping, mine: me == Some(i as u8) }
+    let second = seat.person == 0 && room.takes_second(seat.keeper);
+    SeatRow {
+        keeper: seat.keeper.0,
+        person: seat.person,
+        seat: i as u8,
+        side: seat.side,
+        kind,
+        name,
+        ready,
+        here,
+        ping,
+        mine: me == Some(i as u8),
+        second,
+    }
 }
 
-/// How many sides have somebody sitting in them.
+/// How many sides have somebody sitting in them. Counted by dungeons: a second person is no side of their own.
 fn sides(room: &Room) -> usize {
-    room.seats.iter().filter(|s| s.who != Who::Open).map(|s| s.side).collect::<BTreeSet<u8>>().len()
+    room.chairs().iter().filter(|s| s.who != Who::Open).map(|s| s.side).collect::<BTreeSet<u8>>().len()
 }

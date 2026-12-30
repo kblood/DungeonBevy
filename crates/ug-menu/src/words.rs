@@ -244,6 +244,8 @@ const WORDS: &[(&str, &str, &str)] = &[
     ("table.why", "One side alone begins only with raids on and a goal.", "Én side alene starter kun med angreb til og et mål."),
     ("table.resumed", "A saved game: the persons who are away may come back.", "Et gemt spil: personer, der er væk, kan komme tilbage."),
     ("table.stranded", "Open chair of the save: a person or the computer.", "Ledig plads i det gemte spil: en person eller computer."),
+    ("table.helper", "Helper +", "Hjælper +"),
+    ("table.helper.open", "Helper: open", "Hjælper: ledig"),
     ("others.saved.some", "Go on with a saved game (first {} of {})", "Fortsæt et gemt spil (de første {} af {})"),
 ];
 

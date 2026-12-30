@@ -30,7 +30,7 @@ pub fn open(game: &mut Game, wants: &mut Wants, program: &str, now: Duration, as
         game.leave(now);
     }
     match ask {
-        Gather::Host { port, land, seed, name, computers, begin, sides, goal, load } => {
+        Gather::Host { port, land, seed, name, computers, helpers, begin, sides, goal, load } => {
             // A save is read before the door is opened: an unreadable one opens nothing.
             let saved = match load {
                 Some((file, chairs)) => Some(saved_table(file, chairs, name)?),
@@ -39,7 +39,7 @@ pub fn open(game: &mut Game, wants: &mut Wants, program: &str, now: Duration, as
             let link = net::udp::open(*port)?;
             let (room, world) = match saved {
                 Some((room, world)) => (room, Some(world)),
-                None => (fresh_room(land, *seed, name, sides, *goal, *computers), None),
+                None => (fresh_room(land, *seed, name, sides, *goal, *computers, *helpers), None),
             };
             game.table = Some(Table::host(link, program, room, world));
             (wants.begin, wants.ready, wants.joined) = (*begin, false, None);
@@ -53,18 +53,27 @@ pub fn open(game: &mut Game, wants: &mut Wants, program: &str, now: Duration, as
     Ok(())
 }
 
-/// The table of a new game: the host in the first chair, the last ones the computer's, sides and goal as they were asked.
-fn fresh_room(land: &str, seed: u64, name: &str, sides: &[u8], goal: u16, computers: u8) -> Room {
+/// The table of a new game: the host in the first chair, the last chairs the computer's, sides and goal as they were asked.
+/// Seats for second persons come after all chairs: at the start only the host's chair has a person, so only it gets one.
+fn fresh_room(land: &str, seed: u64, name: &str, sides: &[u8], goal: u16, computers: u8, helpers: u8) -> Room {
     let mut room = Room::new(land, seed, name);
-    let seats = room.seats.len();
-    // The last seats are the computer's; the host keeps the first.
-    for seat in seats.saturating_sub(usize::from(computers)).max(1)..seats {
+    let chairs = room.seats.len();
+    // The last chairs are the computer's; the host keeps the first.
+    for seat in chairs.saturating_sub(usize::from(computers)).max(1)..chairs {
         room.seats[seat].who = Who::Computer(COMPUTER);
     }
     for (seat, side) in room.seats.iter_mut().zip(sides) {
         seat.side = *side;
     }
     room.goal = goal;
+    let beside: Vec<Seat> = room
+        .seats
+        .iter()
+        .filter(|s| matches!(s.who, Who::Person { .. }))
+        .take(usize::from(helpers))
+        .map(|s| Seat { keeper: s.keeper, person: 1, side: s.side, who: Who::Open })
+        .collect();
+    room.seats.extend(beside);
     room
 }
 
@@ -92,18 +101,28 @@ fn saved_table(file: &Path, chairs: &[SavedChair], name: &str) -> Result<(Room, 
     if let Some(seat) = room.seats.get_mut(host.unwrap_or(0)) {
         seat.who = Who::Person { name: me, ready: true, here: true, ping: 0 };
     }
+    // A chair that had a seat for a second person, and has a person now, gets one back: open, as the save does not say who.
+    let beside: Vec<Seat> = room
+        .seats
+        .iter()
+        .enumerate()
+        .filter(|(i, s)| matches!(s.who, Who::Person { .. }) && chairs.get(*i).is_some_and(|c| c.helper))
+        .map(|(_, s)| Seat { keeper: s.keeper, person: 1, side: s.side, who: Who::Open })
+        .collect();
+    room.seats.extend(beside);
     Ok((room, world))
 }
 
 /// What the world says of chair `i` when the save tells nothing of it: a person's name is not known, so it is a made-up one.
 fn world_chair(world: &World, i: usize) -> SavedChair {
     let side = world.company.sides.get(i).copied().unwrap_or(i as u8);
+    let helper = false;
     match world.keepers.get(i) {
         Some(k) if k.plays => match &k.computer {
-            Some(rival) => SavedChair { name: None, side, computer: Some(rival.skill) },
-            None => SavedChair { name: Some("Keeper".into()), side, computer: None },
+            Some(rival) => SavedChair { name: None, side, computer: Some(rival.skill), helper },
+            None => SavedChair { name: Some("Keeper".into()), side, computer: None, helper },
         },
-        _ => SavedChair { name: None, side, computer: None },
+        _ => SavedChair { name: None, side, computer: None, helper },
     }
 }
 

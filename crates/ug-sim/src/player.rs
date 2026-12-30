@@ -110,7 +110,21 @@ pub struct Player {
     ruled: Option<Fate>,
     /// Last tick it was asked about.
     last: u32,
+    /// A helper sits beside the first person of its dungeon: see [`Player::assist`].
+    helper: bool,
+    /// When it last gave an order that the world must take first.
+    acted: u32,
+    /// Since when its hand has held something.
+    hold_since: Option<u32>,
+    /// Looking through a creature until then, and the next time it may.
+    eyes_until: Option<u32>,
+    next_eyes: u32,
 }
+/// A helper's pauses and times.
+const HELP_PAUSE: u32 = secs(3);
+const HELP_CARRY: u32 = secs(20);
+const HELP_LOOK: u32 = secs(12);
+const HELP_REST: u32 = secs(60);
 /// Cost of digging and walking from the core to each tile, and the tile before it.
 struct Field {
     cost: Vec<u32>,
@@ -120,6 +134,14 @@ struct Field {
 impl Player {
     pub fn new(me: Keeper) -> Player {
         Player::of(me, Grade::Good)
+    }
+    /// The second person of a dungeon: it never founds rooms or studies, it helps the first one with hands, spells and eyes.
+    pub fn helper(me: Keeper) -> Player {
+        Player { helper: true, ..Player::of(me, Grade::Good) }
+    }
+    /// Whether this is the helper's player: a seat that changes its person gets the other kind.
+    pub fn helps(&self) -> bool {
+        self.helper
     }
     pub fn of(me: Keeper, grade: Grade) -> Player {
         Player {
@@ -138,6 +160,11 @@ impl Player {
             holds: false,
             ruled: None,
             last: 0,
+            helper: false,
+            acted: 0,
+            hold_since: None,
+            eyes_until: None,
+            next_eyes: secs(90),
         }
     }
 
@@ -152,6 +179,12 @@ impl Player {
         }
         let every = secs(self.habits.thinks);
         let due = |phase: u32| (w.tick + every - phase) / every > (last + every - phase) / every;
+        if self.helper {
+            if due(0) {
+                self.assist(w, rules, core, &mut out);
+            }
+            return out;
+        }
         if due(0) {
             self.household(w, rules, core, &mut out);
         }
@@ -310,15 +343,7 @@ impl Player {
     }
 
     fn defence(&mut self, w: &World, rules: &Rules, core: Tile, out: &mut Vec<Order>) {
-        let state = w.state(self.me);
-        let near = |t: Tile| w.map.around(t).chain([t]).any(|t| w.map[t].owner == self.me);
-        let mut foes: Vec<(u32, CreatureId, Tile)> = w
-            .creatures
-            .iter()
-            .filter(|(_, c)| c.about() && w.foes(self.me, c.keeper) && !rules.kind(c.kind).worker && near(c.tile()))
-            .map(|(id, c)| (c.tile().far(core), id, c.tile()))
-            .collect();
-        foes.sort();
+        let foes = self.foes(w, rules, core);
         // Not to the other end of the land: they come by themselves.
         let first = foes.first().filter(|f| f.0 < 180).map(|f| f.2);
         self.alarm = if first.is_none() { 0 } else if self.alarm == 0 { w.tick } else { self.alarm };
@@ -333,17 +358,37 @@ impl Player {
             self.flag = first;
             out.push(Order::Flag { at: first });
         }
-        let can = |s: SpellKind| {
-            state.knows(Goods::Spell(s))
-                && state.magic.mana >= rules.spell(s).mana * 10
-                && state.magic.ready.get(&s).is_none_or(|t| *t <= w.tick)
-        };
+        self.spells(w, rules, &foes, out);
+    }
+
+    /// The creatures of other dungeons that stand near ours, the nearest first: distance from the core, id and tile.
+    fn foes(&self, w: &World, rules: &Rules, core: Tile) -> Vec<(u32, CreatureId, Tile)> {
+        let near = |t: Tile| w.map.around(t).chain([t]).any(|t| w.map[t].owner == self.me);
+        let mut foes: Vec<(u32, CreatureId, Tile)> = w
+            .creatures
+            .iter()
+            .filter(|(_, c)| c.about() && w.foes(self.me, c.keeper) && !rules.kind(c.kind).worker && near(c.tile()))
+            .map(|(id, c)| (c.tile().far(core), id, c.tile()))
+            .collect();
+        foes.sort();
+        foes
+    }
+
+    fn can_cast(&self, w: &World, rules: &Rules, s: SpellKind) -> bool {
+        let state = w.state(self.me);
+        state.knows(Goods::Spell(s))
+            && state.magic.mana >= rules.spell(s).mana * 10
+            && state.magic.ready.get(&s).is_none_or(|t| *t <= w.tick)
+    }
+
+    /// Spark at the nearest foe, and Mend for the most hurt of ours, now and then.
+    fn spells(&mut self, w: &World, rules: &Rules, foes: &[(u32, CreatureId, Tile)], out: &mut Vec<Order>) {
         if self.habits.spells == 0 || w.tick < self.spells || foes.is_empty() {
             return;
         }
         self.spells = w.tick + secs(self.habits.spells);
         if let Some((_, id, at)) = foes.first()
-            && can(SpellKind::Spark)
+            && self.can_cast(w, rules, SpellKind::Spark)
         {
             out.push(Order::Cast { spell: SpellKind::Spark, at: *at, whom: Some(*id) });
         }
@@ -353,10 +398,103 @@ impl Player {
             .filter(|(_, c)| c.about() && c.keeper == self.me && c.body.share() < 40)
             .min_by_key(|(id, c)| (c.body.share(), *id));
         if let Some((id, c)) = hurt
-            && can(SpellKind::Mend)
+            && self.can_cast(w, rules, SpellKind::Mend)
         {
             out.push(Order::Cast { spell: SpellKind::Mend, at: c.tile(), whom: Some(id) });
         }
+    }
+
+    /// What a helper does beside the first person of its dungeon: spells, the hurt and the idle carried to a bed or to work, and
+    /// now and then the eyes of one creature for a while. It builds nothing and sets no flags.
+    fn assist(&mut self, w: &World, rules: &Rules, core: Tile, out: &mut Vec<Order>) {
+        let tick = w.tick;
+        let state = w.state(self.me);
+        let foes = self.foes(w, rules, core);
+        self.spells(w, rules, &foes, out);
+        if let Some(until) = self.eyes_until {
+            if tick >= until {
+                out.push(Order::Release);
+                (self.eyes_until, self.next_eyes) = (None, tick + secs(HELP_REST));
+            } else if state.magic.eyes_of(1).is_some() {
+                let go = [(1024, 0), (0, 1024), (-1024, 0), (0, -1024)][(tick / secs(3)) as usize % 4];
+                let strike = (tick / secs(1)).is_multiple_of(3).then_some(Slot::A);
+                out.push(Order::Steer(Steer { go, look: (0, 0), strike }));
+            }
+            return;
+        }
+        if tick < self.acted + HELP_PAUSE {
+            return;
+        }
+        if !state.magic.hand_of(1).is_empty() || state.magic.gold_of(1) > 0 {
+            let since = *self.hold_since.get_or_insert(tick);
+            if tick >= since + HELP_CARRY {
+                out.push(Order::Drop { at: self.place(w, core, &foes), all: true });
+                (self.hold_since, self.acted) = (None, tick);
+            }
+            return;
+        }
+        self.hold_since = None;
+        if tick >= self.next_eyes
+            && self.can_cast(w, rules, SpellKind::Possess)
+            && let Some((id, at)) = self.quiet(w)
+        {
+            out.push(Order::Cast { spell: SpellKind::Possess, at, whom: Some(id) });
+            (self.eyes_until, self.acted) = (Some(tick + HELP_LOOK), tick);
+            return;
+        }
+        if let Some(order) = self.carried(w) {
+            out.push(order);
+            self.acted = tick;
+        }
+    }
+
+    /// Where a helper lets go: at a fight on our own floor, else in a room where people sleep or work, else at the core.
+    fn place(&self, w: &World, core: Tile, foes: &[(u32, CreatureId, Tile)]) -> Tile {
+        let own = |t: &Tile| w.map[*t].owner == self.me && matches!(w.map[*t].ground, Ground::Land | Ground::Bridge);
+        let fight = foes.first().map(|f| f.2).filter(own);
+        let rooms = [RoomKind::Den, RoomKind::DrillYard, RoomKind::Larder, RoomKind::Forge]
+            .into_iter()
+            .find_map(|kind| w.rooms_of(self.me, kind).next().and_then(|(_, r)| middle(r)));
+        fight.or(rooms).unwrap_or(core)
+    }
+
+    /// One of ours that works or sleeps and that nobody holds: the eyes may go to it.
+    fn quiet(&self, w: &World) -> Option<(CreatureId, Tile)> {
+        let magic = &w.state(self.me).magic;
+        w.creatures
+            .iter()
+            .filter(|(id, c)| {
+                c.keeper == self.me
+                    && c.about()
+                    && c.captive.is_none()
+                    && c.driver == Driver::Life
+                    && c.body.share() >= 60
+                    && !magic.holds(*id)
+                    && magic.looks(*id).is_none()
+            })
+            .min_by_key(|(id, _)| *id)
+            .map(|(id, c)| (id, c.tile()))
+    }
+
+    /// The next thing the hand takes: the most hurt of ours, else an idle one, else gold on our floor. Never a creature that
+    /// somebody looks through: taking it would let go of that look without a word.
+    fn carried(&self, w: &World) -> Option<Order> {
+        let magic = &w.state(self.me).magic;
+        let mine: Vec<(CreatureId, &Creature)> = w
+            .creatures
+            .iter()
+            .filter(|(id, c)| c.keeper == self.me && c.about() && c.captive.is_none() && !magic.holds(*id) && magic.looks(*id).is_none())
+            .collect();
+        let hurt = mine.iter().filter(|(_, c)| c.body.share() < 60).min_by_key(|(id, c)| (c.body.share(), *id));
+        let idle = mine
+            .iter()
+            .filter(|(_, c)| c.driver == Driver::Life && matches!(c.life.plan, Plan::Idle | Plan::Wander))
+            .min_by_key(|(id, _)| *id);
+        if let Some((creature, _)) = hurt.or(idle) {
+            return Some(Order::PickUp { creature: *creature });
+        }
+        let gold = w.things.iter().find(|(_, t)| !t.gone && t.owner == self.me && matches!(t.kind, ThingKind::Gold(_)));
+        gold.map(|(thing, _)| Order::PickGold { thing })
     }
 
     /// To the nearest neighbour's Ember when it is clearly stronger than that one: the flag goes ahead of its people,

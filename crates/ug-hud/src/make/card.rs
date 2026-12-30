@@ -68,8 +68,8 @@ impl Make<'_> {
             health_text: format!("{}/{}", c.body.health.max(0), c.body.full),
             statuses: self.signs(c),
             doing: match self.thought(id, c) {
-                thought if thought.is_empty() => self.doing(c),
-                thought => format!("{}. \"{thought}\"", self.doing(c)),
+                thought if thought.is_empty() => self.doing(id, c),
+                thought => format!("{}. \"{thought}\"", self.doing(id, c)),
             },
             mood: feels.then(|| {
                 let word = match c.life.mood {
@@ -97,21 +97,45 @@ impl Make<'_> {
 
     fn deeds(&self, id: CreatureId, c: &Creature) -> Vec<Choice<Do>> {
         let mut all = vec![small("room.GuardPost", Some(Do::Find(id)), false, self.tip("card.find"))];
-        if !matches!(c.driver, Driver::Hand | Driver::Player) {
+        // Looked through by the other person of my dungeon: it may be taken away from them, nothing else.
+        let theirs = c.driver == Driver::Player && self.game.mine().magic.looks(id) != Some(self.game.person);
+        if theirs {
             all.push(small("ui.hand", Some(Do::Pick(id)), false, self.tip("card.pick")));
-            if self.game.mine().knows(Goods::Spell(SpellKind::Possess)) {
-                let mut tip = Tip::new(self.text("card.eyes"), self.text("spell.Possess.about"));
-                let mana = self.game.rules.spell(SpellKind::Possess).mana;
-                let dry = self.game.mine().magic.mana < mana * 10;
-                tip.foot = format!("{}. {}", self.count("hud.price.mana", mana), self.count("hud.key", "P"));
-                if dry {
-                    tip.warn = self.text("why.NoMana");
-                }
-                all.push(Choice { off: dry, ..small("spell.Possess", Some(Do::Eyes(id)), false, tip) });
-            }
-            all.push(small("status.Scolded", Some(Do::Scold(id)), c.body.has(Status::Scolded), self.tip("card.scold")));
         }
+        if matches!(c.driver, Driver::Hand | Driver::Player) {
+            return all;
+        }
+        all.push(small("ui.hand", Some(Do::Pick(id)), false, self.tip("card.pick")));
+        if self.game.mine().knows(Goods::Spell(SpellKind::Possess)) {
+            let mut tip = Tip::new(self.text("card.eyes"), self.text("spell.Possess.about"));
+            let mana = self.game.rules.spell(SpellKind::Possess).mana;
+            let dry = self.game.mine().magic.mana < mana * 10;
+            tip.foot = format!("{}. {}", self.count("hud.price.mana", mana), self.count("hud.key", "P"));
+            if dry {
+                tip.warn = self.text("why.NoMana");
+            }
+            all.push(Choice { off: dry, ..small("spell.Possess", Some(Do::Eyes(id)), false, tip) });
+        }
+        all.push(small("status.Scolded", Some(Do::Scold(id)), c.body.has(Status::Scolded), self.tip("card.scold")));
         all
+    }
+
+    /// In the hand or under the eyes of the other person of my dungeon: their name says so. None for what I hold myself.
+    fn partners_grip(&self, id: CreatureId, c: &Creature) -> Option<String> {
+        let game = self.game;
+        let partner = if game.person == 0 { 1 } else { 0 };
+        let magic = &game.mine().magic;
+        let key = match c.driver {
+            Driver::Hand
+                if magic.hand_of(partner).contains(&id) || magic.falling_of(partner).iter().any(|f| f.who == id) =>
+            {
+                "plan.hand.other"
+            }
+            Driver::Player if magic.looks(id) == Some(partner) => "plan.player.other",
+            _ => return None,
+        };
+        let name = crate::log::person_name(game, c.keeper, partner).unwrap_or_else(|| self.text("plan.partner"));
+        Some(self.with(key, &[("name", &name)]))
     }
 
     /// Effects on it, each once.
@@ -135,7 +159,10 @@ impl Make<'_> {
         lessons.into_iter().chain(others).collect()
     }
 
-    fn doing(&self, c: &Creature) -> String {
+    fn doing(&self, id: CreatureId, c: &Creature) -> String {
+        if let Some(words) = self.partners_grip(id, c) {
+            return words;
+        }
         let key = match c.driver {
             Driver::Captive => return c.captive.map_or(String::new(), |p| self.key("plan", p.fate)),
             Driver::Hand => "plan.hand",

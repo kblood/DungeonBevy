@@ -35,12 +35,13 @@ use bevy::{
     window::{CursorGrabMode, CursorOptions, PrimaryWindow, WindowMode},
 };
 use ug_contract::{CreatureId, Tile};
-use ug_view::{Game, Mode, Mouse, Options, Pointer, Screen, Show, Tool, TownView};
+use ug_view::{Beside, Game, Mode, Mouse, Options, Pointer, Screen, Show, Tool, TownView};
 
 pub struct ControlPlugin;
 impl Plugin for ControlPlugin {
     fn build(&self, app: &mut App) {
         app.init_resource::<Live>()
+            .init_resource::<Beside>()
             .init_resource::<camera::View>()
             .init_resource::<tools::Drag>()
             .init_resource::<plans::Plans>()
@@ -53,6 +54,7 @@ impl Plugin for ControlPlugin {
                     eyes::steer,
                     camera::camera,
                     point::point,
+                    point::share,
                     tools::tools,
                     plans::fulfil,
                     say::say,
